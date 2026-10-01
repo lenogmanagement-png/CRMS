@@ -40,10 +40,38 @@ device and you see the same data, and edits made anywhere are saved for everyone
 If the backend is ever unreachable, the UI falls back to the browser's local
 storage so it still works offline; it re-syncs on the next successful load.
 
+## Admin module (Access + Activities Log)
+
+**Sign-in.** Everyone signs in with their work email, which must be on the
+access list. The very first person to open a fresh install is asked for their
+name and email and becomes the first administrator.
+
+**Admin → Access.** Add users (name + work email). Each module (Clients,
+Contacts, Opportunities, Proposals, Tenders & Trading, Client Visits, Admin)
+has two boxes per person: **View** (module shows in the menu and its data is
+sent to the browser) and **Edit** (may also add/edit/delete/import; ticking
+Edit ticks View). Without View the module is hidden and the server withholds
+its data; without Edit its buttons are hidden and the server rejects writes
+(403). Admin View = can see Access and the log; Admin Edit = can change users.
+Untick "Active" to suspend someone. At least one active Admin-Edit user is
+always kept, and `ADMIN_EMAILS` (set in `.replit`) are restored as full
+administrators on every start.
+
+**Admin → Activities Log.** Every change is recorded server-side: who, when,
+module, and what changed (added/edited/deleted record, with field-level
+before → after values), plus sign-ins and access changes. Filter by user,
+module, action, date or text; export to CSV.
+
+**LOS integration (later).** Identity currently comes from the `X-User-Email`
+header the browser sends — fine for an internal tool, but not real
+authentication. When LOS is connected, replace `resolveUser()` in `admin.js`
+(e.g. verify an LOS token); permissions and logging don't need to change.
+
 ## Project layout
 
 ```
 server.js            backend (API + static hosting + document store)
+admin.js             Admin module: sign-in, access rights, activities log
 public/index.html    the CRM UI (generated from the branded HTML)
 package.json         deps: express, better-sqlite3
 .replit              Replit run config

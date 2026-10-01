@@ -116,6 +116,10 @@ const app = express();
 app.use(express.json({ limit: "25mb" }));
 app.use(express.static(path.join(__dirname, "public"))); // optional: drop an index.html here to serve a UI
 
+// Admin module: sign-in, per-module edit permissions, activity log.
+// Must be installed before the routes below so its guards run first.
+require("./admin")(app, db);
+
 // ---- Tenders ------------------------------------------------------------
 
 app.get("/api/tenders", (req, res) => {

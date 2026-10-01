@@ -1,0 +1,405 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// LENOG CRM — Admin module (Access control + Activities Log)
+//
+// Identity: for now a user signs in with their work email, which must exist in
+// the Access list. The browser sends it on every API call as `X-User-Email`.
+// When LOS integration lands, only `resolveUser()` needs to change (e.g. verify
+// an LOS token instead of trusting the header) — everything else stays.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Modules on the Access screen. Each has two checkboxes per user:
+//   View — the module is visible and its data is sent to the browser.
+//   Edit — may add / edit / delete / import (always implies View).
+const MODULES = [
+  { id: "clients", label: "Clients" },
+  { id: "contacts", label: "Contacts" },
+  { id: "opportunities", label: "Opportunities" },
+  { id: "proposals", label: "Proposals" },
+  { id: "tenders", label: "Tenders & Trading" },
+  { id: "visits", label: "Client Visits" },
+  { id: "admin", label: "Admin" },
+];
+const MODULE_IDS = MODULES.map((m) => m.id);
+const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]));
+
+// Which module owns each stored collection. `log: false` keys are counters or
+// flags that change alongside their collection, so logging them is just noise.
+const KEY_MODULE = {
+  lenog_crm_contacts: { module: "contacts", noun: "contact" },
+  lenog_crm_clients: { module: "clients", noun: "client" },
+  lenog_crm_opps: { module: "opportunities", noun: "opportunity" },
+  lenog_crm_opps_ctr: { module: "opportunities", log: false },
+  lenog_crm_proposals: { module: "proposals", noun: "proposal" },
+  lenog_crm_pro_ctr: { module: "proposals", log: false },
+  lenog_crm_visits_v3: { module: "visits", noun: "visit" },
+  lenog_crm_visit_counter: { module: "visits", log: false },
+  lenog_crm_tenders: { module: "tenders", noun: "tender" },
+  lenog_crm_bb_counters: { module: "tenders", log: false },
+  lenog_tenders_v20260824: { module: "tenders", log: false },
+  lenog_crm_entity_owners: { module: "tenders", noun: "BD assignment" },
+};
+
+// Accepts the stored shape ({view, edit}), or the older single checkbox
+// (true = edit; false = view, since everyone could view back then — except
+// Admin, which non-admins never saw).
+function cleanPerms(p) {
+  return Object.fromEntries(MODULE_IDS.map((m) => {
+    const v = p && p[m];
+    if (v && typeof v === "object") return [m, { view: !!(v.view || v.edit), edit: !!v.edit }];
+    return [m, { view: m === "admin" ? !!v : true, edit: !!v }]; // Admin was never visible by default
+  }));
+}
+const accessLevel = (p) => (p.edit ? "edit" : p.view ? "view" : "none");
+const FULL_PERMS = Object.fromEntries(MODULE_IDS.map((m) => [m, { view: true, edit: true }]));
+
+const normEmail = (e) => String(e || "").trim().toLowerCase();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+module.exports = function installAdmin(app, db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_users (
+      email     TEXT PRIMARY KEY,
+      name      TEXT NOT NULL,
+      perms     TEXT NOT NULL DEFAULT '{}',
+      active    INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS activity_log (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts        TEXT NOT NULL,
+      email     TEXT,
+      name      TEXT,
+      module    TEXT,
+      action    TEXT NOT NULL,
+      summary   TEXT NOT NULL,
+      details   TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_log_ts ON activity_log(ts);
+  `);
+
+  const q = {
+    countUsers: db.prepare("SELECT COUNT(*) AS n FROM app_users"),
+    getUser: db.prepare("SELECT * FROM app_users WHERE email = ?"),
+    allUsers: db.prepare("SELECT * FROM app_users ORDER BY name COLLATE NOCASE"),
+    insertUser: db.prepare(
+      "INSERT INTO app_users (email, name, perms, active, createdAt, updatedAt) VALUES (@email, @name, @perms, @active, @ts, @ts)"
+    ),
+    updateUser: db.prepare(
+      "UPDATE app_users SET name = @name, perms = @perms, active = @active, updatedAt = @ts WHERE email = @email"
+    ),
+    deleteUser: db.prepare("DELETE FROM app_users WHERE email = ?"),
+    insertLog: db.prepare(
+      "INSERT INTO activity_log (ts, email, name, module, action, summary, details) VALUES (@ts, @email, @name, @module, @action, @summary, @details)"
+    ),
+    getKv: db.prepare("SELECT value FROM kv_store WHERE key = ?"),
+  };
+
+  const toUser = (row) =>
+    row && {
+      email: row.email,
+      name: row.name,
+      perms: cleanPerms(JSON.parse(row.perms || "{}")),
+      active: !!row.active,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+
+  const activeAdmins = () =>
+    q.allUsers.all().map(toUser).filter((u) => u.active && u.perms.admin.edit);
+
+  function log(user, module, action, summary, details) {
+    q.insertLog.run({
+      ts: new Date().toISOString(),
+      email: user ? user.email : null,
+      name: user ? user.name : null,
+      module: module || null,
+      action,
+      summary,
+      details: details == null ? null : JSON.stringify(details),
+    });
+  }
+
+  // The single place that decides who is calling. Swap for LOS later.
+  function resolveUser(req) {
+    const email = normEmail(req.get("X-User-Email"));
+    if (!email) return null;
+    const u = toUser(q.getUser.get(email));
+    return u && u.active ? u : null;
+  }
+
+  const requireUser = (req, res, next) => {
+    const u = resolveUser(req);
+    if (!u) return res.status(401).json({ error: "Sign in required" });
+    req.user = u;
+    next();
+  };
+  const requirePerm = (module, level = "edit") => (req, res, next) =>
+    requireUser(req, res, () => {
+      if (!req.user.perms[module][level])
+        return res.status(403).json({ error: `No ${level} access to ${MODULE_LABEL[module]}` });
+      next();
+    });
+
+  // Built-in administrators (comma-separated ADMIN_EMAILS). Each is created on
+  // startup if missing, and re-activated with full rights if it was changed.
+  for (const email of String(process.env.ADMIN_EMAILS || "").split(",").map(normEmail).filter((e) => EMAIL_RE.test(e))) {
+    const ts = new Date().toISOString();
+    const perms = JSON.stringify(FULL_PERMS);
+    const row = q.getUser.get(email);
+    const name = row ? row.name : email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    if (!row) q.insertUser.run({ email, name, perms, active: 1, ts });
+    else q.updateUser.run({ email, name, perms, active: 1, ts });
+    if (!row) log(null, "admin", "setup", `Built-in administrator ${email} added from server config`);
+  }
+
+  // ── Auth ───────────────────────────────────────────────────────────────────
+  app.get("/api/auth/status", (req, res) => {
+    res.json({ setupRequired: q.countUsers.get().n === 0, modules: MODULES });
+  });
+
+  // First-run only: the first person to sign in becomes the administrator.
+  app.post("/api/auth/setup", (req, res) => {
+    if (q.countUsers.get().n > 0) return res.status(409).json({ error: "Setup already completed" });
+    const email = normEmail(req.body && req.body.email);
+    const name = String((req.body && req.body.name) || "").trim();
+    if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: "Name and a valid work email are required" });
+    const perms = JSON.stringify(FULL_PERMS);
+    q.insertUser.run({ email, name, perms, active: 1, ts: new Date().toISOString() });
+    const user = toUser(q.getUser.get(email));
+    log(user, "admin", "setup", `${name} set up the CRM and became administrator`);
+    res.json({ user });
+  });
+
+  app.post("/api/auth/login", (req, res) => {
+    const email = normEmail(req.body && req.body.email);
+    const row = q.getUser.get(email);
+    if (!row) return res.status(401).json({ error: "This email is not on the access list. Ask an administrator to add you." });
+    if (!row.active) return res.status(403).json({ error: "Your access has been disabled. Contact an administrator." });
+    const user = toUser(row);
+    if (!(req.body && req.body.silent)) log(user, null, "login", `${user.name} signed in`);
+    res.json({ user });
+  });
+
+  app.post("/api/auth/logout", requireUser, (req, res) => {
+    log(req.user, null, "logout", `${req.user.name} signed out`);
+    res.json({ ok: true });
+  });
+
+  // Everything else under /api needs a signed-in user.
+  app.use("/api", (req, res, next) => (req.path === "/health" ? next() : requireUser(req, res, next)));
+
+  // ── Access (users & permissions) ───────────────────────────────────────────
+  app.get("/api/admin/users", requirePerm("admin", "view"), (req, res) => {
+    res.json({ users: q.allUsers.all().map(toUser), modules: MODULES });
+  });
+
+  const permList = (p) =>
+    MODULE_IDS.filter((m) => p[m].view).map((m) => `${MODULE_LABEL[m]} (${p[m].edit ? "edit" : "view"})`).join(", ") || "no access";
+
+  app.post("/api/admin/users", requirePerm("admin"), (req, res) => {
+    const email = normEmail(req.body.email);
+    const name = String(req.body.name || "").trim();
+    if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: "Name and a valid work email are required" });
+    if (q.getUser.get(email)) return res.status(409).json({ error: "A user with this email already exists" });
+    const perms = cleanPerms(req.body.perms);
+    q.insertUser.run({ email, name, perms: JSON.stringify(perms), active: 1, ts: new Date().toISOString() });
+    log(req.user, "admin", "create", `Added user ${name} (${email}) — ${permList(perms)}`, { email, perms });
+    res.status(201).json({ user: toUser(q.getUser.get(email)) });
+  });
+
+  app.put("/api/admin/users/:email", requirePerm("admin"), (req, res) => {
+    const email = normEmail(req.params.email);
+    const before = toUser(q.getUser.get(email));
+    if (!before) return res.status(404).json({ error: "User not found" });
+    const after = {
+      email,
+      name: req.body.name != null ? String(req.body.name).trim() || before.name : before.name,
+      perms: req.body.perms ? cleanPerms(req.body.perms) : before.perms,
+      active: req.body.active != null ? !!req.body.active : before.active,
+    };
+    const losesAdmin = before.active && before.perms.admin.edit && (!after.active || !after.perms.admin.edit);
+    if (losesAdmin && activeAdmins().length <= 1)
+      return res.status(400).json({ error: "At least one active administrator is required" });
+
+    q.updateUser.run({ email, name: after.name, perms: JSON.stringify(after.perms), active: after.active ? 1 : 0, ts: new Date().toISOString() });
+
+    const changes = [];
+    if (after.name !== before.name) changes.push({ field: "name", from: before.name, to: after.name });
+    for (const m of MODULE_IDS)
+      if (accessLevel(after.perms[m]) !== accessLevel(before.perms[m]))
+        changes.push({ field: MODULE_LABEL[m], from: accessLevel(before.perms[m]), to: accessLevel(after.perms[m]) });
+    if (after.active !== before.active) changes.push({ field: "status", from: before.active ? "active" : "disabled", to: after.active ? "active" : "disabled" });
+    if (changes.length) {
+      const what = changes
+        .map((c) => (c.field === "status" ? (after.active ? "enabled" : "disabled") : `${c.field} → ${c.to}`))
+        .join(", ");
+      log(req.user, "admin", "update", `Changed access for ${after.name}: ${what}`, { email, changes });
+    }
+    res.json({ user: toUser(q.getUser.get(email)) });
+  });
+
+  app.delete("/api/admin/users/:email", requirePerm("admin"), (req, res) => {
+    const email = normEmail(req.params.email);
+    const before = toUser(q.getUser.get(email));
+    if (!before) return res.status(404).json({ error: "User not found" });
+    if (email === req.user.email) return res.status(400).json({ error: "You cannot remove yourself" });
+    if (before.active && before.perms.admin.edit && activeAdmins().length <= 1)
+      return res.status(400).json({ error: "At least one active administrator is required" });
+    q.deleteUser.run(email);
+    log(req.user, "admin", "delete", `Removed user ${before.name} (${email})`, { email });
+    res.status(204).end();
+  });
+
+  // ── Activities Log ─────────────────────────────────────────────────────────
+  app.get("/api/admin/log", requirePerm("admin", "view"), (req, res) => {
+    const where = [];
+    const args = {};
+    if (req.query.module) { where.push("module = @module"); args.module = String(req.query.module); }
+    if (req.query.email) { where.push("email = @email"); args.email = normEmail(req.query.email); }
+    if (req.query.action) { where.push("action = @action"); args.action = String(req.query.action); }
+    if (req.query.q) { where.push("(summary LIKE @q OR name LIKE @q OR email LIKE @q)"); args.q = `%${req.query.q}%`; }
+    if (req.query.from) { where.push("ts >= @from"); args.from = String(req.query.from); }
+    if (req.query.to) { where.push("ts < @to"); args.to = String(req.query.to); }
+    if (req.query.before) { where.push("id < @before"); args.before = Number(req.query.before); }
+    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const sql = `SELECT * FROM activity_log ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT ${limit}`;
+    const rows = db.prepare(sql).all(args).map((r) => ({ ...r, details: r.details ? JSON.parse(r.details) : null }));
+    res.json({ entries: rows, modules: MODULES });
+  });
+
+  // ── Guard + audit for the CRM's stored collections ─────────────────────────
+  // Only collections the user may view are sent to the browser.
+  const kvAll = db.prepare("SELECT key, value FROM kv_store");
+  app.get("/api/store", (req, res) => {
+    const data = {};
+    for (const row of kvAll.all()) {
+      const meta = KEY_MODULE[row.key] || { module: "admin" };
+      if (req.user.perms[meta.module].view) data[row.key] = row.value;
+    }
+    res.json({ data });
+  });
+
+  // Registered before server.js's own /api/store handlers, so it runs first.
+  function storeGuard(req, res, next) {
+    const key = req.params.key;
+    const meta = KEY_MODULE[key] || { module: "admin", noun: "setting" };
+    if (!req.user.perms[meta.module].edit)
+      return res.status(403).json({ error: `No edit access to ${MODULE_LABEL[meta.module]}` });
+    if (meta.log === false) return next();
+
+    const oldRow = q.getKv.get(key);
+    const oldVal = oldRow ? oldRow.value : null;
+    const newVal = req.method === "DELETE" ? null : (typeof req.body.value === "string" ? req.body.value : JSON.stringify(req.body.value));
+    res.on("finish", () => {
+      if (res.statusCode >= 300 || oldVal === newVal) return;
+      try {
+        for (const e of describeChange(meta, oldVal, newVal)) log(req.user, meta.module, e.action, e.summary, e.details);
+      } catch (err) {
+        console.error("activity log failed:", err.message);
+      }
+    });
+    next();
+  }
+  app.put("/api/store/:key", storeGuard);
+  app.delete("/api/store/:key", storeGuard);
+
+  // Legacy REST routes in server.js (not used by the UI, but keep them honest).
+  const legacy = (module, label) => (req, res, next) =>
+    requirePerm(module)(req, res, () => {
+      res.on("finish", () => {
+        if (res.statusCode < 300)
+          log(req.user, module, req.method === "POST" ? "create" : req.method === "DELETE" ? "delete" : "update",
+            `${req.method === "POST" ? "Added" : req.method === "DELETE" ? "Deleted" : "Edited"} ${label}${req.params.id ? " #" + req.params.id : ""} via API`);
+      });
+      next();
+    });
+  app.get(["/api/tenders", "/api/tenders/:id", "/api/deals", "/api/summary"], requirePerm("tenders", "view"));
+  app.post("/api/tenders", legacy("tenders", "tender"));
+  app.put("/api/tenders/:id", legacy("tenders", "tender"));
+  app.delete("/api/tenders/:id", legacy("tenders", "tender"));
+  app.post("/api/deals", legacy("tenders", "trading deal"));
+  app.delete("/api/deals/:id", legacy("tenders", "trading deal"));
+
+  console.log(`Admin module ready — ${q.countUsers.get().n} user(s) on the access list`);
+};
+
+// ── Diffing ──────────────────────────────────────────────────────────────────
+const MAX_ROWS_PER_SAVE = 50;
+
+function parse(v) {
+  if (v == null) return null;
+  try { return JSON.parse(v); } catch { return v; }
+}
+function itemKey(it, i) {
+  if (it && typeof it === "object") for (const k of ["id", "bbRef", "ref", "no"]) if (it[k] != null && it[k] !== "") return k + ":" + it[k];
+  return "idx:" + i;
+}
+function itemLabel(it) {
+  if (!it || typeof it !== "object") return String(it);
+  const ref = it.bbRef || it.ref || it.no || it.code;
+  const name = it.name || it.title || it.itbName || it.client || it.company || it.bdHead;
+  if (ref && name) return `${ref} — ${short(name, 70)}`;
+  return short(ref || name || (it.id != null ? "#" + it.id : "(untitled)"), 90);
+}
+function short(v, n = 120) {
+  const s = typeof v === "string" ? v : JSON.stringify(v);
+  return s == null ? "" : s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+function fieldChanges(a, b) {
+  const out = [];
+  const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  for (const k of keys) {
+    const av = a ? a[k] : undefined, bv = b ? b[k] : undefined;
+    if (JSON.stringify(av) === JSON.stringify(bv)) continue;
+    const scalar = (v) => v == null || typeof v !== "object";
+    out.push(scalar(av) && scalar(bv)
+      ? { field: k, from: av == null ? "" : short(av), to: bv == null ? "" : short(bv) }
+      : { field: k, from: "(changed)", to: "(changed)" });
+  }
+  return out;
+}
+
+function describeChange(meta, oldStr, newStr) {
+  const label = MODULE_LABEL[meta.module];
+  const noun = meta.noun;
+  const a = parse(oldStr), b = parse(newStr);
+
+  if (a == null && b != null) {
+    const n = Array.isArray(b) ? b.length : Object.keys(b || {}).length;
+    return [{ action: "import", summary: `Initial ${label} data loaded (${n} record${n === 1 ? "" : "s"})` }];
+  }
+  if (b == null) return [{ action: "delete", summary: `Cleared all ${label} data` }];
+
+  // Object keyed by id (e.g. entity owners: { lsb: {...}, lsk: {...} })
+  if (!Array.isArray(a) || !Array.isArray(b)) {
+    const ao = a && typeof a === "object" ? a : {}, bo = b && typeof b === "object" ? b : {};
+    const out = [];
+    for (const k of new Set([...Object.keys(ao), ...Object.keys(bo)])) {
+      if (JSON.stringify(ao[k]) === JSON.stringify(bo[k])) continue;
+      const changes = fieldChanges(ao[k], bo[k]);
+      out.push({ action: "update", summary: `Edited ${noun} ${k.toUpperCase()}: ${changes.map((c) => c.field).join(", ")}`, details: { changes } });
+    }
+    return out;
+  }
+
+  const am = new Map(a.map((it, i) => [itemKey(it, i), it]));
+  const bm = new Map(b.map((it, i) => [itemKey(it, i), it]));
+  const out = [];
+  for (const [k, it] of bm) {
+    if (!am.has(k)) out.push({ action: "create", summary: `Added ${noun} ${itemLabel(it)}`, details: { record: it } });
+    else if (JSON.stringify(am.get(k)) !== JSON.stringify(it)) {
+      const changes = fieldChanges(am.get(k), it);
+      out.push({ action: "update", summary: `Edited ${noun} ${itemLabel(it)}: ${changes.map((c) => c.field).join(", ")}`, details: { changes } });
+    }
+  }
+  for (const [k, it] of am)
+    if (!bm.has(k)) out.push({ action: "delete", summary: `Deleted ${noun} ${itemLabel(it)}`, details: { record: it } });
+
+  if (out.length > MAX_ROWS_PER_SAVE) {
+    const c = (t) => out.filter((e) => e.action === t).length;
+    return [{ action: "import", summary: `Bulk change to ${label}: ${c("create")} added, ${c("update")} edited, ${c("delete")} deleted`,
+      details: { items: out.slice(0, 200).map((e) => e.summary) } }];
+  }
+  return out;
+}

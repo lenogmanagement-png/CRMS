@@ -4,7 +4,7 @@
   "description": "Express + SQLite backend serving the LENOG CRM UI, with a server-backed document store so all modules persist and sync across devices.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "ADMIN_EMAILS=${ADMIN_EMAILS:-faiq@lenog.com.my} node server.js"
   },
   "dependencies": {
     "express": "^4.19.2",

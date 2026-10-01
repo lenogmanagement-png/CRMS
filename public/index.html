@@ -613,6 +613,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender performance</div>
     <div class="ni" data-v="reports"><i class="ti ti-chart-bar"></i>Reports</div>
+    <div class="nav-gl adm-only">Admin</div>
+    <div class="ni adm-only" data-v="admin-access"><i class="ti ti-shield-lock"></i>Access</div>
+    <div class="ni adm-only" data-v="admin-log"><i class="ti ti-history"></i>Activities Log</div>
     <div class="sb-foot"><div style="display:flex;align-items:center;gap:9px;"><div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;">CCO</div><div><div style="font-size:11px;font-weight:600;color:#fff;">CCO — Full access</div><div style="font-size:10px;color:rgba(255,255,255,.4);">LENOG Group · 3 entities</div></div></div></div>
   </aside>
   <div class="main">
@@ -631,6 +634,43 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ca">
       <!-- REPORT MODAL -->
       <div class="modal-overlay" id="report-modal"><div class="modal-box"><h3>Report generation</h3><p>This sends the prompt to the AI reporting engine:</p><div class="modal-prompt" id="modal-prompt-text"></div><div class="modal-footer"><button class="btn btn-add" onclick="closeModal()">Close</button></div></div></div>
+
+      <!-- ADMIN · ACCESS -->
+      <div id="v-admin-access" class="view">
+        <div class="ph"><div><h2>Access</h2><p><b>View</b> — can open the module and see its data. <b>Edit</b> — can also add, edit, delete and import (ticking Edit ticks View too).</p></div></div>
+        <div class="panel adm-add adm-edit-only">
+          <div class="adm-add-title"><i class="ti ti-user-plus"></i>Add a user</div>
+          <form id="adm-add-form" class="adm-add-row" onsubmit="admAddUser(event)">
+            <input class="adm-inp" id="adm-new-name" placeholder="Full name" autocomplete="off" required>
+            <input class="adm-inp" id="adm-new-email" type="email" placeholder="Work email" autocomplete="off" required>
+            <button class="btn btn-add" type="submit"><i class="ti ti-plus"></i>Add user</button>
+          </form>
+          <div class="adm-hint">New users can view every module but edit none — adjust their View / Edit boxes below.</div>
+        </div>
+        <div class="panel">
+          <div class="adm-toolbar"><input class="adm-inp" id="adm-user-q" placeholder="Search name or email" oninput="renderAdminAccess()"><span class="adm-count" id="adm-user-count"></span></div>
+          <div class="adm-scroll"><table class="dt adm-matrix"><thead id="adm-users-head"></thead><tbody id="adm-users-body"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ADMIN · ACTIVITIES LOG -->
+      <div id="v-admin-log" class="view">
+        <div class="ph"><div><h2>Activities Log</h2><p>Every change made by every user, newest first.</p></div><button class="btn" onclick="admExportLog()"><i class="ti ti-download"></i>Export CSV</button></div>
+        <div class="panel">
+          <div class="adm-toolbar adm-filters">
+            <input class="adm-inp" id="adm-log-q" placeholder="Search" oninput="admLogFilterChanged(true)">
+            <select class="adm-inp" id="adm-log-user" onchange="admLogFilterChanged()"><option value="">All users</option></select>
+            <select class="adm-inp" id="adm-log-module" onchange="admLogFilterChanged()"><option value="">All modules</option></select>
+            <select class="adm-inp" id="adm-log-action" onchange="admLogFilterChanged()">
+              <option value="">All actions</option><option value="create">Added</option><option value="update">Edited</option><option value="delete">Deleted</option><option value="import">Import / bulk</option><option value="login">Sign in</option><option value="logout">Sign out</option>
+            </select>
+            <label class="adm-date">From <input class="adm-inp" type="date" id="adm-log-from" onchange="admLogFilterChanged()"></label>
+            <label class="adm-date">To <input class="adm-inp" type="date" id="adm-log-to" onchange="admLogFilterChanged()"></label>
+          </div>
+          <div class="adm-scroll"><table class="dt adm-log"><thead><tr><th>When</th><th>User</th><th>Module</th><th>Action</th><th>What changed</th></tr></thead><tbody id="adm-log-body"></tbody></table></div>
+          <div class="adm-more"><button class="btn" id="adm-log-more" onclick="loadAdminLog(false)">Load more</button></div>
+        </div>
+      </div>
 
       <!-- DASHBOARD -->
       <div id="v-dashboard" class="view active">
@@ -1371,25 +1411,56 @@ input,select,button,textarea{font-family:var(--font-sans)}
 <!-- TENDER WIN RATE OVERLAY -->
 
 <!-- LENOG server-sync bootstrap (injected) -->
-<!-- Mirrors the app's localStorage to the backend so every module persists
-     server-side and is shared across devices. No app logic is modified. -->
+<!-- Signs the user in, then mirrors the app's localStorage to the backend so
+     every module persists server-side and is shared across devices. Writes to
+     a module the user has no edit access to are blocked here and on the server. -->
 <script>
 (function(){
   var MANAGED=['lenog_crm_contacts','lenog_crm_clients','lenog_crm_opps','lenog_crm_opps_ctr','lenog_crm_proposals','lenog_crm_pro_ctr','lenog_crm_visits_v3','lenog_crm_visit_counter','lenog_crm_entity_owners','lenog_crm_tenders','lenog_crm_bb_counters','lenog_tenders_v20260824'];
+  var KEY_MODULE={lenog_crm_contacts:'contacts',lenog_crm_clients:'clients',lenog_crm_opps:'opportunities',lenog_crm_opps_ctr:'opportunities',lenog_crm_proposals:'proposals',lenog_crm_pro_ctr:'proposals',lenog_crm_visits_v3:'visits',lenog_crm_visit_counter:'visits',lenog_crm_entity_owners:'tenders',lenog_crm_tenders:'tenders',lenog_crm_bb_counters:'tenders',lenog_tenders_v20260824:'tenders'};
+  var SESSION_KEY='lenog_session_email';
   var MSET={}; MANAGED.forEach(function(k){MSET[k]=true;});
   var rawSet=localStorage.setItem.bind(localStorage);
   var rawRemove=localStorage.removeItem.bind(localStorage);
   window.__SRV_EMPTY__={};
   window.__LENOG_SYNC__={ok:false};
-  // 1) Pull server state into localStorage before the app reads it.
-  //    One-time synchronous bootstrap request keeps the app's sync load path intact.
-  try{
+  window.__LENOG_USER__=null;
+  window.__LENOG_KEY_MODULE__=KEY_MODULE;
+
+  function syncJSON(method,url,body,email){
     var xhr=new XMLHttpRequest();
-    xhr.open('GET','/api/store',false);
-    xhr.send(null);
-    if(xhr.status>=200&&xhr.status<300){
-      var data=(JSON.parse(xhr.responseText)||{}).data||{};
+    xhr.open(method,url,false);
+    if(body)xhr.setRequestHeader('Content-Type','application/json');
+    if(email)xhr.setRequestHeader('X-User-Email',email);
+    xhr.send(body?JSON.stringify(body):null);
+    var data={}; try{data=JSON.parse(xhr.responseText)||{};}catch(e){}
+    return {status:xhr.status,data:data};
+  }
+
+  // 1) Who is signed in? (email remembered in this browser)
+  try{
+    var email=localStorage.getItem(SESSION_KEY);
+    if(email){
+      var r=syncJSON('POST','/api/auth/login',{email:email,silent:true});
+      if(r.status===200&&r.data.user) window.__LENOG_USER__=r.data.user;
+      else { rawRemove(SESSION_KEY); window.__LENOG_AUTH_ERROR__=r.data.error||''; }
+    }
+  }catch(e){ window.__LENOG_SYNC__.error=String(e&&e.message||e); }
+  var USER=window.__LENOG_USER__;
+  function perm(m){ return (USER&&USER.perms&&USER.perms[m])||{view:false,edit:false}; }
+  window.lenogCanView=function(m){ return !!perm(m).view; };
+  window.lenogCanEdit=function(m){ return !!perm(m).edit; };
+  // Never leave another user's cached copy of a module this user cannot see.
+  MANAGED.forEach(function(k){ if(!window.lenogCanView(KEY_MODULE[k])) rawRemove(k); });
+
+  // 2) Pull server state into localStorage before the app reads it.
+  try{
+    if(!USER) throw new Error('not signed in');
+    var s=syncJSON('GET','/api/store',null,USER.email);
+    if(s.status>=200&&s.status<300){
+      var data=s.data.data||{};
       MANAGED.forEach(function(k){
+        if(!window.lenogCanView(KEY_MODULE[k]))return;
         var v=data[k];
         if(typeof v==='string'&&v.length>0&&v!=='[]'&&v!=='{}'){ rawSet(k,v); }
         else { window.__SRV_EMPTY__[k]=true; }
@@ -1399,15 +1470,34 @@ input,select,button,textarea{font-family:var(--font-sans)}
       MANAGED.forEach(function(k){window.__SRV_EMPTY__[k]=true;});
     }
   }catch(e){
-    // Server unreachable — fall back to pure localStorage (offline-friendly).
     MANAGED.forEach(function(k){window.__SRV_EMPTY__[k]=true;});
-    window.__LENOG_SYNC__.error=String(e&&e.message||e);
+    if(!window.__LENOG_SYNC__.error)window.__LENOG_SYNC__.error=String(e&&e.message||e);
   }
-  // 2) Mirror every future write to the server (per key, fire-and-forget).
-  function push(k,v){ try{ fetch('/api/store/'+encodeURIComponent(k),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:String(v)})}).catch(function(){}); }catch(e){} }
-  function drop(k){ try{ fetch('/api/store/'+encodeURIComponent(k),{method:'DELETE'}).catch(function(){}); }catch(e){} }
-  localStorage.setItem=function(k,v){ rawSet(k,v); if(MSET[k]) push(k,v); };
-  localStorage.removeItem=function(k){ rawRemove(k); if(MSET[k]) drop(k); };
+
+
+  // 3) Mirror every future write to the server (per key), enforcing access.
+  function report(res){
+    if(res.ok)return;
+    res.json().catch(function(){return {};}).then(function(d){
+      if(window.lenogToast)window.lenogToast((d&&d.error)||('Save failed ('+res.status+')'),'err');
+    });
+  }
+  function push(k,v){ try{ fetch('/api/store/'+encodeURIComponent(k),{method:'PUT',headers:{'Content-Type':'application/json','X-User-Email':USER.email},body:JSON.stringify({value:String(v)})}).then(report).catch(function(){}); }catch(e){} }
+  function drop(k){ try{ fetch('/api/store/'+encodeURIComponent(k),{method:'DELETE',headers:{'X-User-Email':USER.email}}).then(report).catch(function(){}); }catch(e){} }
+  // Returns true if the write may proceed. While the app is still starting up
+  // (seeding defaults) a denied write is skipped silently; afterwards the user
+  // is told and the page reloads so no unsaved change is left on screen.
+  function allowed(k){
+    if(!MSET[k])return true;
+    if(USER&&window.lenogCanEdit(KEY_MODULE[k]))return true;
+    if(window.__LENOG_READY__&&USER){
+      if(window.lenogToast)window.lenogToast('View only — you do not have edit access here. Change not saved.','err');
+      setTimeout(function(){location.reload();},1600);
+    }
+    return false;
+  }
+  localStorage.setItem=function(k,v){ if(!MSET[k]){rawSet(k,v);return;} if(!allowed(k))return; rawSet(k,v); push(k,v); };
+  localStorage.removeItem=function(k){ if(!MSET[k]){rawRemove(k);return;} if(!allowed(k))return; rawRemove(k); drop(k); };
 })();
 </script>
 <script>
@@ -4068,6 +4158,332 @@ try{
   if(__e['lenog_crm_entity_owners'])saveEntityOwners();
   if(__e['lenog_crm_tenders'])saveTenders();
 }catch(e){}
+</script>
+
+<!-- ADMIN MODULE: sign-in gate, access enforcement, Access + Activities Log screens -->
+<style>
+.adm-gate{position:fixed;inset:0;z-index:5000;background:linear-gradient(135deg,#033126 0%,#03715A 100%);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--font-sans)}
+.adm-gate-box{background:#fff;border-radius:10px;padding:30px 28px;width:100%;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,.25);border-top:4px solid var(--brand-primary)}
+.adm-gate-brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.adm-gate-box h3{font-size:17px;font-weight:600;color:var(--brand-dark);margin-bottom:4px}
+.adm-gate-box p{font-size:12px;color:var(--c-text-secondary);margin-bottom:16px;line-height:1.5}
+.adm-gate-box label{display:block;font-size:11px;font-weight:600;color:var(--c-text-secondary);margin:10px 0 4px}
+.adm-gate-box .adm-inp{width:100%;padding:9px 11px;font-size:13px}
+.adm-gate-box .btn-add{width:100%;justify-content:center;margin-top:16px;padding:9px}
+.adm-gate-err{font-size:12px;color:var(--c-text-danger);background:var(--c-bg-danger);border-radius:var(--radius-md);padding:8px 10px;margin-top:12px;display:none}
+.adm-inp{font-family:inherit;font-size:12px;padding:6px 9px;border:1px solid var(--c-border-secondary);border-radius:var(--radius-md);background:#fff;color:var(--c-text-primary);outline:none}
+.adm-inp:focus{border-color:var(--brand-primary);box-shadow:0 0 0 2px var(--brand-pale)}
+.adm-add{padding:14px 16px}
+.adm-add-title{font-size:12px;font-weight:600;color:var(--brand-dark);display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.adm-add-row{display:flex;gap:8px;flex-wrap:wrap}.adm-add-row .adm-inp{flex:1;min-width:180px}
+.adm-hint{font-size:11px;color:var(--c-text-tertiary);margin-top:8px}
+.adm-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--c-border-tertiary)}
+.adm-toolbar #adm-user-q,.adm-toolbar #adm-log-q{flex:1;min-width:160px}
+.adm-count{font-size:11px;color:var(--c-text-tertiary)}
+.adm-date{font-size:11px;color:var(--c-text-secondary);display:flex;align-items:center;gap:5px}
+.adm-scroll{overflow-x:auto}
+.adm-matrix th.c,.adm-matrix td.c{text-align:center}
+.adm-matrix th.grp{border-left:1px solid var(--c-border-secondary);padding-bottom:2px}
+.adm-matrix th.sub{font-size:9px;color:var(--c-text-tertiary);padding-top:2px}
+.adm-matrix .grp-l{border-left:1px solid var(--c-border-secondary)}
+.adm-matrix td{padding:8px 8px}
+body.admin-ro .adm-edit-only{display:none}
+.adm-matrix input[type=checkbox]{width:16px;height:16px;accent-color:var(--brand-primary);cursor:pointer}
+.adm-matrix tr.off td{opacity:.5}
+.adm-matrix tr.off td.c-act{opacity:1}
+.adm-you{font-size:9px;font-weight:700;background:var(--brand-pale);color:var(--brand-dark);border-radius:3px;padding:1px 5px;margin-left:5px}
+.adm-icon-btn{background:none;border:none;cursor:pointer;color:var(--c-text-tertiary);font-size:16px;padding:2px 4px;border-radius:4px}
+.adm-icon-btn:hover{color:var(--c-text-danger);background:var(--c-bg-danger)}
+.adm-icon-btn:disabled{opacity:.3;cursor:not-allowed;background:none}
+.adm-log td{vertical-align:top}
+.adm-log .when{white-space:nowrap;color:var(--c-text-secondary)}
+.adm-log .who b{display:block;font-weight:600}.adm-log .who span{font-size:11px;color:var(--c-text-tertiary)}
+.adm-act{display:inline-flex;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.adm-act.create{background:var(--c-bg-success);color:var(--c-text-success)}
+.adm-act.update{background:var(--c-bg-info);color:var(--c-text-info)}
+.adm-act.delete{background:var(--c-bg-danger);color:var(--c-text-danger)}
+.adm-act.import,.adm-act.setup{background:var(--c-bg-warning);color:var(--c-text-warning)}
+.adm-act.login,.adm-act.logout{background:var(--c-bg-secondary);color:var(--c-text-secondary)}
+.adm-det{margin-top:6px;font-size:11px;color:var(--c-text-secondary)}
+.adm-det summary{cursor:pointer;color:var(--brand-dark);font-weight:500}
+.adm-det table{border-collapse:collapse;margin-top:5px}
+.adm-det td{padding:3px 8px 3px 0;border:none;font-size:11px;vertical-align:top}
+.adm-det .from{color:var(--c-text-danger);text-decoration:line-through}.adm-det .to{color:var(--c-text-success)}
+.adm-more{padding:10px;text-align:center;border-top:1px solid var(--c-border-tertiary)}
+.adm-empty{padding:28px;text-align:center;color:var(--c-text-tertiary);font-size:12px}
+.adm-ro{display:none;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--c-text-warning);background:var(--c-bg-warning);border:1px solid var(--c-border-warning);border-radius:12px;padding:3px 10px;margin-left:10px}
+.adm-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;z-index:6000;background:#033126;color:#fff;font-size:12.5px;padding:10px 16px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);transition:all .2s;pointer-events:none;max-width:calc(100% - 32px);display:flex;gap:8px;align-items:center}
+.adm-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.adm-toast.err{background:#7f1d1d}
+body:not(.is-admin) .adm-only{display:none!important}
+body.ro-clients #v-clients .btn-add,body.ro-contacts #v-contacts .btn-add,body.ro-opportunities #v-opportunities .btn-add,
+body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body.ro-visits #v-visits .btn-add{display:none}
+</style>
+<script>
+(function(){
+'use strict';
+const USER=window.__LENOG_USER__;
+const SESSION_KEY='lenog_session_email';
+const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',admin:'Admin'};
+// Sidebar view → the permission that governs editing in it.
+const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','admin-access':'admin','admin-log':'admin'};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
+
+// ── toast ────────────────────────────────────────────────────────
+let toastEl,toastT;
+window.lenogToast=function(msg,kind){
+  if(!toastEl){toastEl=document.createElement('div');toastEl.className='adm-toast';document.body.appendChild(toastEl);}
+  toastEl.className='adm-toast'+(kind==='err'?' err':'');
+  toastEl.innerHTML=`<i class="ti ti-${kind==='err'?'lock':'circle-check'}"></i>${esc(msg)}`;
+  requestAnimationFrame(()=>toastEl.classList.add('show'));
+  clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),3200);
+};
+
+async function api(method,url,body){
+  const res=await fetch(url,{method,headers:Object.assign({'X-User-Email':USER?USER.email:''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
+  let data={};try{data=await res.json();}catch(e){}
+  if(!res.ok)throw new Error(data.error||('Request failed ('+res.status+')'));
+  return data;
+}
+
+// ── sign-in gate ─────────────────────────────────────────────────
+async function showGate(){
+  let setup=false;
+  try{const r=await fetch('/api/auth/status');setup=(await r.json()).setupRequired;}catch(e){}
+  const g=document.createElement('div');g.className='adm-gate';
+  g.innerHTML=`<form class="adm-gate-box" id="adm-gate-form">
+    <div class="adm-gate-brand"><div class="sb-logo-mark">LG</div><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
+    <h3>${setup?'Set up administrator':'Sign in'}</h3>
+    <p>${setup?'No users exist yet. You will be the first administrator and can then add everyone else under Admin → Access.':'Enter your work email. You need to be on the access list — ask an administrator if you are not.'}</p>
+    ${setup?'<label for="adm-g-name">Full name</label><input class="adm-inp" id="adm-g-name" required autocomplete="name">':''}
+    <label for="adm-g-email">Work email</label><input class="adm-inp" id="adm-g-email" type="email" required autocomplete="email">
+    <button class="btn btn-add" type="submit">${setup?'Create administrator':'Sign in'}</button>
+    <div class="adm-gate-err" id="adm-g-err"></div>
+  </form>`;
+  document.body.appendChild(g);
+  const err=g.querySelector('#adm-g-err');
+  if(window.__LENOG_AUTH_ERROR__){err.textContent=window.__LENOG_AUTH_ERROR__;err.style.display='block';}
+  g.querySelector(setup?'#adm-g-name':'#adm-g-email').focus();
+  g.querySelector('form').addEventListener('submit',async ev=>{
+    ev.preventDefault();err.style.display='none';
+    const email=g.querySelector('#adm-g-email').value.trim();
+    const body=setup?{name:g.querySelector('#adm-g-name').value.trim(),email}:{email};
+    try{
+      const res=await fetch(setup?'/api/auth/setup':'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const d=await res.json().catch(()=>({}));
+      if(!res.ok)throw new Error(d.error||'Sign in failed');
+      localStorage.setItem(SESSION_KEY,d.user.email);
+      location.reload();
+    }catch(e){err.textContent=e.message;err.style.display='block';}
+  });
+}
+window.admSignOut=async function(){
+  try{await api('POST','/api/auth/logout');}catch(e){}
+  localStorage.removeItem(SESSION_KEY);location.reload();
+};
+
+if(!USER){showGate();return;}
+
+// ── signed-in chrome ─────────────────────────────────────────────
+const canView=m=>!!(USER.perms[m]&&USER.perms[m].view),canEdit=m=>!!(USER.perms[m]&&USER.perms[m].edit);
+document.body.classList.toggle('is-admin',canView('admin'));
+document.body.classList.toggle('admin-ro',!canEdit('admin'));
+Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add('ro-'+m);});
+
+// Modules the user cannot view: hide their menu entries and drop the built-in
+// sample data so nothing from them shows up on the dashboard either.
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits']};
+const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
+const hiddenNav=[];
+Object.keys(NAV_OF).forEach(m=>{
+  if(canView(m))return;
+  NAV_OF[m].forEach(v=>hiddenNav.push(`.ni[data-v="${v}"]`));
+  if(m==='tenders')hiddenNav.push('#nav-trading','#nav-tenderperf');
+  try{DATA_OF[m]().length=0;}catch(e){}
+  if(m==='tenders')try{Object.keys(ENTITY_OWNERS).forEach(k=>delete ENTITY_OWNERS[k]);}catch(e){}
+});
+if(hiddenNav.length){
+  const st=document.createElement('style');st.textContent=hiddenNav.join(',')+'{display:none!important}';document.head.appendChild(st);
+  // Hide section headings left with no visible entries.
+  document.querySelectorAll('.sidebar .nav-gl').forEach(h=>{let n=h.nextElementSibling,any=false;
+    while(n&&n.classList.contains('ni')){if(getComputedStyle(n).display!=='none')any=true;n=n.nextElementSibling;}
+    if(!any)h.style.display='none';});
+  try{renderDashboard();renderActivities();}catch(e){}
+}
+const foot=document.querySelector('.sb-foot');
+if(foot){
+  const editable=Object.keys(MODULE_LABEL).filter(m=>canEdit(m)&&m!=='admin');
+  const role=canEdit('admin')?'Administrator':editable.length?'Edit: '+editable.map(m=>MODULE_LABEL[m]).join(', '):'View only';
+  foot.innerHTML=`<div style="display:flex;align-items:center;gap:9px;">
+    <div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;">${esc(initials(USER.name))}</div>
+    <div style="min-width:0;flex:1;"><div style="font-size:11px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(USER.name)}</div>
+    <div style="font-size:10px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(role)}">${esc(role)}</div></div>
+    <button onclick="admSignOut()" title="Sign out" style="background:none;border:none;color:rgba(255,255,255,.55);cursor:pointer;font-size:16px;padding:2px;"><i class="ti ti-logout"></i></button></div>`;
+}
+const ro=document.createElement('span');ro.className='adm-ro';ro.id='adm-ro';ro.innerHTML='<i class="ti ti-eye"></i>View only';
+document.querySelector('.tb-l')?.appendChild(ro);
+
+// ── enforce edit access on every action that changes data ───────
+const GUARDED={
+  contacts:['openContactEdit','saveContactEdit','deleteContact','openAddContact'],
+  clients:['openClientEdit','saveClientEdit','deleteClient','openAddClient'],
+  opportunities:['openOppEdit','saveOppEdit','deleteOpp','openAddOpp'],
+  proposals:['openProposalEdit','saveProposalEdit','deleteProposal','openAddProposal'],
+  tenders:['saveTenderDetail','deleteTender','clearAllTenders','openRegisterTender','submitRegisterTender','handleTenderImport','handleTradingUpload','openBDEdit','saveBDEdit','setChecklistDueDate','toggleChecklistItem','removeChecklistItem','deleteChecklistItem','confirmAddItem','addDocListItem','removeDocItem'],
+  visits:['saveVisitDetail','deleteVisit','openRegisterVisit','submitRegisterVisit','handleVisitImport'],
+};
+Object.entries(GUARDED).forEach(([mod,fns])=>fns.forEach(fn=>{
+  const orig=window[fn];if(typeof orig!=='function'||canEdit(mod))return;
+  window[fn]=function(){
+    lenogToast(`View only — you do not have edit access to ${MODULE_LABEL[mod]}.`,'err');
+    const ev=arguments[0];if(ev&&ev.target&&ev.target.type==='file')ev.target.value='';
+    if(ev&&ev.preventDefault&&ev.type==='change'&&ev.target&&ev.target.type==='checkbox')ev.target.checked=!ev.target.checked;
+  };
+}));
+// Hide the add / edit / delete / import buttons the user cannot use. Checklist
+// controls stay visible (they also show status) but are blocked by the guard above.
+const KEEP_VISIBLE=/Checklist|DocItem|DocList|confirmAddItem/;
+const IMPORT_INPUT={tenders:'ten-import-input',visits:'vis-import-input'};
+const hideSel=[];
+Object.entries(GUARDED).forEach(([mod,fns])=>{
+  if(canEdit(mod))return;
+  fns.filter(fn=>!KEEP_VISIBLE.test(fn)).forEach(fn=>hideSel.push(`[onclick*="${fn}("]`));
+  if(IMPORT_INPUT[mod])hideSel.push(`[onclick*="'${IMPORT_INPUT[mod]}'"]`);
+});
+if(hideSel.length){const st=document.createElement('style');st.textContent=hideSel.join(',')+'{display:none!important}';document.head.appendChild(st);}
+
+const origNav=window.nav;
+VIEW_MODULE.activities='tenders';
+window.nav=function(v){
+  const need=VIEW_MODULE[v];
+  if(need&&!canView(need)){lenogToast(`You do not have access to ${MODULE_LABEL[need]}.`,'err');v='dashboard';}
+  origNav(v);
+  const m=VIEW_MODULE[v];
+  ro.style.display=m&&m!=='admin'&&!canEdit(m)?'inline-flex':'none';
+};
+['openTradingView','openTenderWinView','openTSR','openTP','openMMR'].forEach(fn=>{
+  const orig=window[fn];if(typeof orig!=='function'||canView('tenders'))return;
+  window[fn]=function(){lenogToast('You do not have access to Tenders & Trading.','err');};
+});
+TITLES['admin-access']='Admin · Access';TITLES['admin-log']='Admin · Activities Log';
+RENDERERS['admin-access']=()=>loadAdminAccess();
+RENDERERS['admin-log']=()=>{fillLogFilters();loadAdminLog(true);};
+SHARED.push('admin-access','admin-log'); // hides the entity selector on admin screens
+
+// ── ACCESS ───────────────────────────────────────────────────────
+let USERS=[],MODULES=[];
+async function loadAdminAccess(){
+  try{const d=await api('GET','/api/admin/users');USERS=d.users;MODULES=d.modules;renderAdminAccess();}
+  catch(e){document.getElementById('adm-users-body').innerHTML=`<tr><td class="adm-empty" colspan="12">${esc(e.message)}</td></tr>`;}
+}
+window.renderAdminAccess=function(){
+  const qv=(document.getElementById('adm-user-q').value||'').toLowerCase();
+  const list=USERS.filter(u=>!qv||u.name.toLowerCase().includes(qv)||u.email.includes(qv));
+  document.getElementById('adm-user-count').textContent=`${USERS.length} user${USERS.length===1?'':'s'} · ${USERS.filter(u=>u.active).length} active`;
+  document.getElementById('adm-users-head').innerHTML=`<tr><th rowspan="2">Name</th><th rowspan="2">Work email</th>${MODULES.map(m=>`<th class="c grp" colspan="2">${esc(m.label)}</th>`).join('')}<th class="c" rowspan="2">Active</th><th rowspan="2"></th></tr>
+    <tr>${MODULES.map(()=>'<th class="c sub grp-l">View</th><th class="c sub">Edit</th>').join('')}</tr>`;
+  const dis=canEdit('admin')?'':'disabled';
+  document.getElementById('adm-users-body').innerHTML=list.length?list.map(u=>{
+    const me=u.email===USER.email;const k=encodeURIComponent(u.email);
+    return `<tr class="${u.active?'':'off'}"><td><b>${esc(u.name)}</b>${me?'<span class="adm-you">YOU</span>':''}</td><td>${esc(u.email)}</td>
+      ${MODULES.map(m=>`<td class="c grp-l"><input type="checkbox" class="cb-view" title="View ${esc(m.label)}" aria-label="${esc(u.name)} can view ${esc(m.label)}" ${u.perms[m.id].view?'checked':''} ${dis} onchange="admSetPerm('${k}','${m.id}','view',this)"></td><td class="c"><input type="checkbox" title="Edit ${esc(m.label)}" aria-label="${esc(u.name)} can edit ${esc(m.label)}" ${u.perms[m.id].edit?'checked':''} ${dis} onchange="admSetPerm('${k}','${m.id}','edit',this)"></td>`).join('')}
+      <td class="c c-act"><input type="checkbox" aria-label="${esc(u.name)} active" ${u.active?'checked':''} ${me||dis?'disabled':''} onchange="admSetActive('${k}',this)"></td>
+      <td class="c"><button class="adm-icon-btn" title="Remove user" ${me||dis?'disabled':''} onclick="admRemoveUser('${k}')"><i class="ti ti-trash"></i></button></td></tr>`;
+  }).join(''):`<tr><td class="adm-empty" colspan="${MODULES.length*2+4}">No users match.</td></tr>`;
+};
+async function updateUser(email,patch,revert){
+  try{
+    const d=await api('PUT','/api/admin/users/'+encodeURIComponent(email),patch);
+    USERS=USERS.map(u=>u.email===email?d.user:u);renderAdminAccess();
+    lenogToast(`Saved access for ${d.user.name}`);
+    if(email===USER.email)setTimeout(()=>location.reload(),900); // own rights changed
+  }catch(e){revert();lenogToast(e.message,'err');}
+}
+// Edit implies View: ticking Edit also ticks View; unticking View also unticks Edit.
+window.admSetPerm=function(k,mod,level,cb){
+  const email=decodeURIComponent(k);const u=USERS.find(x=>x.email===email);if(!u)return;
+  const p=Object.assign({},u.perms[mod]);p[level]=cb.checked;
+  if(level==='edit'&&cb.checked)p.view=true;
+  if(level==='view'&&!cb.checked)p.edit=false;
+  updateUser(email,{perms:Object.assign({},u.perms,{[mod]:p})},()=>{cb.checked=!cb.checked;});
+};
+window.admSetActive=function(k,cb){updateUser(decodeURIComponent(k),{active:cb.checked},()=>{cb.checked=!cb.checked;});};
+window.admRemoveUser=async function(k){
+  const email=decodeURIComponent(k);const u=USERS.find(x=>x.email===email);
+  if(!u||!confirm(`Remove ${u.name} (${u.email}) from the access list?\n\nTheir past changes stay in the Activities Log.`))return;
+  try{await api('DELETE','/api/admin/users/'+k);USERS=USERS.filter(x=>x.email!==email);renderAdminAccess();lenogToast(`Removed ${u.name}`);}
+  catch(e){lenogToast(e.message,'err');}
+};
+window.admAddUser=async function(ev){
+  ev.preventDefault();
+  const name=document.getElementById('adm-new-name'),email=document.getElementById('adm-new-email');
+  try{
+    const d=await api('POST','/api/admin/users',{name:name.value.trim(),email:email.value.trim(),perms:{}});
+    USERS.push(d.user);USERS.sort((a,b)=>a.name.localeCompare(b.name));renderAdminAccess();
+    name.value='';email.value='';lenogToast(`Added ${d.user.name} — tick the modules they can edit`);
+  }catch(e){lenogToast(e.message,'err');}
+};
+
+// ── ACTIVITIES LOG ───────────────────────────────────────────────
+let LOG=[],logDone=false,qTimer;
+const ACT_LABEL={create:'Added',update:'Edited',delete:'Deleted',import:'Bulk',login:'Sign in',logout:'Sign out',setup:'Setup'};
+async function fillLogFilters(){
+  const ms=document.getElementById('adm-log-module');
+  if(ms.options.length<=1)Object.entries(MODULE_LABEL).forEach(([id,l])=>ms.add(new Option(l,id)));
+  try{
+    const d=await api('GET','/api/admin/users');const us=document.getElementById('adm-log-user');const cur=us.value;
+    us.innerHTML='<option value="">All users</option>'+d.users.map(u=>`<option value="${esc(u.email)}">${esc(u.name)}</option>`).join('');us.value=cur;
+  }catch(e){}
+}
+function logQuery(extra){
+  const p=new URLSearchParams();const v=id=>document.getElementById(id).value;
+  if(v('adm-log-q'))p.set('q',v('adm-log-q'));if(v('adm-log-user'))p.set('email',v('adm-log-user'));
+  if(v('adm-log-module'))p.set('module',v('adm-log-module'));if(v('adm-log-action'))p.set('action',v('adm-log-action'));
+  if(v('adm-log-from'))p.set('from',new Date(v('adm-log-from')+'T00:00:00').toISOString());
+  if(v('adm-log-to')){const t=new Date(v('adm-log-to')+'T00:00:00');t.setDate(t.getDate()+1);p.set('to',t.toISOString());}
+  Object.entries(extra||{}).forEach(([k,x])=>p.set(k,x));
+  return '/api/admin/log?'+p.toString();
+}
+window.admLogFilterChanged=function(debounce){clearTimeout(qTimer);qTimer=setTimeout(()=>loadAdminLog(true),debounce?300:0);};
+window.loadAdminLog=async function(reset){
+  const PAGE=100;
+  if(reset){LOG=[];logDone=false;}
+  const extra={limit:PAGE};if(!reset&&LOG.length)extra.before=LOG[LOG.length-1].id;
+  try{const d=await api('GET',logQuery(extra));LOG=LOG.concat(d.entries);logDone=d.entries.length<PAGE;}
+  catch(e){document.getElementById('adm-log-body').innerHTML=`<tr><td class="adm-empty" colspan="5">${esc(e.message)}</td></tr>`;return;}
+  renderLog();
+};
+function fmtTs(ts){const d=new Date(ts);return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});}
+function detailsHTML(d){
+  if(!d)return'';
+  if(d.changes&&d.changes.length)return `<details class="adm-det"><summary>${d.changes.length} field${d.changes.length===1?'':'s'} changed</summary><table>${d.changes.map(c=>`<tr><td><b>${esc(c.field)}</b></td><td><span class="from">${esc(c.from)||'(empty)'}</span></td><td>→</td><td><span class="to">${esc(c.to)||'(empty)'}</span></td></tr>`).join('')}</table></details>`;
+  if(d.items)return `<details class="adm-det"><summary>Show items</summary><div>${d.items.map(esc).join('<br>')}</div></details>`;
+  return'';
+}
+function renderLog(){
+  document.getElementById('adm-log-body').innerHTML=LOG.length?LOG.map(e=>`<tr>
+    <td class="when">${fmtTs(e.ts)}</td>
+    <td class="who"><b>${esc(e.name||'—')}</b><span>${esc(e.email||'')}</span></td>
+    <td>${esc(MODULE_LABEL[e.module]||'—')}</td>
+    <td><span class="adm-act ${esc(e.action)}">${esc(ACT_LABEL[e.action]||e.action)}</span></td>
+    <td>${esc(e.summary)}${detailsHTML(e.details)}</td></tr>`).join(''):'<tr><td class="adm-empty" colspan="5">No activity matches these filters.</td></tr>';
+  document.getElementById('adm-log-more').style.display=logDone?'none':'';
+}
+window.admExportLog=async function(){
+  try{
+    const d=await api('GET',logQuery({limit:500}));
+    const rows=[['Time','Name','Email','Module','Action','Summary','Field changes']].concat(d.entries.map(e=>[
+      e.ts,e.name||'',e.email||'',MODULE_LABEL[e.module]||'',ACT_LABEL[e.action]||e.action,e.summary,
+      (e.details&&e.details.changes||[]).map(c=>`${c.field}: ${c.from} -> ${c.to}`).join('; ')]));
+    const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
+    a.download='lenog-activities-log-'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+    if(d.entries.length===500)lenogToast('Exported the latest 500 entries — narrow the filters for older ones');
+  }catch(e){lenogToast(e.message,'err');}
+};
+})();
+window.__LENOG_READY__=true;
 </script>
 </body>
 </html>

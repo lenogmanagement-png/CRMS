@@ -4,10 +4,24 @@ entrypoint = "server.js"
 
 [env]
 PORT = "3000"
+ADMIN_EMAILS = "faiq@lenog.com.my"
 
 [[ports]]
 localPort = 3000
 externalPort = 80
+
+[workflows]
+runButton = "Run"
+
+[[workflows.workflow]]
+name = "Run"
+author = "agent"
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm install && node server.js"
+waitForPort = 3000
 
 [deployment]
 deploymentTarget = "cloudrun"
