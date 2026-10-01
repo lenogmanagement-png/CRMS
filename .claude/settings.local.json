@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk 'NR>=36 && NR<=68 {print NR\": \"$0}' server.js)",
+      "Bash(awk 'NR>=69 && NR<=250 {print NR\": \"$0}' server.js)",
+      "Bash(grep -noE \"fetch\\\\\\(['\\\\\"\\\\`][^'\\\\\"\\\\`]*|/api/[a-z]*|localStorage\\\\.[a-zA-Z]+|XMLHttpRequest\" LENOG_Group_CRM_Branded_37_10.html)",
+      "Bash(npm --version)"
+    ]
+  }
+}

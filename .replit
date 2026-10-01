@@ -1,0 +1,14 @@
+modules = ["nodejs-20"]
+run = "npm install && node server.js"
+entrypoint = "server.js"
+
+[env]
+PORT = "3000"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
+
+[deployment]
+deploymentTarget = "cloudrun"
+run = "npm install && node server.js"
