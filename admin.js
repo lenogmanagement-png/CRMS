@@ -37,6 +37,7 @@ const KEY_MODULE = {
   lenog_crm_bb_counters: { module: "tenders", log: false },
   lenog_tenders_v20260824: { module: "tenders", log: false },
   lenog_crm_entity_owners: { module: "tenders", noun: "BD assignment" },
+  lenog_crm_trading: { module: "tenders", noun: "trading quote" },
 };
 
 // Accepts the stored shape ({view, edit}), or the older single checkbox

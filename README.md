@@ -40,6 +40,40 @@ device and you see the same data, and edits made anywhere are saved for everyone
 If the backend is ever unreachable, the UI falls back to the browser's local
 storage so it still works offline; it re-syncs on the next successful load.
 
+## Trading performance uploads
+
+Tenders & Trading → **Trading performance** has two separate Excel uploads:
+
+- **RFx Sales Submitted**: reads the existing submitted-quote template. Required
+  headers: Quote No., Type, Categories, Brands, Customer PO, RFQ Title, Client,
+  Created Date, Due Date, Customer PO Date. A PO date marks a quote Won;
+  otherwise it is Lost. Optional `Value (RM)` and `Quotation Amount` columns
+  supply values when available.
+- **RFQ Awarded**: reads the awarded template directly, including all the RFx
+  columns plus Job No., Quotation Amount, Awarded Amount, and PIC. Quotes are
+  marked Won and **Awarded Amount** supplies won trading value. Amounts are
+  interpreted as RM and preserved to the cent.
+
+Both sections have their own entity selector, template download, and upload
+status. An optional Entity or Company column overrides the selected entity.
+Named worksheets are preferred, with the first worksheet used as fallback.
+Rows without Quote No. or a valid Created Date are skipped; awarded rows must
+also have valid nonnegative Quotation Amount and Awarded Amount values.
+
+Uploads merge automatically by Quote No. (case-insensitive). Re-uploading a
+quote updates it rather than adding a duplicate. Existing matched quotes keep
+their entity unless an Entity/Company cell explicitly supplies one. RFx
+refreshes preserve previously imported award amounts, job numbers, PIC, and
+award status, so either upload order works. Records absent from a file remain
+saved. Legacy embedded deals without Quote Nos. cannot be matched automatically.
+
+Reporting month/year comes from Created Date. Saved quotes feed the Trading
+view, dashboard trading figures, key-account revenue, and Monthly Management
+Report. The **Trading quotes** table displays imported details under the current
+entity/month filter. Data is saved in `lenog_crm_trading`, shared by all users,
+and changes are recorded by the existing activity log. Edit access to
+Tenders & Trading is required. Sample workbooks are in `sample/`.
+
 ## Admin module (Access + Activities Log)
 
 **Sign-in.** Everyone signs in with their work email, which must be on the
