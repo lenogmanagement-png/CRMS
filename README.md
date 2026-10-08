@@ -67,11 +67,24 @@ refreshes preserve previously imported award amounts, job numbers, PIC, and
 award status, so either upload order works. Records absent from a file remain
 saved. Legacy embedded deals without Quote Nos. cannot be matched automatically.
 
-Reporting month/year comes from Created Date. Saved quotes feed the Trading
-view, dashboard trading figures, key-account revenue, and Monthly Management
-Report. The **Trading quotes** table displays imported details under the current
-entity/month filter. Data is saved in `lenog_crm_trading`, shared by all users,
-and changes are recorded by the existing activity log. Edit access to
+Reporting month/year comes from Created Date. The Trading performance screen
+has year, entity, and month filters; the year filter applies to its figures,
+charts, monthly breakdown, and quotes. Embedded historical deals without a
+year belong to 2026. Trading performance value figures use **Awarded Amount (PO value)**
+for won deals, preserving cents. Quotation amounts and records without an
+awarded amount contribute no awarded value.
+
+Saved quotes feed the Trading view, dashboard trading figures, key-account
+revenue, and Monthly Management Report. Every **Trading quotes** column has
+an Excel-style dropdown with search, select-all, and individual checkboxes.
+The search field above the table matches quote details, dates, and amounts,
+and combines with column filters. **Clear filters** clears both search and
+column selections for the selected year/entity/month. The table displays up
+to ten rows in its own scroll area, keeps its column headers visible, and
+scrolls independently of the page. Created, Due, and PO Date also sort
+oldest/newest, with blank dates last. Data is saved in
+`lenog_crm_trading`, shared by all users, and changes are recorded by the
+existing activity log. Edit access to
 Tenders & Trading is required. Sample workbooks are in `sample/`.
 
 ## Admin module (Access + Activities Log)

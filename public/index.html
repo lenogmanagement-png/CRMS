@@ -272,6 +272,33 @@ input,select,button,textarea{font-family:var(--font-sans)}
 .t-efp:hover{background:var(--brand-pale)}.t-efp.active{color:#fff;border-color:transparent}.t-efp.active.te-all{background:var(--brand-dark)}
 .t-mfp{display:flex;align-items:center;gap:4px;padding:5px 12px;border-radius:10px;font-size:11px;font-weight:500;cursor:pointer;border:.5px solid var(--c-border-secondary);color:var(--c-text-secondary);user-select:none}
 .t-mfp:hover{background:var(--brand-pale)}.t-mfp.active{border-color:transparent}
+.t-performance-filters{flex-wrap:wrap}
+.t-year-select{font:inherit;font-size:12px;color:var(--brand-dark);background:var(--c-bg-primary);border:1px solid var(--c-border-secondary);border-radius:var(--radius-md);padding:5px 10px}
+.t-quote-heading{display:flex;align-items:center;gap:7px}
+.t-quote-heading button{font:inherit;color:inherit;cursor:pointer}
+.t-quote-sort{border:0;background:none;padding:0;text-transform:inherit;letter-spacing:inherit;font-weight:inherit;white-space:nowrap}
+.t-quote-filter-button{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border:1px solid var(--c-border-secondary);border-radius:4px;background:var(--c-bg-primary);flex-shrink:0}
+.t-quote-filter-button.active{background:var(--brand-primary);border-color:var(--brand-primary);color:#fff}
+.t-quote-filter-menu{position:fixed;z-index:10;width:290px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--c-bg-primary);color:var(--c-text-primary);border:1px solid var(--c-border-secondary);border-radius:var(--radius-md);box-shadow:0 8px 30px rgba(0,0,0,.18);font-size:12px}
+.t-quote-filter-menu button,.t-quote-filter-menu input{font:inherit}
+.t-quote-filter-menu button{cursor:pointer;border:1px solid var(--c-border-secondary);border-radius:4px;padding:6px 9px;background:var(--c-bg-secondary);color:var(--brand-dark)}
+.t-quote-filter-menu button.primary{background:var(--brand-primary);border-color:var(--brand-primary);color:#fff}
+.t-quote-filter-search{width:100%;padding:7px 9px;border:1px solid var(--c-border-secondary);border-radius:4px;background:var(--c-bg-primary);color:inherit}
+.t-quote-filter-list{overflow-y:auto;max-height:220px;min-height:0;border-top:1px solid var(--c-border-tertiary);border-bottom:1px solid var(--c-border-tertiary);padding:5px 0}
+.t-quote-filter-option{display:flex;align-items:flex-start;gap:8px;padding:5px 2px;cursor:pointer;overflow-wrap:anywhere}
+.t-quote-filter-option input{accent-color:var(--brand-primary);flex-shrink:0;margin-top:2px}
+.t-quote-filter-actions,.t-quote-filter-sorts{display:flex;gap:6px;flex-wrap:wrap}
+.t-quote-filter-actions{justify-content:flex-end}
+.t-quote-clear{font:inherit;font-size:11px;border:1px solid var(--c-border-secondary);border-radius:4px;padding:4px 8px;background:var(--c-bg-primary);color:var(--brand-dark);cursor:pointer}
+.t-quote-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--c-border-tertiary);font-size:12px;color:var(--brand-dark)}
+.t-quote-search{flex:1;min-width:180px;max-width:560px;padding:8px 10px;border:1px solid var(--c-border-secondary);border-radius:var(--radius-md);background:var(--c-bg-primary);color:var(--c-text-primary);font:inherit}
+.t-quote-scroll{max-height:680px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-top:40px}
+#t-quotes-table thead th{position:sticky;top:0;z-index:2;height:40px;box-sizing:border-box;background:var(--c-bg-secondary)}
+#t-quotes-table tbody tr,#t-quotes-table tbody td{height:64px;box-sizing:border-box}
+#t-quotes-table tbody td{padding:7px 12px;line-height:16px;white-space:nowrap}
+#t-quotes-table .t-quote-client{width:260px;min-width:260px;max-width:260px}
+#t-quotes-table .t-quote-client div{max-width:236px;margin-top:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t-quote-scroll-hint{padding:8px 14px;border-top:1px solid var(--c-border-tertiary);font-size:11px;color:var(--c-text-secondary)}
 .t-monthly-table{width:100%;border-collapse:collapse;font-size:12px}
 .t-monthly-table th{text-align:left;padding:8px 12px;font-size:10px;font-weight:600;color:var(--brand-dark);text-transform:uppercase;letter-spacing:.05em;background:var(--c-bg-secondary);border-bottom:1px solid var(--c-border-tertiary)}
 .t-monthly-table td{padding:9px 12px;border-bottom:1px solid var(--c-border-tertiary)}
@@ -1146,11 +1173,13 @@ input,select,button,textarea{font-family:var(--font-sans)}
 <div class="t-overlay" id="t-overlay">
   <div class="t-topbar"><button class="t-back" onclick="closeTradingView()"><i class="ti ti-arrow-left" style="font-size:14px;"></i>Back to dashboard</button><span class="t-topbar-title">Trading Sales Performance</span><span class="t-topbar-sub" id="t-section-label">All entities — consolidated</span></div>
   <div class="t-body">
-    <div class="t-efilt"><span class="t-efilt-lbl">Filter entity:</span>
+    <div class="t-efilt t-performance-filters"><span class="t-efilt-lbl">Filter entity:</span>
       <div class="t-efp active te-all" data-te="all" onclick="setTradingEntity('all')">All entities</div>
       <div class="t-efp" data-te="lsb" onclick="setTradingEntity('lsb')"><span style="width:6px;height:6px;border-radius:50%;background:#03715A;display:inline-block;"></span>LSB</div>
       <div class="t-efp" data-te="lsk" onclick="setTradingEntity('lsk')"><span style="width:6px;height:6px;border-radius:50%;background:#03B08C;display:inline-block;"></span>LSK</div>
       <div class="t-efp" data-te="sp" onclick="setTradingEntity('sp')"><span style="width:6px;height:6px;border-radius:50%;background:#6DC6B0;display:inline-block;"></span>SP</div>
+      <label class="t-efilt-lbl" for="t-year" style="margin-left:12px;">Filter year:</label>
+      <select class="t-year-select" id="t-year" onchange="setTradingYear(this.value)"><option value="all">All years</option></select>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 12px;margin-bottom:4px;border-bottom:1px solid var(--c-border-tertiary);"><span class="t-efilt-lbl">Filter month:</span><div id="t-month-pills" style="display:flex;gap:4px;flex-wrap:wrap;"><div class="t-mfp active" data-tm="all" style="background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);" onclick="setTradingMonth('all')">All months</div></div></div>
     <div class="t-kgrid" id="t-kpis"></div>
@@ -1168,8 +1197,10 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
     </div>
     <div class="panel" style="margin-bottom:16px;">
-      <div class="ph2"><span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count"></span></div>
-      <div style="overflow-x:auto;"><table class="t-client-table"><thead><tr><th>Quote No.</th><th>Job No.</th><th>Entity</th><th>Client / RFQ title</th><th>PIC</th><th>Created</th><th>Due</th><th>Customer PO / Date</th><th>Quotation (RM)</th><th>Awarded (RM)</th><th>Status</th></tr></thead><tbody id="t-quotes-body"></tbody></table></div>
+      <div class="ph2"><span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count"></span><button class="t-quote-clear" id="t-quotes-clear" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button></div>
+      <div class="t-quote-toolbar"><label for="t-quotes-search">Search quotes</label><input class="t-quote-search" id="t-quotes-search" type="search" placeholder="Quote, client, RFQ, PO, PIC, date or amount" oninput="setTradingQuoteSearch(this.value)"></div>
+      <div class="t-quote-scroll" id="t-quotes-scroll" role="region" aria-label="Trading quotes table" tabindex="0"><table class="t-client-table" id="t-quotes-table"><thead><tr id="t-quotes-head"></tr></thead><tbody id="t-quotes-body"></tbody></table></div>
+      <div class="t-quote-scroll-hint" id="t-quotes-scroll-hint" style="display:none;">Scroll inside the table to see more quotes.</div>
     </div>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
@@ -2772,22 +2803,30 @@ function renderTenderWinCharts(entity,counts){
 }
 
 // ── TRADING OVERLAY ──────────────────────────────────────────────
-let tradingEntity='all';let tradingMonth='all';let tradingChart=null;let tradingValChart=null;let clientDonut=null;
+let tradingEntity='all';let tradingMonth='all';let tradingYear='all';let tradingChart=null;let tradingValChart=null;let clientDonut=null;
 const CLIENT_COLORS=['#03715A','#03B08C','#6DC6B0','#95d4c6','#b5e5db','#cfeee8'];
 const MONTH_NORM={january:'Jan',february:'Feb',march:'Mar',april:'Apr',may:'May',june:'Jun',july:'Jul',august:'Aug',september:'Sep',october:'Oct',november:'Nov',december:'Dec'};
 function normaliseMonth(raw){const k=String(raw||'').trim().toLowerCase();return MONTH_NORM[k]||String(raw).trim();}
 function filteredDeals(entity){return entity==='all'?TDEALS:TDEALS.filter(d=>d.entity===entity);}
+// Embedded historical deals belong to 2026; imported quotes carry their Created Date year.
+function tradingDealYear(d){const year=Number(d.createdDate?String(d.createdDate).slice(0,4):d.year);return Number.isInteger(year)&&year>=1000&&year<=9999?year:2026;}
+function tradingDealsForYear(deals,year){return year==='all'?deals:deals.filter(d=>String(tradingDealYear(d))===String(year));}
+function tradingAwardValue(d){
+  if(d.awardedAmount==null||d.awardedAmount==='')return 0;
+  const amount=Number(d.awardedAmount);return Number.isFinite(amount)&&amount>=0?amount/1e6:0;
+}
 function computeMonthly(deals){
   const order=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const months=[...new Set(deals.map(d=>d.month))].sort((a,b)=>{const ai=order.findIndex(m=>a.startsWith(m));const bi=order.findIndex(m=>b.startsWith(m));return ai-bi;});
-  return{months,won:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Won').length),lost:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>d.month===m&&d.status==='Won').reduce((s,d)=>s+d.value,0).toFixed(8))};
+  return{months,won:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Won').length),lost:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>d.month===m&&d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8))};
 }
 function computeClients(deals){
-  const wonDeals=deals.filter(d=>d.status==='Won');const totalValue=wonDeals.reduce((s,d)=>s+d.value,0);
-  const clientMap={};wonDeals.forEach(d=>{if(!clientMap[d.client])clientMap[d.client]={value:0,count:0};clientMap[d.client].value+=d.value;clientMap[d.client].count++;});
+  const wonDeals=deals.filter(d=>d.status==='Won');const totalValue=wonDeals.reduce((s,d)=>s+tradingAwardValue(d),0);
+  const clientMap={};wonDeals.forEach(d=>{if(!clientMap[d.client])clientMap[d.client]={value:0,count:0};clientMap[d.client].value+=tradingAwardValue(d);clientMap[d.client].count++;});
   return Object.entries(clientMap).map(([client,{value,count}])=>({client,value:+value.toFixed(8),count,pct:totalValue>0?+((value/totalValue)*100).toFixed(1):0})).sort((a,b)=>b.value-a.value);
 }
-function tradingTotals(deals){const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+d.value,0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
+function tradingTotals(deals){const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
+function setTradingYear(year){tradingYear=String(year);tradingMonth='all';renderTradingView(tradingEntity);}
 function setTradingMonth(m){
   tradingMonth=m;
   document.querySelectorAll('.t-mfp[data-tm]').forEach(el=>{const active=el.dataset.tm===m;el.classList.toggle('active',active);if(active){if(m==='all'){el.style.background='var(--brand-dark)';el.style.color='#fff';el.style.borderColor='var(--brand-dark)';}else{el.style.background='var(--brand-primary)';el.style.color='#fff';el.style.borderColor='var(--brand-primary)';}}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
@@ -2800,7 +2839,7 @@ function openTradingView(){
   el.style.position='fixed';el.style.inset='0';el.style.zIndex='99999';el.style.display='flex';
   renderTradingView(tradingEntity);
 }
-function closeTradingView(){const el=document.getElementById('t-overlay');if(el)el.style.display='none';document.getElementById('nav-trading')?.classList.remove('active');}
+function closeTradingView(){closeTradingQuoteFilter();const el=document.getElementById('t-overlay');if(el)el.style.display='none';document.getElementById('nav-trading')?.classList.remove('active');}
 function highlightNavTrading(){document.querySelectorAll('.ni').forEach(n=>n.classList.remove('active'));document.getElementById('nav-trading')?.classList.add('active');}
 function setTradingEntity(e){
   tradingEntity=e;
@@ -2808,7 +2847,11 @@ function setTradingEntity(e){
   renderTradingView(e);
 }
 function renderTradingView(entity){
-  entity=entity||'all';const deals=filteredDeals(entity);const md=computeMonthly(deals);
+  closeTradingQuoteFilter();
+  entity=entity||'all';const deals=tradingDealsForYear(filteredDeals(entity),tradingYear);const md=computeMonthly(deals);
+  const yearSelect=document.getElementById('t-year');
+  if(yearSelect){const years=[...new Set(TDEALS.map(tradingDealYear))].sort((a,b)=>b-a);yearSelect.innerHTML='<option value="all">All years</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join('');yearSelect.value=tradingYear;}
+  if(tradingMonth!=='all'&&!md.months.includes(tradingMonth))tradingMonth='all';
   const winRates=md.months.map((_,i)=>{const w=md.won[i],l=md.lost[i];return w+l>0?Math.round((w/(w+l))*100):0;});
   const pillsWrap=document.getElementById('t-month-pills');
   if(pillsWrap)pillsWrap.innerHTML=[`<div class="t-mfp${tradingMonth==='all'?' active':''}" data-tm="all" style="${tradingMonth==='all'?'background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);':''}" onclick="setTradingMonth('all')">All months</div>`].concat(md.months.map(m=>`<div class="t-mfp${tradingMonth===m?' active':''}" data-tm="${m}" style="${tradingMonth===m?'background:var(--brand-primary);color:#fff;border-color:var(--brand-primary);':''}" onclick="setTradingMonth('${m}')">${m}</div>`)).join('');
@@ -2817,15 +2860,17 @@ function renderTradingView(entity){
   renderTradingQuotes(kpiDeals);
   const avgDeal=tot.won>0?tot.value/tot.won:0;const topClient=clients.length>0?clients[0].client.split(' ').slice(0,2).join(' '):'—';
   const entityNames={lsb:'Lenog Sdn Bhd (LSB)',lsk:'Lenog Sarawak (LSK)',sp:'SP Pengerang (SP)'};
-  const entLabel=entity==='all'?'All entities':(entityNames[entity]||entity);const monLabel=tradingMonth==='all'?'consolidated':tradingMonth+' 2026';
+  const entLabel=entity==='all'?'All entities':(entityNames[entity]||entity);
+  const yearLabel=tradingYear==='all'?'All years':tradingYear;
+  const monLabel=(tradingMonth==='all'?'All months':tradingMonth)+' · '+yearLabel;
   const el=document.getElementById('t-section-label');if(el)el.textContent=entLabel+' — '+monLabel;
-  document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">RM ${(tot.value*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}</div><div class="t-ks">${tradingMonth==='all'?'Won deals YTD 2026':tradingMonth+' 2026 — won value'}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${tradingMonth==='all'?'Trading opportunities':'In '+tradingMonth+' 2026'}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${tradingMonth==='all'?'Trading opportunities':'In '+tradingMonth+' 2026'}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${tradingMonth==='all'?'YTD 2026':tradingMonth+' 2026'}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">RM ${(parseFloat(avgDeal)*1e6||0).toLocaleString('en-MY',{maximumFractionDigits:0})}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${topClient}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
-  document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} 2026${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">RM ${(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
-  const cTitle=document.getElementById('t-client-section-title');if(cTitle)cTitle.textContent=tradingMonth==='all'?'Top trading clients / end users':`Top trading clients / end users — ${tradingMonth} 2026`;
+  document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">RM ${(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</div><div class="t-ks">Awarded PO value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">RM ${(parseFloat(avgDeal)*1e6||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
+  document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">RM ${(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
+  const cTitle=document.getElementById('t-client-section-title');if(cTitle)cTitle.textContent=tradingMonth==='all'?'Top trading clients / end users':`Top trading clients / end users — ${monLabel}`;
   document.getElementById('t-client-table-body').innerHTML=clients.length?clients.map((c,i)=>`<tr><td><span class="t-rank-badge" style="background:${CLIENT_COLORS[i]||'#ccc'};color:${i<3?'#fff':'#03715A'};">${i+1}</span></td><td><div style="font-weight:500;">${c.client}</div></td><td style="font-weight:500;white-space:nowrap;">RM ${(c.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td style="color:var(--brand-primary);font-weight:500;">${c.count}</td><td><div class="t-pct-bar-wrap"><div class="t-pct-track"><div class="t-pct-fill" style="width:${c.pct}%;background:${CLIENT_COLORS[i]||'#ccc'};"></div></div><span style="font-size:11px;font-weight:600;color:var(--brand-dark);width:38px;text-align:right;">${c.pct}%</span></div></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--c-text-tertiary);padding:20px;">No won deals for the selected filter.</td></tr>`;
   // Render month-over-month panel
   const momWrap=document.getElementById('t-mom-wrap');
-  if(momWrap) momWrap.innerHTML=renderMoMPanel(tradingEntity,tradingMonth);
+  if(momWrap) momWrap.innerHTML=renderMoMPanel(entity,tradingMonth,tradingYear);
   renderTradingCharts(md,winRates,tradingMonth);renderClientDonut(clients);
 }
 function renderTradingCharts(md,winRates,selectedMonth){
@@ -2969,17 +3014,156 @@ function showUploadStatus(type,msg,kind='rfx'){
   const el=document.getElementById('t-'+kind+'-status');if(!el)return;
   el.className='t-upload-status '+type;el.textContent=msg;
 }
+const TRADING_QUOTE_COLUMNS=[
+  {key:'no',label:'Quote No.'},{key:'jobNo',label:'Job No.'},{key:'entity',label:'Entity'},
+  {key:'clientTitle',label:'Client / RFQ title'},{key:'pic',label:'PIC'},
+  {key:'createdDate',label:'Created',date:true},{key:'dueDate',label:'Due',date:true},
+  {key:'customerPo',label:'Customer PO'},{key:'poDate',label:'PO Date',date:true},
+  {key:'quotationAmount',label:'Quotation (RM)',money:true},{key:'awardedAmount',label:'Awarded (RM)',money:true},
+  {key:'status',label:'Status'}
+];
+const tradingQuoteFilters=new Map();
+let tradingQuoteSort={key:null,direction:'asc'};
+let tradingQuoteDeals=[];
+let tradingQuoteSearch='';
+let tradingQuoteMenu=null;
+let tradingQuoteEventsInstalled=false;
+function tradingQuoteValue(deal,key){
+  if(key==='clientTitle')return [deal.client,deal.title].filter(Boolean).join(' — ');
+  if(key==='entity')return String(deal.entity||'').toUpperCase();
+  const column=TRADING_QUOTE_COLUMNS.find(c=>c.key===key),value=deal[key];
+  if(column?.date)return tradingDate(value);
+  if(column?.money)return value==null||value===''||!Number.isFinite(Number(value))?'':String(Number(value));
+  return String(value==null?'':value).trim();
+}
+function tradingQuoteOptionLabel(key,value){
+  if(value==='')return '(Blanks)';
+  const column=TRADING_QUOTE_COLUMNS.find(c=>c.key===key);
+  return column?.date?fmtTDate(value):column?.money?Number(value).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):value;
+}
+function tradingQuoteMatchesSearch(deal,search){
+  const terms=String(search||'').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);if(!terms.length)return true;
+  const text=[...TRADING_QUOTE_COLUMNS.flatMap(column=>{const value=tradingQuoteValue(deal,column.key);return [value,value?tradingQuoteOptionLabel(column.key,value):''];}),deal.type,deal.category,deal.brand].filter(value=>value!=null).join(' ').toLocaleLowerCase();
+  return terms.every(term=>text.includes(term));
+}
+function tradingQuoteRecords(deals,filters=tradingQuoteFilters,sort=tradingQuoteSort,excludeKey=null,search=tradingQuoteSearch){
+  const records=deals.filter(d=>d.no&&tradingQuoteMatchesSearch(d,search)&&[...filters].every(([key,selected])=>key===excludeKey||selected.has(tradingQuoteValue(d,key))));
+  if(TRADING_QUOTE_COLUMNS.some(c=>c.key===sort.key&&c.date))records.sort((a,b)=>{
+    const av=tradingQuoteValue(a,sort.key),bv=tradingQuoteValue(b,sort.key);
+    if(!av||!bv)return av? -1:bv?1:0;
+    return av.localeCompare(bv)*(sort.direction==='desc'?-1:1);
+  });
+  return records;
+}
+function tradingQuoteFilterOptions(deals,key,filters=tradingQuoteFilters,search=tradingQuoteSearch){
+  return [...new Set(tradingQuoteRecords(deals,filters,{key:null},key,search).map(d=>tradingQuoteValue(d,key)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
+}
+function closeTradingQuoteFilter(restoreFocus=false){
+  if(!tradingQuoteMenu)return;
+  const {element,trigger}=tradingQuoteMenu;
+  element.remove();trigger.setAttribute('aria-expanded','false');tradingQuoteMenu=null;
+  if(restoreFocus&&trigger.isConnected)trigger.focus({preventScroll:true});
+}
+function positionTradingQuoteFilter(){
+  if(!tradingQuoteMenu)return;
+  const {element,trigger}=tradingQuoteMenu,rect=trigger.getBoundingClientRect();
+  element.style.left=Math.max(12,Math.min(rect.left,window.innerWidth-element.offsetWidth-12))+'px';
+  element.style.top=Math.max(12,Math.min(rect.bottom+5,window.innerHeight-element.offsetHeight-12))+'px';
+}
+function sortTradingQuotes(key,direction){
+  if(!TRADING_QUOTE_COLUMNS.some(c=>c.key===key&&c.date))return;
+  tradingQuoteSort={key,direction:direction||(tradingQuoteSort.key===key&&tradingQuoteSort.direction==='asc'?'desc':'asc')};
+  renderTradingQuotes(tradingQuoteDeals);
+}
+function setTradingQuoteSearch(search){tradingQuoteSearch=String(search||'');renderTradingQuotes(tradingQuoteDeals);}
+function clearTradingQuoteFilters(){tradingQuoteFilters.clear();tradingQuoteSearch='';const search=document.getElementById('t-quotes-search');if(search)search.value='';renderTradingQuotes(tradingQuoteDeals);}
+function visibleTradingQuoteOptions(){
+  const menu=tradingQuoteMenu;
+  const search=menu.element.querySelector('[data-filter-search]').value.trim().toLocaleLowerCase();
+  return menu.options.map((value,index)=>({value,index,label:tradingQuoteOptionLabel(menu.key,value)})).filter(o=>o.label.toLocaleLowerCase().includes(search));
+}
+function updateTradingQuoteSelectAll(){
+  const visible=visibleTradingQuoteOptions(),selected=visible.filter(o=>tradingQuoteMenu.selected.has(o.value)).length;
+  const checkbox=tradingQuoteMenu.element.querySelector('[data-select-all]');
+  checkbox.checked=visible.length>0&&selected===visible.length;
+  checkbox.indeterminate=selected>0&&selected<visible.length;
+  checkbox.disabled=visible.length===0;
+}
+function renderTradingQuoteChoices(){
+  const menu=tradingQuoteMenu;
+  const visible=visibleTradingQuoteOptions();
+  menu.element.querySelector('[data-filter-list]').innerHTML=visible.length?visible.map(o=>`<label class="t-quote-filter-option"><input type="checkbox" data-option-index="${o.index}" ${menu.selected.has(o.value)?'checked':''}><span>${escT(o.label)}</span></label>`).join(''):'<div style="padding:10px 2px;">No matching values.</div>';
+  updateTradingQuoteSelectAll();
+}
+function openTradingQuoteFilter(key,trigger){
+  if(tradingQuoteMenu?.key===key){closeTradingQuoteFilter(true);return;}
+  closeTradingQuoteFilter();
+  const column=TRADING_QUOTE_COLUMNS.find(c=>c.key===key);if(!column)return;
+  const options=tradingQuoteFilterOptions(tradingQuoteDeals,key);
+  const selected=new Set(tradingQuoteFilters.get(key)||options);
+  const element=document.createElement('div');
+  element.className='t-quote-filter-menu';element.setAttribute('role','dialog');element.setAttribute('aria-label','Filter '+column.label);
+  element.innerHTML=`<strong>Filter ${escT(column.label)}</strong>
+    ${column.date?'<div class="t-quote-filter-sorts"><button data-action="asc">Oldest to newest</button><button data-action="desc">Newest to oldest</button></div>':''}
+    <input class="t-quote-filter-search" data-filter-search type="search" placeholder="Search values" aria-label="Search filter values">
+    <label class="t-quote-filter-option"><input type="checkbox" data-select-all><span>Select all shown values</span></label>
+    <div class="t-quote-filter-list" data-filter-list></div>
+    <div class="t-quote-filter-actions"><button data-action="clear">Clear filter</button><button data-action="cancel">Cancel</button><button class="primary" data-action="apply">Apply</button></div>`;
+  tradingQuoteMenu={key,element,trigger,options,selected};
+  trigger.setAttribute('aria-expanded','true');
+  document.getElementById('t-overlay').appendChild(element);
+  renderTradingQuoteChoices();
+  positionTradingQuoteFilter();
+  element.querySelector('[data-filter-search]').addEventListener('input',renderTradingQuoteChoices);
+  element.querySelector('[data-select-all]').addEventListener('change',event=>{
+    visibleTradingQuoteOptions().forEach(o=>event.target.checked?selected.add(o.value):selected.delete(o.value));
+    renderTradingQuoteChoices();
+  });
+  element.querySelector('[data-filter-list]').addEventListener('change',event=>{
+    const index=event.target.dataset.optionIndex;if(index==null)return;
+    const value=options[Number(index)];event.target.checked?selected.add(value):selected.delete(value);
+    updateTradingQuoteSelectAll();
+  });
+  element.addEventListener('click',event=>{
+    const action=event.target.closest('button[data-action]')?.dataset.action;if(!action)return;
+    if(action==='cancel'){closeTradingQuoteFilter(true);return;}
+    if(action==='asc'||action==='desc'){sortTradingQuotes(key,action);return;}
+    if(action==='clear'||options.every(value=>selected.has(value)))tradingQuoteFilters.delete(key);
+    else tradingQuoteFilters.set(key,new Set(options.filter(value=>selected.has(value))));
+    renderTradingQuotes(tradingQuoteDeals);
+    document.getElementById('t-quote-filter-'+key)?.focus({preventScroll:true});
+  });
+  element.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();closeTradingQuoteFilter(true);}});
+  element.querySelector('[data-filter-search]').focus({preventScroll:true});
+}
 function renderTradingQuotes(deals){
+  closeTradingQuoteFilter();
   const body=document.getElementById('t-quotes-body');if(!body)return;
-  const records=deals.filter(d=>d.no);
-  document.getElementById('t-quotes-count').textContent=records.length+' imported quotes';
+  tradingQuoteDeals=deals;
+  if(!tradingQuoteEventsInstalled){
+    document.addEventListener('click',event=>{if(tradingQuoteMenu&&!tradingQuoteMenu.element.contains(event.target)&&!tradingQuoteMenu.trigger.contains(event.target))closeTradingQuoteFilter();});
+    document.addEventListener('scroll',event=>{if(tradingQuoteMenu&&!tradingQuoteMenu.element.contains(event.target))positionTradingQuoteFilter();},true);
+    window.addEventListener('resize',()=>closeTradingQuoteFilter());
+    tradingQuoteEventsInstalled=true;
+  }
+  document.getElementById('t-quotes-head').innerHTML=TRADING_QUOTE_COLUMNS.map(column=>{
+    const sorted=tradingQuoteSort.key===column.key;
+    const heading=column.date?`<button class="t-quote-sort" onclick="sortTradingQuotes('${column.key}')" title="Sort ${column.label} date" aria-label="Sort ${column.label} date">${column.label} <span aria-hidden="true">${sorted?(tradingQuoteSort.direction==='asc'?'↑':'↓'):'↕'}</span></button>`:escT(column.label);
+    return `<th ${column.date?'aria-sort="'+(sorted?(tradingQuoteSort.direction==='asc'?'ascending':'descending'):'none')+'"':''}><div class="t-quote-heading">${heading}<button class="t-quote-filter-button${tradingQuoteFilters.has(column.key)?' active':''}" id="t-quote-filter-${column.key}" onclick="openTradingQuoteFilter('${column.key}',this)" aria-label="Filter ${column.label}" aria-haspopup="dialog" aria-expanded="false"><i class="ti ti-filter" aria-hidden="true"></i></button></div></th>`;
+  }).join('');
+  const records=tradingQuoteRecords(deals),total=deals.filter(d=>d.no).length;
+  const hasFilters=tradingQuoteFilters.size||tradingQuoteSearch.trim();
+  document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes';
+  document.getElementById('t-quotes-clear').style.display=hasFilters?'':'none';
+  document.getElementById('t-quotes-scroll-hint').style.display=records.length>10?'':'none';
   const money=v=>v==null?'—':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   body.innerHTML=records.length?records.map(d=>`<tr>
     <td style="white-space:nowrap;font-weight:600;">${escT(d.no)}</td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
-    <td><div>${escT(d.client)}</div><div class="cs">${escT(d.title||'')}</div><div class="cs">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
+    <td class="t-quote-client"><div title="${escT(d.client)}">${escT(d.client)}</div><div class="cs" title="${escT(d.title||'')}">${escT(d.title||'')}</div><div class="cs" title="${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
     <td>${escT(d.pic||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.createdDate)}</td><td style="white-space:nowrap;">${fmtTDate(d.dueDate)}</td>
-    <td>${escT(d.customerPo||'—')}<div class="cs">${fmtTDate(d.poDate)}</div></td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
-  </tr>`).join(''):'<tr><td colspan="11" style="text-align:center;padding:20px;">Upload an RFx or RFQ workbook to see quote details.</td></tr>';
+    <td>${escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
+  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${total?'No quotes match these filters. Clear filters to see all quotes.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
+  document.getElementById('t-quotes-scroll').scrollTop=0;
 }
 
 // ── TDEALS: 962 deals from Excel (119 won / 843 lost) ────────
@@ -4152,8 +4336,8 @@ function renderKeyAccounts(entity){
 // ── MONTH-OVER-MONTH COMPARISON ───────────────────────────────────
 const MONTH_ORDER=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-function getMoMData(entity, selectedMonth){
-  const allD = entity==='all' ? TDEALS : TDEALS.filter(d=>d.entity===entity);
+function getMoMData(entity, selectedMonth, year='all'){
+  const allD = filteredDeals(entity);
   // Determine current and previous month
   let curM, prevM;
   if(!selectedMonth || selectedMonth==='all'){
@@ -4165,27 +4349,28 @@ function getMoMData(entity, selectedMonth){
     curM  = selectedMonth;
     prevM = idx>0 ? MONTH_ORDER[idx-1] : MONTH_ORDER[11];
   }
-  const curD  = allD.filter(d=>d.month===curM);
-  const prevD = allD.filter(d=>d.month===prevM);
+  const prevYear = year==='all'?'all':String(Number(year)-(curM==='Jan'?1:0));
+  const curD  = tradingDealsForYear(allD,year).filter(d=>d.month===curM);
+  const prevD = tradingDealsForYear(allD,prevYear).filter(d=>d.month===prevM);
   const calc = deals => {
     const won  = deals.filter(d=>d.status==='Won');
     const lost = deals.filter(d=>d.status==='Lost');
     const wr   = won.length+lost.length>0 ? (won.length/(won.length+lost.length)*100) : 0;
-    const val  = won.reduce((s,d)=>s+d.value,0)*1e6;
+    const val  = won.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6;
     return {won:won.length, lost:lost.length, wr:Math.round(wr*10)/10, val};
   };
   const cur  = calc(curD);
   const prev = calc(prevD);
   // New clients: won this month but NEVER won in any other month in dataset
   const curWonClients  = new Set(curD.filter(d=>d.status==='Won').map(d=>d.client));
-  const everWonBefore  = new Set(allD.filter(d=>d.status==='Won'&&d.month!==curM).map(d=>d.client));
+  const everWonBefore  = new Set(allD.filter(d=>d.status==='Won'&&(year==='all'?d.month!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(d.month)<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
   const newClients     = [...curWonClients].filter(cl=>!everWonBefore.has(cl));
-  return {curM, prevM, cur, prev, newClients};
+  return {curM, prevM, cur, prev, newClients,curLabel:curM+(year==='all'?' (all years)':' '+year),prevLabel:prevM+(prevYear==='all'?' (all years)':' '+prevYear)};
 }
 
-function renderMoMPanel(entity, selectedMonth){
-  const d = getMoMData(entity, selectedMonth);
-  const {cur,prev,curM,prevM,newClients} = d;
+function renderMoMPanel(entity, selectedMonth, year='all'){
+  const d = getMoMData(entity, selectedMonth, year);
+  const {cur,prev,curLabel:curM,prevLabel:prevM,newClients} = d;
 
   // ── SVG bar chart (4 metric groups) ──────────────────────────────
   const metrics=[
