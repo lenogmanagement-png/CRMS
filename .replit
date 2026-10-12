@@ -10,6 +10,10 @@ ADMIN_EMAILS = "faiq@lenog.com.my"
 localPort = 3000
 externalPort = 80
 
+[[ports]]
+localPort = 3401
+externalPort = 3000
+
 [workflows]
 runButton = "Run"
 

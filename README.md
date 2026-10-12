@@ -87,6 +87,45 @@ oldest/newest, with blank dates last. Data is saved in
 existing activity log. Edit access to
 Tenders & Trading is required. Sample workbooks are in `sample/`.
 
+## Customer PO masterlist
+
+Trading performance has a separate **Upload Customer PO Masterlist** section below
+RFx Sales Submitted and RFQ Awarded. It uses the supplied fourteen-column template,
+an LSB/LSK/SP entity selector, file selection or drag-and-drop, worksheet/header-row
+selection, and editable column mappings. Customer PO and Client are required.
+Optional blank cells never clear existing values; invalid dates or amounts are
+reported against their Excel row. Amounts must be nonnegative RM values with up to
+two decimal places. Both Excel date systems are supported.
+
+**Validate & preview import** makes no database changes. Exact duplicates are
+skipped. Existing records with the same PO number within an entity are possible
+matches, not a unique key: they default to Skip. The reviewer may explicitly add
+a separate observation or select a specific existing record to update. Job No.
+and Quote No. show potential trading matches only; trading/RFQ records and their
+reporting are never changed. Multiple POs per quote and multiple quote associations
+per PO are supported without imposing uniqueness on these business identifiers.
+
+The confirmation screen shows additions, updates, duplicates, invalid rows and
+skips. It requires acknowledgement that Awarded Amount is only an **unconfirmed
+proposed Customer PO value in MYR**. Its amount scope (whole PO or allocation) is
+also unconfirmed. No Customer PO amounts are aggregated into trading revenue or
+profit, preventing double-counting when a PO appears against multiple quotations.
+Future profitability analysis must first establish verified PO grouping, amount
+scope, tax treatment and Supplier PO allocations.
+
+The backend creates dedicated `customer_po_records`, `customer_po_imports` and
+`customer_po_revisions` tables on startup; it does not migrate or rewrite existing
+commercial records. Stable record IDs, entity/PO/job/quote associations, amounts
+in integer cents, original source cells, mapping/import provenance, and previous
+revisions are retained for future reconciliation. Imports run in a transaction
+with an activity-log entry. A changed database or expired preview requires another
+preview instead of overwriting concurrent edits. Tenders & Trading View permits
+reading the PO directory; Edit is required for preview and import.
+
+Implementation: `customer-po.js`, `public/customer-po-model.js` and
+`public/customer-po-ui.js`. Restart the backend after installing the code to enable
+the new API and tables. Run `npm test` for Customer PO and existing trading checks.
+
 ## Admin module (Access + Activities Log)
 
 **Sign-in.** Everyone signs in with their work email, which must be on the

@@ -323,6 +323,7 @@ module.exports = function installAdmin(app, db) {
   app.delete("/api/deals/:id", legacy("tenders", "trading deal"));
 
   console.log(`Admin module ready — ${q.countUsers.get().n} user(s) on the access list`);
+  return { requirePerm, log };
 };
 
 // ── Diffing ──────────────────────────────────────────────────────────────────

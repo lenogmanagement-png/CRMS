@@ -118,7 +118,8 @@ app.use(express.static(path.join(__dirname, "public"))); // optional: drop an in
 
 // Admin module: sign-in, per-module edit permissions, activity log.
 // Must be installed before the routes below so its guards run first.
-require("./admin")(app, db);
+const admin = require("./admin")(app, db);
+require("./customer-po")(app, db, admin);
 
 // ---- Tenders ------------------------------------------------------------
 

@@ -8,6 +8,14 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
+.cpo-mapping{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.cpo-map-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--c-text-secondary)}
+.cpo-note{font-size:11px;color:var(--c-text-secondary);line-height:1.5;margin-top:6px}
+#t-po-drop.cpo-drag{border-color:var(--brand-primary)!important;background:var(--brand-muted)!important}
+#t-po-preview td{vertical-align:top}#t-po-preview select{min-width:190px;max-width:300px}
+#t-po-preview details{font-size:11px;margin-top:6px}#t-po-preview [hidden]{display:none}
+</style>
+<style>
 :root{--font-sans:'DM Sans',-apple-system,sans-serif;--brand-dark:#03715A;--brand-primary:#03B08C;--brand-light:#6DC6B0;--brand-pale:#e6f7f3;--brand-muted:#c2e8df;--c-text-primary:#0d1f1c;--c-text-secondary:#3d6b61;--c-text-tertiary:#7da89e;--c-text-info:#1d4ed8;--c-text-success:#03715A;--c-text-danger:#b91c1c;--c-text-warning:#92400e;--c-bg-primary:#fff;--c-bg-secondary:#f2fbf8;--c-bg-info:#eff6ff;--c-bg-success:#e6f7f3;--c-bg-danger:#fef2f2;--c-bg-warning:#fffbeb;--c-border-secondary:#cce7df;--c-border-tertiary:#e6f5f1;--c-border-info:#bfdbfe;--c-border-danger:#fecaca;--c-border-warning:#fde68a;--radius-sm:4px;--radius-md:6px;--radius-lg:8px}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden}
@@ -1235,6 +1243,41 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div style="font-size:11px;color:var(--c-text-tertiary);margin-top:4px;">Job No. · Quote No. · Type · Categories · Brands · Customer PO · RFQ Title · Client · Created Date · Due Date · Quotation Amount · Customer PO Date · Awarded Amount · PIC</div>
       </div>
       <div class="t-upload-status" id="t-rfq-status" role="status"></div>
+    </div>
+    <div class="t-upload-wrap" id="t-po-upload">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload Customer PO Masterlist</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Store Customer POs separately. Review column mappings, duplicate checks and possible matches before confirming.<br>Awarded Amount is a proposed PO value in RM. Values remain unconfirmed and are excluded from trading totals.</div></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label for="t-po-entity">Entity</label>
+          <select class="reg-sel" id="t-po-entity" style="width:auto;padding:6px 8px;font-size:12px;"><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select>
+          <button class="ten-act-btn" id="t-po-template"><i class="ti ti-download"></i>Download template</button>
+        </div>
+      </div>
+      <div id="t-po-drop" style="border:2px dashed var(--brand-muted);border-radius:var(--radius-md);padding:20px;text-align:center;cursor:pointer;background:var(--brand-pale);position:relative;">
+        <input type="file" id="t-po-file" aria-label="Upload Customer PO Masterlist Excel file" accept=".xlsx,.xls" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;">
+        <div style="font-size:28px;color:var(--brand-primary);margin-bottom:6px;"><i class="ti ti-upload"></i></div>
+        <div style="font-size:13px;font-weight:500;color:var(--brand-dark);">Choose or drop your Customer PO Masterlist Excel file</div>
+        <div style="font-size:11px;color:var(--c-text-tertiary);margin-top:4px;">Job No. · Quote No. · Type · Categories · Brands · Customer PO · RFQ Title · Client · Created Date · Due Date · Quotation Amount · Customer PO Date · Awarded Amount · PIC</div>
+      </div>
+      <div class="t-upload-status" id="t-po-status" role="status" aria-live="polite"></div>
+      <div id="t-po-mapping-wrap" hidden style="margin-top:14px;">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><label>Worksheet <select class="reg-sel" id="t-po-sheet"></select></label><label>Header row <input class="reg-inp" id="t-po-header-row" type="number" min="1" value="1" style="width:80px;"></label></div>
+        <div id="t-po-mapping" class="cpo-mapping"></div>
+        <p class="cpo-note">* Customer PO and Client are required. Blank optional cells preserve existing values. Dates use DD/MM/YYYY or YYYY-MM-DD; amounts use RM with up to two decimal places.</p>
+        <button class="ten-act-btn primary" id="t-po-preview-btn" style="margin-top:12px;">Validate &amp; preview import</button>
+      </div>
+      <div id="t-po-preview" hidden style="margin-top:16px;">
+        <div class="ph2"><span class="pt2">Customer PO import preview</span></div>
+        <p id="t-po-summary" style="margin:12px 0;" aria-live="polite"></p>
+        <div style="max-height:420px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Excel row</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Action &amp; validation</th></tr></thead><tbody id="t-po-preview-body"></tbody></table></div>
+        <label style="display:flex;align-items:flex-start;gap:8px;margin:14px 0;"><input type="checkbox" id="t-po-amount-confirm"><span>I have reviewed the row actions. Awarded Amount will be stored only as an unconfirmed proposed Customer PO value in RM. The amount may be a PO total or an allocation; it must not be summed into revenue or profit until verified.</span></label>
+        <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-po-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-po-confirm" disabled>Confirm Customer PO import</button></div>
+      </div>
+    </div>
+    <div class="panel" id="t-po-directory" style="margin-top:16px;">
+      <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
+      <div id="t-po-count" class="cpo-note" style="padding:12px;">Open Trading performance to load Customer PO records.</div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
   </div>
 </div>
@@ -2848,6 +2891,7 @@ function setTradingEntity(e){
   renderTradingView(e);
 }
 function renderTradingView(entity){
+  if(window.loadCustomerPORecords)window.loadCustomerPORecords();
   closeTradingQuoteFilter();
   entity=entity||'all';const deals=tradingDealsForYear(filteredDeals(entity),tradingYear);const md=computeMonthly(deals);
   const yearSelect=document.getElementById('t-year');
@@ -4816,5 +4860,7 @@ window.admExportLog=async function(){
 })();
 window.__LENOG_READY__=true;
 </script>
+<script src="/customer-po-model.js"></script>
+<script src="/customer-po-ui.js"></script>
 </body>
 </html>
