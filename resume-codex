@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+workspace_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+export CODEX_HOME="$workspace_dir/.local/state/codex"
+umask 077
+
+# Finish saving the original running session before opening the saved copy.
+python3 "$workspace_dir/scripts/save-codex-session.py" --takeover
+cd -- "$workspace_dir"
+exec codex resume 01a11983-9567-7d33-96b5-67f944d51254 "$@"

@@ -773,7 +773,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div id="v-contacts" class="view">
         <div class="ph"><div><h2>Contact directory</h2><p>Shared resource — all stakeholders across entities</p></div><button class="btn btn-add" onclick="openAddContact()"><i class="ti ti-plus"></i>Add contact</button></div>
         <div class="panel" style="margin-bottom:14px;"><div class="shared-banner"><i class="ti ti-share" style="font-size:15px;flex-shrink:0;"></i><div><strong>Shared resource</strong> — Contacts are linked to the client database. Accessible by all 3 LENOG entities.</div></div></div>
-        <div class="panel"><table class="dt"><thead><tr><th>Name</th><th>Company</th><th>Designation</th><th>Dept</th><th>Decision maker</th><th>Influence</th><th>Relationship</th></tr></thead><tbody id="con-tbody"></tbody></table></div>
+        <div class="panel"><table class="dt"><thead><tr><th>Name</th><th>Company</th><th>Designation</th><th>Dept</th><th>Email</th><th>WhatsApp</th><th>Relationship</th></tr></thead><tbody id="con-tbody"></tbody></table></div>
         <!-- CONTACT DRAWER -->
         <div class="client-drawer" id="contact-drawer">
           <div class="cd-hd"><div style="flex:1;min-width:0;"><div class="cd-hd-name" id="cod-hd-name">—</div><div class="cd-hd-sub" id="cod-hd-sub">—</div><div class="cd-hd-badges" id="cod-hd-badges"></div></div><button class="cd-hd-close" onclick="closeContactDetail()">×</button></div>
@@ -1738,13 +1738,14 @@ function renderDashboard(){
 // ── RENDER: CONTACTS ─────────────────────────────────────────────
 let curContactId=null;
 function renderContacts(){
+  const contactText=value=>String(value||'—').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   document.getElementById('con-tbody').innerHTML=CONTACTS.map(ct=>`<tr class="cl-row${curContactId===ct.id?' active':''}" onclick="openContactDetail(${ct.id})" style="cursor:pointer;">
     <td><div class="cc"><div class="avsm">${ct.init}</div><div class="cm">${ct.name}</div></div></td>
     <td style="font-size:11px;">${ct.company}</td>
     <td>${ct.title}</td>
     <td style="font-size:11px;color:var(--c-text-secondary);">${ct.dept}</td>
-    <td>${ct.dm?'<span class="badge bs">Yes</span>':'<span class="badge bn">Influencer</span>'}</td>
-    <td><span class="badge bi">${ct.influence}</span></td>
+    <td>${contactText(ct.email)}</td>
+    <td>${contactText(ct.whatsapp)}</td>
     <td><span class="badge ${ct.rel==='Strong'?'bs':ct.rel==='Developing'?'bw':'bn'}">${ct.rel}</span></td>
   </tr>`).join('');
 }
