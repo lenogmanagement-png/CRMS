@@ -101,6 +101,7 @@
       const s=result.summary;
       status(`Import saved: ${s.added} added · ${s.updated} updated · ${s.duplicates} duplicates · ${s.invalid} invalid · ${s.skipped} skipped. Proposed PO values remain unconfirmed; trading records and totals are unchanged.`);
       renderRecords(result.records);
+      window.dispatchEvent(new CustomEvent('crm-po-imported',{detail:{source:'customer'}}));
     }catch(e){status(e.message,true);renderPreview();}
     finally{
       importing=false;el('t-po-mapping-wrap').inert=false;el('t-po-preview-body').inert=false;

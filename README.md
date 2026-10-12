@@ -126,6 +126,22 @@ Implementation: `customer-po.js`, `public/customer-po-model.js` and
 `public/customer-po-ui.js`. Restart the backend after installing the code to enable
 the new API and tables. Run `npm test` for Customer PO and existing trading checks.
 
+## Trading PO Margin Analysis — awaiting source mappings
+
+A compact section above Trading Quotes displays four summary-card placeholders,
+entity/customer/job filters, and Customer PO records excluded from calculations
+with their reasons. Its read-only `/api/trading-po-margin` endpoint inspects stored
+masterlists without changing records. Successful Customer PO imports trigger a
+refresh; the visible screen also reloads persisted sources every 30 seconds.
+
+Margin calculations and comparison bars are deliberately unavailable until the
+Supplier PO source, purchasing-cost column, common matching reference, and Customer
+PO amount scope are confirmed. No Supplier PO uploader or storage was found in the
+current project. Customer PO values are still unconfirmed observations and may
+repeat a whole-PO amount across quotations, so summing them would risk double-counting.
+The section displays unavailable values as dashes rather than zero margins. It
+does not yet calculate margins or classify Supplier PO unmatched records.
+
 ## Admin module (Access + Activities Log)
 
 **Sign-in.** Everyone signs in with their work email, which must be on the

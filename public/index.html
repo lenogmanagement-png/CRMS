@@ -14,6 +14,14 @@
 #t-po-drop.cpo-drag{border-color:var(--brand-primary)!important;background:var(--brand-muted)!important}
 #t-po-preview td{vertical-align:top}#t-po-preview select{min-width:190px;max-width:300px}
 #t-po-preview details{font-size:11px;margin-top:6px}#t-po-preview [hidden]{display:none}
+.po-margin-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px}
+.po-margin-filters label{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--c-text-secondary)}
+.po-margin-filters select{width:auto;max-width:200px;font-size:11px;padding:4px 6px}
+.po-margin-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 14px 10px}
+.po-margin-card{border:1px solid var(--c-border-tertiary);border-top:2px solid var(--brand-primary);border-radius:var(--radius-md);padding:10px;background:var(--c-bg-secondary)}
+.po-margin-card span{font-size:11px;color:var(--c-text-secondary)}.po-margin-card strong{display:block;font-size:20px;color:var(--brand-dark);margin-top:4px}
+.po-margin-chart{height:110px;margin:0 14px 10px;border:1px dashed var(--c-border-secondary);border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;font-size:12px;color:var(--c-text-secondary)}
+@media(max-width:640px){.po-margin-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style>
 :root{--font-sans:'DM Sans',-apple-system,sans-serif;--brand-dark:#03715A;--brand-primary:#03B08C;--brand-light:#6DC6B0;--brand-pale:#e6f7f3;--brand-muted:#c2e8df;--c-text-primary:#0d1f1c;--c-text-secondary:#3d6b61;--c-text-tertiary:#7da89e;--c-text-info:#1d4ed8;--c-text-success:#03715A;--c-text-danger:#b91c1c;--c-text-warning:#92400e;--c-bg-primary:#fff;--c-bg-secondary:#f2fbf8;--c-bg-info:#eff6ff;--c-bg-success:#e6f7f3;--c-bg-danger:#fef2f2;--c-bg-warning:#fffbeb;--c-border-secondary:#cce7df;--c-border-tertiary:#e6f5f1;--c-border-info:#bfdbfe;--c-border-danger:#fecaca;--c-border-warning:#fde68a;--radius-sm:4px;--radius-md:6px;--radius-lg:8px}
@@ -1204,6 +1212,25 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div style="overflow-x:auto;"><table class="t-client-table"><thead><tr><th>Rank</th><th>Client</th><th>Won value</th><th>Deals</th><th>%</th></tr></thead><tbody id="t-client-table-body"></tbody></table></div>
       </div>
     </div>
+    <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
+      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2">Masterlist comparison</span></div>
+      <div class="po-margin-filters">
+        <label for="po-margin-entity">Entity <select class="reg-sel" id="po-margin-entity"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
+        <label for="po-margin-customer">Customer <select class="reg-sel" id="po-margin-customer"><option value="">All customers</option></select></label>
+        <label for="po-margin-job">Job <select class="reg-sel" id="po-margin-job"><option value="">All jobs</option></select></label>
+      </div>
+      <div class="po-margin-cards">
+        <div class="po-margin-card"><span>Matched Customer PO sales</span><strong id="po-margin-sales">—</strong></div>
+        <div class="po-margin-card"><span>Matched Supplier PO cost</span><strong id="po-margin-cost">—</strong></div>
+        <div class="po-margin-card"><span>Estimated gross margin (RM)</span><strong id="po-margin-rm">—</strong></div>
+        <div class="po-margin-card"><span>Estimated gross margin (%)</span><strong id="po-margin-percent">—</strong></div>
+      </div>
+      <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Checking persisted PO masterlist sources…</div>
+      <div class="po-margin-chart" id="po-margin-chart-empty">Comparison unavailable until masterlist mappings and matching references are confirmed.</div>
+      <details style="padding:0 14px 12px;"><summary style="font-size:11px;cursor:pointer;">Excluded / awaiting reconciliation <span id="po-margin-excluded-count"></span></summary>
+        <div style="max-height:220px;overflow:auto;margin-top:8px;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer</th><th>Job</th><th>Customer PO</th><th>Quote</th><th>Proposed value</th><th>Exclusion reason</th></tr></thead><tbody id="po-margin-excluded"></tbody></table></div>
+      </details>
+    </section>
     <div class="panel" style="margin-bottom:16px;">
       <div class="ph2"><span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count"></span><button class="t-quote-clear" id="t-quotes-clear" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button></div>
       <div class="t-quote-toolbar"><label for="t-quotes-search">Search quotes</label><input class="t-quote-search" id="t-quotes-search" type="search" placeholder="Quote, client, RFQ, PO, PIC, date or amount" oninput="setTradingQuoteSearch(this.value)"></div>
@@ -2892,6 +2919,7 @@ function setTradingEntity(e){
 }
 function renderTradingView(entity){
   if(window.loadCustomerPORecords)window.loadCustomerPORecords();
+  if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity||'all');
   closeTradingQuoteFilter();
   entity=entity||'all';const deals=tradingDealsForYear(filteredDeals(entity),tradingYear);const md=computeMonthly(deals);
   const yearSelect=document.getElementById('t-year');
@@ -4862,5 +4890,6 @@ window.__LENOG_READY__=true;
 </script>
 <script src="/customer-po-model.js"></script>
 <script src="/customer-po-ui.js"></script>
+<script src="/trading-po-margin-ui.js"></script>
 </body>
 </html>
