@@ -8,7 +8,8 @@
     "start": "ADMIN_EMAILS=${ADMIN_EMAILS:-faiq@lenog.com.my} node server.js"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "better-sqlite3": "^11.3.0"
+    "better-sqlite3": "^11.3.0",
+    "exceljs": "^4.4.0",
+    "express": "^4.19.2"
   }
 }

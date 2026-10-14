@@ -683,27 +683,49 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div class="modal-overlay" id="report-modal"><div class="modal-box"><h3>Report generation</h3><p>This sends the prompt to the AI reporting engine:</p><div class="modal-prompt" id="modal-prompt-text"></div><div class="modal-footer"><button class="btn btn-add" onclick="closeModal()">Close</button></div></div></div>
 
       <div id="v-equipment-rates" class="view">
-        <div class="ph"><div><h2>Machinery &amp; Equipment Rental Rate</h2><p>View machinery and equipment rental rates by entity.</p></div></div>
+        <div class="ph"><div><h2>Machinery &amp; Equipment Rental Rate</h2><p>Shared supplier quotations across LSB, LSK and SP. RM0 is retained as unavailable; only positive rates enter lowest-price comparisons.</p></div></div>
         <section class="panel equipment-upload" aria-labelledby="equipment-rates-upload-title">
-          <h3 id="equipment-rates-upload-title">Excel workbook upload</h3>
-          <div id="equipment-rates-drop" class="equipment-drop" aria-disabled="true" aria-describedby="equipment-rates-upload-note">
+          <h3 id="equipment-rates-upload-title">Upload equipment schedule of rates</h3>
+          <div id="equipment-rates-drop" class="equipment-drop equipment-rate-drop" aria-describedby="equipment-rates-upload-note">
             <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
-            <strong>Excel drag-and-drop upload — coming soon</strong>
-            <p id="equipment-rates-upload-note">Workbook uploads are not available yet. Files dropped here will not be imported or saved.</p>
-            <button class="ten-act-btn" type="button" disabled>Select Excel workbook</button>
+            <strong>Drag and drop your updated Excel workbook here</strong>
+            <p id="equipment-rates-upload-note">Use the Equipment worksheet with five Cost (RM) / Supplier pairs. Upload one .xlsx workbook, up to 10 MB. Preview before saving.</p>
+            <label class="ten-act-btn equipment-file-label">Select Excel workbook<input type="file" id="equipment-rates-file" accept=".xlsx" aria-label="Select equipment rates Excel workbook"></label>
+          </div>
+          <p id="equipment-rates-status" class="equipment-rate-status" role="status" aria-live="polite"></p>
+          <div id="equipment-rates-preview" hidden>
+            <h3>Import preview</h3>
+            <p id="equipment-rates-preview-summary"></p>
+            <p id="equipment-rates-preview-date" class="cpo-note"></p>
+            <div id="equipment-rates-preview-warnings" class="cpo-note"></div>
+            <div class="equipment-scroll"><table><thead><tr><th>Excel row</th><th>Equipment</th><th>Charge type / UOM</th><th>Supplier quotations</th><th>Lowest positive (RM)</th><th>Validation</th></tr></thead><tbody id="equipment-rates-preview-rows"></tbody></table></div>
+            <div class="equipment-rate-actions"><button class="ten-act-btn" id="equipment-rates-cancel" type="button">Cancel preview</button><button class="ten-act-btn primary" id="equipment-rates-confirm" type="button" disabled>Confirm rate import</button></div>
           </div>
         </section>
         <section class="panel" aria-label="Machinery &amp; Equipment Rental Rate directory">
           <div class="equipment-toolbar">
-            <label class="equipment-search" for="equipment-rates-search">Search <input class="reg-inp" type="search" id="equipment-rates-search" placeholder="Search equipment records"></label>
-            <span id="equipment-rates-count" class="equipment-count" role="status" aria-live="polite">0 records</span>
+            <label class="equipment-search" for="equipment-rates-search">Search <input class="reg-inp" type="search" id="equipment-rates-search" placeholder="Equipment, supplier, charge type or price"></label>
+            <label class="equipment-rate-filter" for="equipment-rates-supplier">Supplier <select class="reg-inp" id="equipment-rates-supplier"><option value="">All suppliers</option></select></label>
+            <label class="equipment-rate-filter" for="equipment-rates-charge">Charge type <select class="reg-inp" id="equipment-rates-charge"><option value="">All charge types</option></select></label>
+            <label class="equipment-rate-filter" for="equipment-rates-availability">Availability <select class="reg-inp" id="equipment-rates-availability"><option value="">All rates</option><option value="available">Has positive quotation</option><option value="unavailable">No positive quotation</option></select></label>
+            <button class="ten-act-btn" id="equipment-rates-refresh" type="button">Refresh</button>
+            <span id="equipment-rates-count" class="equipment-count" role="status" aria-live="polite">0 rate lines</span>
           </div>
+          <p class="cpo-note equipment-rate-filter-note">Supplier filters select equipment lines; comparisons include all suppliers on each line.</p>
           <div class="equipment-scroll" tabindex="0" role="region" aria-label="Machinery &amp; Equipment Rental Rate table">
-            <table><thead><tr><th scope="col">Entity</th><th scope="col">Equipment</th><th scope="col">Category</th><th scope="col">Supplier</th><th scope="col">Billing unit</th><th scope="col">Rental rate</th><th scope="col">Effective from</th><th scope="col">Effective to</th></tr></thead>
-              <tbody id="equipment-rates-rows"><tr><td class="equipment-empty" colspan="8">No equipment records yet.</td></tr></tbody>
+            <table><thead><tr><th scope="col">Equipment</th><th scope="col">Charge type</th><th scope="col">UOM / Qty</th><th scope="col">Supplier quotations (RM)</th><th scope="col">Lowest positive (RM)</th><th scope="col">Lowest supplier</th><th scope="col">History</th></tr></thead>
+              <tbody id="equipment-rates-rows"><tr><td class="equipment-empty" colspan="7">No equipment rates imported yet.</td></tr></tbody>
             </table>
           </div>
         </section>
+        <section class="panel equipment-rate-import-history" aria-label="Equipment rate import history">
+          <div class="equipment-toolbar"><strong>Import history</strong><span class="cpo-note">Effective dates follow the upload date (UTC). Original workbooks are retained.</span></div>
+          <div class="equipment-scroll"><table><thead><tr><th>Workbook</th><th>Uploaded (UTC)</th><th>Effective date</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="equipment-rates-imports"><tr><td class="equipment-empty" colspan="6">No imports yet.</td></tr></tbody></table></div>
+        </section>
+        <dialog id="equipment-rates-history" class="equipment-rate-dialog" aria-labelledby="equipment-rates-history-title">
+          <div class="equipment-toolbar"><strong id="equipment-rates-history-title">Supplier price history</strong><button class="ten-act-btn" id="equipment-rates-history-close" type="button">Close</button></div>
+          <div id="equipment-rates-history-content"></div>
+        </dialog>
       </div>
       <div id="v-equipment-costs" class="view">
         <div class="ph"><div><h2>Equipment Rental Cost Register</h2><p>View equipment rental costs by entity.</p></div></div>
@@ -4943,5 +4965,6 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js"></script>
 <script src="/equipment-ui.js"></script>
+<script src="/equipment-rates-ui.js"></script>
 </body>
 </html>

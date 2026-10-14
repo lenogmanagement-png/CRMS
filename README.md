@@ -142,33 +142,85 @@ repeat a whole-PO amount across quotations, so summing them would risk double-co
 The section displays unavailable values as dashes rather than zero margins. It
 does not yet calculate margins or classify Supplier PO unmatched records.
 
-## Equipment Management — page foundation
+## Equipment Management
 
-The main sidebar has **Equipment Management** between Delivery and Analytics:
-**Machinery & Equipment Rental Rate** and **Equipment Rental Cost Register**.
-Both pages follow the existing CRM styling and navigation, with searchable table
-layouts and independent All/LSB/LSK/SP entity selections. Table columns are
-provisional until the equipment workbook formats are approved.
+The sidebar contains **Machinery & Equipment Rental Rate** and
+**Equipment Rental Cost Register** between Delivery and Analytics. Both use the
+existing Equipment Management View/Edit permission. Ordinary users have no access
+by default; administrators can assign View or Edit. Existing permission defaults
+for other modules are preserved.
 
-Admin → Access includes Equipment Management View/Edit checkboxes. Ordinary
-users have no equipment access by default; existing Admin-Edit users receive
-equipment access when no explicit equipment permission is saved. Explicit
-equipment permissions take precedence. View exposes both directories; Edit also
-shows their inactive upload placeholders. Edit implies View. The existing
-modules' permission defaults are preserved, and no permission migration runs.
-Entity selections follow the CRM's existing filtering behavior; they do not
-introduce company-specific authorization restrictions.
+### Machinery & Equipment Rental Rate imports
 
-Excel selection is disabled, dropped files are ignored, and no equipment import
-or write endpoints exist. The authenticated, View-protected GET endpoints
-`/api/equipment/rates` and `/api/equipment/costs` validate the entity selector and
-return empty directories. This foundation creates no equipment tables and changes
-no commercial records. Equipment persistence and workbook imports await approval.
+Editors can select or drag-and-drop an updated `.xlsx` workbook directly into the
+CRM, validate it, review the preview, then confirm saving. The expected worksheet
+is `Equipment`, with No., Description, UOM, Quantity and Total headers followed
+by five Cost (RM)/Supplier pairs. Header positions are detected, and all four
+charge types in the reference workbook are recognized: mobilisation/demobilisation,
+daily (24 hrs/day), weekly (7 days/week), and monthly (30 days/month). The header-only
+`Equipment Rental Cost Header` worksheet is retained in the original file but does
+not populate the Cost Register. Workbooks may be at most 10 MB compressed and 40 MB
+expanded; the Equipment sheet may contain at most 5,000 rows and 100 columns.
 
-Implementation: `equipment.js`, `public/equipment-ui.js`, `public/equipment.css`,
-and navigation/permission integration in `public/index.html` and `admin.js`.
-Restart the backend to enable the new routes. `npm test` includes isolated
-equipment permission, entity validation, and record-preservation checks.
+The directory supports text search combined with supplier, charge-type and
+availability filters. A supplier filter selects equipment lines while retaining
+all quotations on each line for comparison. Filters remain selected on refresh;
+they never change the saved rates or the lowest-price calculation.
+
+Rates are shared across LSB, LSK and SP. Source RM0 values remain stored but are
+unavailable for price comparison. Only positive rates contribute to the lowest
+supplier quotation; ties show all lowest suppliers. Blank prices also mean
+unavailable; an existing known price is retained when an updated source leaves it
+blank. Missing items or supplier quotations are never deleted by an import.
+Amounts use integer RM cents. Quantity and the original Total cells are preserved;
+the importer does not infer totals or multiply quoted prices by quantities.
+
+Matching uses equipment description without the charge suffix, charge type, UOM,
+and supplier, normalized for Unicode, whitespace, and case. Neither the repeated
+No. column nor supplier slot positions identify records. Exact repeated quotations
+are skipped; conflicting prices or quantities for the same identity block
+confirmation. Preview lowest prices include saved quotations retained by blank or
+omitted source prices. A changed
+supplier price appends a version, including when it returns to an earlier price.
+Unchanged reuploads create no new price versions. Each confirmed upload remains in
+import history, with the complete original workbook downloadable byte-for-byte,
+its hash, importing user, upload timestamp, and result summary. Effective dates use
+the upload date (UTC), separately from upload and confirmation timestamps.
+
+The formulas actually used in the supplied workbook are recalculated server-side.
+The limited evaluator supports arithmetic, same-sheet cell references, parentheses,
+and SUM/MIN/MAX with explicit arguments. Unsupported formulas, cycles, invalid
+amounts and unknown charge types are reported in preview and block confirmation;
+stale cached results are not silently used. Original formulas and cached values,
+including shared formulas and Excel's zero-inclusive Lowest result, remain retained.
+
+View permits directory retrieval, import history, source downloads and supplier
+version history. Edit is required for preview, cancel and confirm. Previews expire
+after 15 minutes, belong to their uploading user and detect concurrent rate changes.
+Confirmation is transactional, audited, and safe to retry with the same preview
+without saving another import. No records are written during preview.
+
+Storage is confined to `equipment_rate_items`, `equipment_rate_versions` and
+`equipment_rate_imports`; existing commercial records are not migrated or seeded.
+Implementation: `equipment-rate-workbook.js`, `equipment-rates.js`, and
+`public/equipment-rates-ui.js`, using ExcelJS for workbook reading. Run `npm test`
+for reference-workbook, permission, duplicate, history and regression checks.
+The optional `scripts/test-equipment-rates-browser.js` exercises the actual CRM
+upload controls against an isolated in-memory database. Run it with Playwright
+available, or set `PLAYWRIGHT_MODULE` to an external Playwright installation;
+`CHROMIUM_PATH` optionally selects an installed Chromium executable. It covers
+drag-and-drop, confirmation, validation, search, repeat uploads, price history,
+combined filters, reload persistence, viewer permissions and the unchanged Cost
+Register. `tests/equipment-rates-runtime.test.js` runs the complete CRM in two
+successive server processes against a temporary database copy, verifies that
+price changes and historical revisions survive restart, and compares unrelated
+CRM tables and user permissions before and after. The source database is read
+only for a consistent SQLite backup; test prices are confined to that copy.
+
+### Equipment Rental Cost Register
+
+The Cost Register retains its existing entity filters, empty searchable table and
+inactive upload placeholder. No cost-register import or write routes are implemented.
 
 ## Admin module (Access + Activities Log)
 

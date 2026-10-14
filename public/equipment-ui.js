@@ -1,7 +1,6 @@
 (function(){
   'use strict';
   const directories = {
-    'equipment-rates': { path: 'rates', title: 'Machinery & Equipment Rental Rate', columns: ['entity','equipment','category','supplier','billingUnit','rate','effectiveFrom','effectiveTo'] },
     'equipment-costs': { path: 'costs', title: 'Equipment Rental Cost Register', columns: ['entity','reference','equipment','supplier','project','rentalFrom','rentalTo','cost'] }
   };
   const records = {}, generations = {};

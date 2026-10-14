@@ -27,7 +27,7 @@ async function fixture(t) {
   add('editor@example.com', {...legacy, equipment: {view: false, edit: true}});
   add('inactive@example.com', {...legacy, equipment: {view: true, edit: true}}, 0);
   const before = db.prepare('SELECT * FROM app_users ORDER BY email').all();
-  require('../equipment')(app, admin);
+  require('../equipment')(app, admin, db);
   assert.deepEqual(db.prepare('SELECT * FROM app_users ORDER BY email').all(), before);
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -71,7 +71,7 @@ test('both equipment directories enforce authentication, module permission, acti
       for (const entity of ['all', 'lsb', 'lsk', 'sp']) {
         const result = await request(path + '?entity=' + entity, email);
         assert.equal(result.status, 200);
-        assert.deepEqual(result.data, {records: [], entity, importsEnabled: false});
+        assert.deepEqual(result.data, directory === 'rates' ? {records: [], entity, shared: true, importsEnabled: true} : {records: [], entity, importsEnabled: false});
       }
     }
     assert.equal((await request(path + '?entity=unknown')).status, 400);
