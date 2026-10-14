@@ -3,7 +3,7 @@ run = "node server.js"
 entrypoint = "server.js"
 
 [env]
-PORT = "3000"
+PORT = "5000"
 ADMIN_EMAILS = "faiq@lenog.com.my"
 
 [[ports]]
