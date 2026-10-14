@@ -144,9 +144,9 @@ does not yet calculate margins or classify Supplier PO unmatched records.
 
 ## Equipment Management
 
-The sidebar contains **Machinery & Equipment Rental Rate** and
-**Equipment Rental Cost Register** between Delivery and Analytics. Both use the
-existing Equipment Management View/Edit permission. Ordinary users have no access
+The **Equipment Management** sidebar section contains only **Machinery &
+Equipment Rental Rate** between Delivery and Analytics. It uses the existing
+Equipment Management View/Edit permission. Ordinary users have no access
 by default; administrators can assign View or Edit. Existing permission defaults
 for other modules are preserved.
 
@@ -159,7 +159,7 @@ by five Cost (RM)/Supplier pairs. Header positions are detected, and all four
 charge types in the reference workbook are recognized: mobilisation/demobilisation,
 daily (24 hrs/day), weekly (7 days/week), and monthly (30 days/month). The header-only
 `Equipment Rental Cost Header` worksheet is retained in the original file but does
-not populate the Cost Register. Workbooks may be at most 10 MB compressed and 40 MB
+not supply rental-rate quotations. Workbooks may be at most 10 MB compressed and 40 MB
 expanded; the Equipment sheet may contain at most 5,000 rows and 100 columns.
 
 The directory supports text search combined with supplier, charge-type and
@@ -210,17 +210,12 @@ upload controls against an isolated in-memory database. Run it with Playwright
 available, or set `PLAYWRIGHT_MODULE` to an external Playwright installation;
 `CHROMIUM_PATH` optionally selects an installed Chromium executable. It covers
 drag-and-drop, confirmation, validation, search, repeat uploads, price history,
-combined filters, reload persistence, viewer permissions and the unchanged Cost
-Register. `tests/equipment-rates-runtime.test.js` runs the complete CRM in two
+combined filters, reload persistence, viewer permissions and the absence of the
+removed Cost Register. `tests/equipment-rates-runtime.test.js` runs the complete CRM in two
 successive server processes against a temporary database copy, verifies that
 price changes and historical revisions survive restart, and compares unrelated
 CRM tables and user permissions before and after. The source database is read
 only for a consistent SQLite backup; test prices are confined to that copy.
-
-### Equipment Rental Cost Register
-
-The Cost Register retains its existing entity filters, empty searchable table and
-inactive upload placeholder. No cost-register import or write routes are implemented.
 
 ## Admin module (Access + Activities Log)
 

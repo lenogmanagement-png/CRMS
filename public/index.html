@@ -655,7 +655,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" data-v="projects"><i class="ti ti-briefcase"></i>Projects</div>
     <div class="nav-gl">Equipment Management</div>
     <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment Rental Rate</span></div>
-    <div class="ni" data-v="equipment-costs"><i class="ti ti-list-details"></i><span class="equipment-nav-label">Equipment Rental Cost Register</span></div>
     <div class="nav-gl">Analytics</div>
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender performance</div>
@@ -727,30 +726,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div id="equipment-rates-history-content"></div>
         </dialog>
       </div>
-      <div id="v-equipment-costs" class="view">
-        <div class="ph"><div><h2>Equipment Rental Cost Register</h2><p>View equipment rental costs by entity.</p></div></div>
-        <section class="panel equipment-upload" aria-labelledby="equipment-costs-upload-title">
-          <h3 id="equipment-costs-upload-title">Excel workbook upload</h3>
-          <div id="equipment-costs-drop" class="equipment-drop" aria-disabled="true" aria-describedby="equipment-costs-upload-note">
-            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
-            <strong>Excel drag-and-drop upload — coming soon</strong>
-            <p id="equipment-costs-upload-note">Workbook uploads are not available yet. Files dropped here will not be imported or saved.</p>
-            <button class="ten-act-btn" type="button" disabled>Select Excel workbook</button>
-          </div>
-        </section>
-        <section class="panel" aria-label="Equipment Rental Cost Register directory">
-          <div class="equipment-toolbar">
-            <label class="equipment-search" for="equipment-costs-search">Search <input class="reg-inp" type="search" id="equipment-costs-search" placeholder="Search equipment records"></label>
-            <span id="equipment-costs-count" class="equipment-count" role="status" aria-live="polite">0 records</span>
-          </div>
-          <div class="equipment-scroll" tabindex="0" role="region" aria-label="Equipment Rental Cost Register table">
-            <table><thead><tr><th scope="col">Entity</th><th scope="col">Reference</th><th scope="col">Equipment</th><th scope="col">Supplier</th><th scope="col">Project / Job</th><th scope="col">Rental from</th><th scope="col">Rental to</th><th scope="col">Rental cost</th></tr></thead>
-              <tbody id="equipment-costs-rows"><tr><td class="equipment-empty" colspan="8">No equipment records yet.</td></tr></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
       <!-- ADMIN · ACCESS -->
       <div id="v-admin-access" class="view">
         <div class="ph"><div><h2>Access</h2><p><b>View</b> — can open the module and see its data. <b>Edit</b> — can also add, edit, delete and import (ticking Edit ticks View too).</p></div></div>
@@ -1310,6 +1285,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div class="t-quote-scroll" id="t-quotes-scroll" role="region" aria-label="Trading quotes table" tabindex="0"><table class="t-client-table" id="t-quotes-table"><thead><tr id="t-quotes-head"></tr></thead><tbody id="t-quotes-body"></tbody></table></div>
       <div class="t-quote-scroll-hint" id="t-quotes-scroll-hint" style="display:none;">Scroll inside the table to see more quotes.</div>
     </div>
+    <div class="panel" id="t-po-directory" style="margin-top:16px;">
+      <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
+      <div id="t-po-count" class="cpo-note" style="padding:12px;">Open Trading performance to load Customer PO records.</div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
+    </div>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
         <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload RFx Sales Submitted</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Upload your submitted quotes. Matching Quote Nos. update automatically. Awarded amounts already recorded are kept.<br>Reporting month comes from Created Date. Amounts are treated as RM.</div></div>
@@ -1373,11 +1353,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <label style="display:flex;align-items:flex-start;gap:8px;margin:14px 0;"><input type="checkbox" id="t-po-amount-confirm"><span>I have reviewed the row actions. Awarded Amount will be stored only as an unconfirmed proposed Customer PO value in RM. The amount may be a PO total or an allocation; it must not be summed into revenue or profit until verified.</span></label>
         <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-po-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-po-confirm" disabled>Confirm Customer PO import</button></div>
       </div>
-    </div>
-    <div class="panel" id="t-po-directory" style="margin-top:16px;">
-      <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
-      <div id="t-po-count" class="cpo-note" style="padding:12px;">Open Trading performance to load Customer PO records.</div>
-      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
   </div>
 </div>
@@ -4702,7 +4677,7 @@ const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
 const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Equipment Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','equipment-costs':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4769,7 +4744,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits'],equipment:['equipment-rates','equipment-costs']};
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits'],equipment:['equipment-rates']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -4964,7 +4939,6 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-model.js"></script>
 <script src="/customer-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js"></script>
-<script src="/equipment-ui.js"></script>
 <script src="/equipment-rates-ui.js"></script>
 </body>
 </html>

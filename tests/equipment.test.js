@@ -60,9 +60,9 @@ test('equipment defaults deny ordinary users, grant administrators, and preserve
   assert.deepEqual(db.prepare('SELECT * FROM app_users ORDER BY email').all(), before);
 });
 
-test('both equipment directories enforce authentication, module permission, active status and entity validation', async t => {
+test('equipment rates enforce authentication, module permission, active status and entity validation', async t => {
   const {request} = await fixture(t);
-  for (const directory of ['rates', 'costs']) {
+  for (const directory of ['rates']) {
     const path = '/api/equipment/' + directory;
     assert.equal((await request(path, '')).status, 401);
     assert.equal((await request(path, 'ordinary@example.com')).status, 403);
@@ -71,7 +71,7 @@ test('both equipment directories enforce authentication, module permission, acti
       for (const entity of ['all', 'lsb', 'lsk', 'sp']) {
         const result = await request(path + '?entity=' + entity, email);
         assert.equal(result.status, 200);
-        assert.deepEqual(result.data, directory === 'rates' ? {records: [], entity, shared: true, importsEnabled: true} : {records: [], entity, importsEnabled: false});
+        assert.deepEqual(result.data, {records: [], entity, shared: true, importsEnabled: true});
       }
     }
     assert.equal((await request(path + '?entity=unknown')).status, 400);
@@ -108,6 +108,21 @@ test('explicit equipment denial is respected for administrators and read endpoin
   const snapshot = () => JSON.stringify(db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(({name}) => [name, db.prepare('SELECT * FROM "' + name + '"').all()]));
   const before = snapshot();
   await request('/api/equipment/rates?entity=lsb', 'viewer@example.com');
-  await request('/api/equipment/costs?entity=lsk', 'editor@example.com');
+  await request('/api/equipment/rates?entity=lsk', 'editor@example.com');
   assert.equal(snapshot(), before);
+});
+
+test('removed Cost Register has no API routes, page, navigation or dedicated script', async t => {
+  const {request} = await fixture(t);
+  for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+    assert.equal((await request('/api/equipment/costs', 'editor@example.com', method)).status, 404);
+  }
+  const html = fs.readFileSync(require('node:path').join(__dirname, '../public/index.html'), 'utf8');
+  assert.ok(!html.includes('equipment-costs'));
+  assert.ok(!html.includes('Equipment Rental Cost Register'));
+  assert.ok(!html.includes('/equipment-ui.js'));
+  assert.ok(html.includes('<div class="nav-gl">Equipment Management</div>'));
+  assert.ok(html.includes("equipment:['equipment-rates']"));
+  assert.ok(html.includes('id="equipment-rates-file"'));
+  assert.equal(fs.existsSync(require('node:path').join(__dirname, '../public/equipment-ui.js')), false);
 });
