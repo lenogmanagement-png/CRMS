@@ -126,6 +126,42 @@ Implementation: `customer-po.js`, `public/customer-po-model.js` and
 `public/customer-po-ui.js`. Restart the backend after installing the code to enable
 the new API and tables. Run `npm test` for Customer PO and existing trading checks.
 
+## Supplier PO masterlist
+
+Trading performance contains **Upload Supplier PO Masterlist** directly below the
+Customer PO uploader. It uses the existing Tenders & Trading View/Edit permission
+and supports Excel selection or drag-and-drop, worksheet/header selection,
+editable mappings, read-only validation/preview and explicit import confirmation.
+The supplied `Sheet1` workbook has headers in row 2: #, Supplier, Customer, RFx No.,
+Customer PO No., PO No., Amount and Approval Date. The selected upload entity is
+stored without inferring an entity from a customer or reference.
+
+Original typed values and all selected-sheet source row cells are retained with
+the import. Currency codes and decimal amounts are parsed separately, preserving
+original precision without MYR conversion, SST adjustment or rounding. Missing
+names/references, combined PO bundles, foreign or unspecified currency and
+conflicting observations are flagged. PO status, amount scope and tax treatment
+remain unverified. Incomplete references are retained for review; malformed
+amounts/dates cannot become saved observations, but their original rows remain
+in the confirmed import's source snapshot.
+
+Exact observations are deduplicated within a workbook and against saved data;
+the display # column is not an identity. Differing observations for a saved PO
+default to Skip. Editors can explicitly add a separate observation or update a
+previewed target, preserving blank fields and archiving the previous source and
+values. Confirmation is transactional, owned by the previewing user, detects
+stale previews and is safe to retry. Nothing is inferred as active or superseded.
+
+The searchable Supplier PO directory supports entity filtering and per-record
+source/version history. `/api/supplier-pos` provides retrieval, preview, import,
+cancel, history and import-source endpoints; storage is confined to
+`supplier_po_records`, `supplier_po_imports` and `supplier_po_revisions`, plus the
+existing import audit log. The Customer PO, RFx and RFQ uploaders remain unchanged.
+Run `npm test` for source-workbook, storage, update, permission and preservation
+checks. `scripts/test-supplier-po-browser.js` uses Playwright and an isolated
+database for the complete browser flow (`PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`
+can select external installations).
+
 ## Trading PO Margin Analysis — awaiting source mappings
 
 A compact section above Trading Quotes displays four summary-card placeholders,
@@ -136,8 +172,9 @@ refresh; the visible screen also reloads persisted sources every 30 seconds.
 
 Margin calculations and comparison bars are deliberately unavailable until the
 Supplier PO source, purchasing-cost column, common matching reference, and Customer
-PO amount scope are confirmed. No Supplier PO uploader or storage was found in the
-current project. Customer PO values are still unconfirmed observations and may
+PO amount scope are confirmed. Supplier PO observations now have an uploader and
+storage, but active status, costs and allocations remain unverified. Customer PO
+values are still unconfirmed observations and may
 repeat a whole-PO amount across quotations, so summing them would risk double-counting.
 The section displays unavailable values as dashes rather than zero margins. It
 does not yet calculate margins or classify Supplier PO unmatched records.

@@ -1,5 +1,5 @@
 modules = ["nodejs-20"]
-run = "npm install && node server.js"
+run = "node server.js"
 entrypoint = "server.js"
 
 [env]
@@ -17,29 +17,20 @@ externalPort = 80
 
 
 [workflows]
-runButton = "Project"
+runButton = "Run"
+
 
 [[workflows.workflow]]
 name = "Run"
 author = "agent"
-mode = "sequential"
-
-[workflows.workflow.metadata]
-outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "PORT=5000 exec node server.js"
+args = "node server.js"
 waitForPort = 5000
 
-[[workflows.workflow]]
-name = "Project"
-mode = "parallel"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Run"
+[workflows.workflow.metadata]
+outputType = "webview"
 
 [deployment]
 deploymentTarget = "cloudrun"

@@ -9,6 +9,12 @@ Workflow configuration can restore stale port mappings even after a validated co
 
 **How to apply:** Inspect the current port mappings after workflow changes. Check both the local listener and the public preview URL; a successful local screenshot alone does not verify proxy routing. Use the validated configuration replacement mechanism for routing corrections.
 
+For this single-server app, keep the Run button pointed directly at its server workflow rather than an unnecessary parent workflow.
+
+**Why:** Workflow configuration automatically inserts a parent wrapper even when only one service exists. A wrapper has appeared in the file without appearing in the workflow registry, complicating diagnosis of recurring failed status.
+
+**How to apply:** After configuring workflows, inspect both the registry and the Run button target. When investigating recurring startup failures, verify a full stop releases the server port and a subsequent start serves the public preview. Do not assume the wrapper caused the failure without further evidence.
+
 Do not equate a failed workflow status with an application crash when the public preview still returns HTTP 200.
 
 **Why:** Workflow tracking has reported failure without a crash log while the server remained healthy and listening. A leftover listener can then block a new launch.
