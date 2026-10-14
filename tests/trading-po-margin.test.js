@@ -24,7 +24,7 @@ test('missing masterlists produce unavailable values rather than invented zero m
   assert.deepEqual(r.data.sources,{customer:'missing',supplier:'missing'});
   assert.deepEqual(r.data.summary,{salesMinor:null,costMinor:null,marginMinor:null,marginPercent:null});
   assert.deepEqual(r.data.comparison,[]);
-  assert.equal(f.db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table'").get().n,0);
+  assert.deepEqual(f.db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r=>r.name),['trading_po_margin_review_history','trading_po_margin_reviews']);
   assert.equal((await f.read('unauthorized@example.com')).status,403);
 });
 

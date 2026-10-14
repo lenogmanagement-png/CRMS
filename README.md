@@ -162,22 +162,58 @@ checks. `scripts/test-supplier-po-browser.js` uses Playwright and an isolated
 database for the complete browser flow (`PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`
 can select external installations).
 
-## Trading PO Margin Analysis — awaiting source mappings
+## Trading PO Margin Analysis
 
-A compact section above Trading Quotes displays four summary-card placeholders,
-entity/customer/job filters, and Customer PO records excluded from calculations
-with their reasons. Its read-only `/api/trading-po-margin` endpoint inspects stored
-masterlists without changing records. Successful Customer PO imports trigger a
-refresh; the visible screen also reloads persisted sources every 30 seconds.
+The dashboard above Trading Quotes retrieves stored Customer and Supplier PO
+observations after either confirmed import, and refreshes every 30 seconds while
+visible. Entity, customer and job filters apply to the verified comparison groups,
+summary cards, sales/cost bars, source-review list and excluded observations.
+The cards report eligible Customer PO sales, Supplier PO costs, estimated gross
+profit (sales minus costs) and gross margin percentage. Overall percentage uses
+aggregate eligible sales and costs; zero sales have no percentage. Unavailable
+comparisons display dashes, while real verified zero values and losses remain valid.
 
-Margin calculations and comparison bars are deliberately unavailable until the
-Supplier PO source, purchasing-cost column, common matching reference, and Customer
-PO amount scope are confirmed. Supplier PO observations now have an uploader and
-storage, but active status, costs and allocations remain unverified. Customer PO
-values are still unconfirmed observations and may
-repeat a whole-PO amount across quotations, so summing them would risk double-counting.
-The section displays unavailable values as dashes rather than zero margins. It
-does not yet calculate margins or classify Supplier PO unmatched records.
+Imports never imply financial verification. Editors review each observation's
+active/final status, amount, source currency, identified SST, references and scope,
+then preview and confirm the result. Foreign amounts require a documented MYR
+exchange rate and date. MYR needs no conversion; identified included SST is
+subtracted before conversion. Decimal arithmetic preserves source precision;
+each reviewed net PO value is rounded once to MYR cents for reporting, as stated
+in the confirmation preview. Original import observations are never rewritten.
+Customer currency is not inferred from the legacy MYR default or a customer name.
+
+Customer sales require confirmed PO totals or distinct nonoverlapping allocations
+and explicit allocation of combined PO references. Each supplier observation must
+have verified same-entity links based on matching PO/quote references, a verified
+job, or a documented manual reference. Multiple supplier POs can contribute to one
+customer group. Shared costs require MYR allocations that sum exactly to the net
+supplier value, so they cannot be counted twice. Overlapping sales totals and
+supplier revision/duplicate families remain excluded until explicitly resolved.
+Cancelled, duplicate and superseded decisions require recorded evidence.
+
+A customer group enters the calculation only when its related supplier costs are
+resolved and its complete cost set is confirmed. New related sources invalidate
+that confirmation; changes to an imported observation invalidate its review and
+linked source bindings. No highest revision, latest date, exchange rate, tax basis
+or allocation is guessed. Unmatched, ambiguous, unverified, stale and excluded
+records are listed separately with reasons. Import-level exact duplicate skips
+are shown without including their values in totals.
+
+Reviews and append-only evidence/history persist in `trading_po_margin_reviews`
+and `trading_po_margin_review_history`, separate from source PO tables. Tenders &
+Trading View permits the dashboard/history; Edit permits review previews and
+confirmations. Reviews are transactional, audited, source-bound, safe to retry and
+reject stale or concurrent changes. The RFx and RFQ uploaders and their reporting
+remain unchanged.
+
+Run `npm test` for calculations, matching, currencies/SST, allocations, duplicates,
+permissions, source preservation and full server-restart persistence. The optional
+`scripts/test-trading-po-margin-browser.js` uses both supplied Excel files and an
+isolated database for imports, manual verification, chart/cards, filters,
+automatic refresh, source-change exclusion and reconfirmation. The Customer PO
+uploader's existing two-decimal validation still flags workbook rows 61 and 115;
+they are not silently rounded or included. `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`
+can select external browser-test installations.
 
 ## Equipment Management
 

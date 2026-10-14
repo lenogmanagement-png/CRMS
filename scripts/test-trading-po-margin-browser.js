@@ -1,0 +1,87 @@
+'use strict';
+// Exercise both supplied Excel files and the complete review-to-dashboard flow
+// in an isolated database; simulated verification never touches live CRM data.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const express=require('express'),Database=require('better-sqlite3'),ExcelJS=require('exceljs');
+const root=path.resolve(__dirname,'..');
+(async()=>{
+  const db=new Database(':memory:');db.exec(fs.readFileSync(path.join(root,'server.js'),'utf8').match(/db\.exec\(`([\s\S]*?)`\);/)[1]);
+  const app=express();app.use(express.json({limit:'25mb'}));const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;
+  try{admin=require('../admin')(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
+  for(const [email,edit]of [['editor@example.com',true],['viewer@example.com',false]])db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit},admin:{view:false,edit:false}}),1,'before','before');
+  require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
+  app.get('/api/store',(req,res)=>res.json({data:{}}));app.use(express.static(path.join(root,'public')));
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));const base='http://127.0.0.1:'+server.address().port;
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+    const context=await browser.newContext();await context.addInitScript(()=>localStorage.setItem('lenog_session_email','editor@example.com'));
+    const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+    const [chart,xlsx]=await Promise.all(['https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'].map(async url=>{const r=await fetch(url);assert.ok(r.ok);return r.text();}));
+    await page.route('**/*',route=>{
+      const request=route.request(),url=request.url();if(url.includes('chart.umd.min.js'))return route.fulfill({contentType:'application/javascript',body:chart});
+      if(url.includes('xlsx.full.min.js'))return route.fulfill({contentType:'application/javascript',body:xlsx});if(!url.startsWith(base))return route.abort();
+      if(!['GET','HEAD'].includes(request.method())&&!['/api/customer-pos','/api/supplier-pos','/api/trading-po-margin','/api/auth/login'].some(p=>url.includes(p)))return route.fulfill({contentType:'application/json',body:'{"ok":true}'});
+      return route.continue();
+    });
+    await page.goto(base);await page.locator('#nav-trading').click();
+    const unrelated=()=>['kv_store','tenders','trading_deals','app_users'].map(name=>db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all());
+    const before=unrelated();let refreshes=0;page.on('request',request=>{if(request.url()===base+'/api/trading-po-margin'&&request.method()==='GET')refreshes++;});
+    const customerFile=fs.readFileSync(path.join(root,'trading-po-reference/Customer PO Listing_2026.xlsx'));
+    const supplierFile=fs.readFileSync(path.join(root,'trading-po-reference/Supplier PO Listing_2026-10-09-00-37-20.xlsx'));
+    async function upload(prefix,buffer,drag=false,name='Masterlist.xlsx'){
+      if(drag){const transfer=await page.evaluateHandle(({bytes,name})=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return dt;},{bytes:[...buffer],name});await page.locator('#'+prefix+'-drop').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();}
+      else await page.locator('#'+prefix+'-file').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+      await page.waitForFunction(id=>!document.getElementById(id+'-mapping-wrap').hidden&&!document.getElementById(id+'-preview-btn').disabled,prefix);
+      await page.locator('#'+prefix+'-preview-btn').click();await page.waitForFunction(id=>!document.getElementById(id+'-preview').hidden,prefix);
+      await page.locator('#'+prefix+(prefix==='t-po'?'-amount-confirm':'-review-confirm')).check();await page.locator('#'+prefix+'-confirm').click();
+      await page.waitForFunction(id=>document.getElementById(id+'-status').textContent.startsWith('Import saved:'),prefix);
+    }
+    await page.locator('#t-po-entity').selectOption('lsb');await upload('t-po',customerFile,false,'Customer PO Listing.xlsx');
+    assert.equal(db.prepare('SELECT count(*) n FROM customer_po_records').get().n,278);assert.match(await page.locator('#t-po-status').innerText(),/2 invalid/);
+    await page.waitForFunction(()=>document.getElementById('po-margin-review-count').textContent==='(278)');
+    await page.locator('#t-spo-entity').selectOption('lsb');await upload('t-spo',supplierFile,true,'Supplier PO Listing.xlsx');
+    assert.equal(db.prepare('SELECT count(*) n FROM supplier_po_records').get().n,588);
+    await page.waitForFunction(()=>document.getElementById('po-margin-review-count').textContent==='(866)');assert.ok(refreshes>=2);
+    assert.equal(await page.locator('#po-margin-sales').innerText(),'—');assert.equal(await page.locator('#po-margin-cost').innerText(),'—');
+    const state=await page.request.get(base+'/api/trading-po-margin',{headers:{'X-User-Email':'editor@example.com'}}).then(r=>r.json());
+    const customer=state.customerRecords.find(r=>r.jobNo==='P114'),costs=state.supplierRecords.filter(r=>['PO-2601_0013-R1','PO-2601_0040'].includes(r.supplierPo));assert.ok(customer);assert.equal(costs.length,2);
+    const originalRecords=()=>['customer_po_records','supplier_po_records'].map(name=>db.prepare('SELECT * FROM '+name+' ORDER BY id').all());const originalBefore=originalRecords();
+    await page.locator('#po-margin-customer').selectOption(customer.customer);await page.locator('#po-margin-job').selectOption('P114');
+    await page.locator('#po-margin-review-list summary').first().click();
+    async function verify(type,id){
+      await page.locator('[data-margin-review="'+type+'|'+id+'"]').click();await page.locator('#po-margin-decision').selectOption('verified');
+      await page.locator('#po-margin-evidence').fill('Automated test: explicitly verified active value, currency, tax and references using test evidence.');
+      await page.locator('#po-margin-currency').fill('MYR');await page.locator('#po-margin-tax').selectOption('excludes_sst');
+      await page.locator('#po-margin-reference-basis').selectOption('po');await page.locator('#po-margin-scope').selectOption(type==='customer'?'po_total':'whole_po');
+      if(type==='supplier'){await page.locator('[data-link-customer]').selectOption(customer.id);await page.locator('[data-link-basis]').selectOption('po_quote');}
+      for(const id of ['active','amount','reference'])await page.locator('#po-margin-'+id+'-check').check();
+      if(type==='customer')await page.locator('#po-margin-costs-check').check();
+      await page.locator('#po-margin-review-preview-btn').click();await page.waitForFunction(()=>!document.getElementById('po-margin-review-output').hidden);
+      assert.equal(await page.locator('#po-margin-review-save').isDisabled(),true);await page.locator('#po-margin-review-confirm-check').check();
+      await page.locator('#po-margin-review-save').click();await page.waitForFunction(()=>!document.getElementById('po-margin-review-dialog').open);
+    }
+    await verify('customer',customer.id);assert.equal(await page.locator('#po-margin-sales').innerText(),'—');
+    await verify('supplier',costs[0].id);assert.equal(await page.locator('#po-margin-sales').innerText(),'—');
+    await verify('supplier',costs[1].id);
+    assert.equal(await page.locator('#po-margin-sales').innerText(),'RM 500.00');assert.equal(await page.locator('#po-margin-cost').innerText(),'RM 179.90');assert.equal(await page.locator('#po-margin-rm').innerText(),'RM 320.10');assert.equal(await page.locator('#po-margin-percent').innerText(),'64.02%');assert.equal(await page.locator('.po-margin-bar').count(),2);
+    assert.deepEqual(originalRecords(),originalBefore);
+    await page.locator('#po-margin-entity').selectOption('sp');assert.equal(await page.locator('#po-margin-sales').innerText(),'—');await page.locator('#po-margin-entity').selectOption('lsb');await page.locator('#po-margin-customer').selectOption(customer.customer);await page.locator('#po-margin-job').selectOption('P114');assert.equal(await page.locator('#po-margin-rm').innerText(),'RM 320.10');
+    await page.locator('#po-margin-job').selectOption('P115');assert.equal(await page.locator('#po-margin-sales').innerText(),'—');await page.locator('#po-margin-job').selectOption('P114');
+    const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Supplier PO Masterlist');sheet.addRow(require('../public/supplier-po-model').headers);sheet.addRow([999,'Test additional supplier',customer.customer,customer.quoteNo,customer.customerPo,'PO-MARGIN-TEST-NEW','MYR 10.00','14/10/2026 01:00 PM']);
+    await upload('t-spo',Buffer.from(await workbook.xlsx.writeBuffer()),false,'Additional supplier.xlsx');
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='—');
+    await page.locator('#po-margin-excluded-wrap summary').first().click();assert.match(await page.locator('#po-margin-excluded').innerText(),/cost set|unresolved/);
+    const afterNew=await page.request.get(base+'/api/trading-po-margin',{headers:{'X-User-Email':'editor@example.com'}}).then(r=>r.json());const extra=afterNew.supplierRecords.find(r=>r.supplierPo==='PO-MARGIN-TEST-NEW');
+    await verify('supplier',extra.id);assert.equal(await page.locator('#po-margin-sales').innerText(),'—');await verify('customer',customer.id);
+    assert.equal(await page.locator('#po-margin-cost').innerText(),'RM 189.90');assert.equal(await page.locator('#po-margin-rm').innerText(),'RM 310.10');assert.equal(await page.locator('#po-margin-percent').innerText(),'62.02%');
+    await page.reload();await page.locator('#nav-trading').click();await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 500.00');assert.equal(await page.locator('#po-margin-rm').innerText(),'RM 310.10');
+    await page.locator('#trading-po-margin').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.MARGIN_SCREENSHOT||'/tmp/po-margin-browser.png'});
+    await page.setViewportSize({width:390,height:844});await page.locator('#trading-po-margin').scrollIntoViewIfNeeded();assert.equal(await page.locator('.po-margin-bars').count(),2);
+    const viewer=await browser.newContext();await viewer.addInitScript(()=>localStorage.setItem('lenog_session_email','viewer@example.com'));const viewerPage=await viewer.newPage();await viewerPage.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());await viewerPage.goto(base);const response=await viewerPage.request.get(base+'/api/trading-po-margin',{headers:{'X-User-Email':'viewer@example.com'}});assert.equal(response.status(),200);assert.equal((await response.json()).summary.salesMinor,50000);
+    const denied=await viewerPage.request.post(base+'/api/trading-po-margin/review/preview',{headers:{'X-User-Email':'viewer@example.com'},data:{type:'customer',id:customer.id}});assert.equal(denied.status(),403);
+    assert.deepEqual(unrelated(),before);assert.deepEqual(errors,[]);
+    console.log('PO margin browser workflow passed: full Customer/Supplier Excel imports (278 valid Customer rows; 2 pre-existing precision validation failures; 588 Supplier rows), automatic refresh, explicit review and links, multiple costs, cards/chart, entity/customer/job filters, new-cost invalidation/reconfirmation, reload persistence, mobile layout and permissions. Verified test example: MYR 500 sales, 189.90 cost, 310.10 profit, 62.02% margin. Original observations and RFx/RFQ data preserved.');
+  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));db.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

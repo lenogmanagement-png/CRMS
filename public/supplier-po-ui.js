@@ -92,6 +92,7 @@
       const result=await post('/import',{token:preview.token,choices,confirmUnverifiedRecords:true});
       preview=null;generation++;el('preview').hidden=true;el('mapping-wrap').hidden=true;el('review-confirm').checked=false;
       records=result.records;renderRecords();
+      window.dispatchEvent(new CustomEvent('crm-po-imported',{detail:{source:'supplier'}}));
       const s=result.summary;status('Import saved: '+s.added+' added · '+s.updated+' updated · '+s.duplicates+' duplicates · '+s.invalid+' invalid · '+s.skipped+' skipped. Source values are preserved; all saved observations remain unverified.');
     }catch(error){status(error.message,true);}
     finally{importing=false;lock();if(preview)renderPreview();}

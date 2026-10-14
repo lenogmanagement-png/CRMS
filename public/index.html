@@ -5,6 +5,7 @@
 <title>LENOG Group CRM</title>
 <link rel="stylesheet" href="/equipment.css">
 <link rel="stylesheet" href="/supplier-po.css">
+<link rel="stylesheet" href="/trading-po-margin.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -1262,23 +1263,72 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
     </div>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
-      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2">Masterlist comparison</span></div>
+      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2">Verified matched PO values · MYR excluding identified SST</span></div>
       <div class="po-margin-filters">
         <label for="po-margin-entity">Entity <select class="reg-sel" id="po-margin-entity"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
         <label for="po-margin-customer">Customer <select class="reg-sel" id="po-margin-customer"><option value="">All customers</option></select></label>
         <label for="po-margin-job">Job <select class="reg-sel" id="po-margin-job"><option value="">All jobs</option></select></label>
+        <button class="ten-act-btn" id="po-margin-refresh">Refresh</button>
       </div>
       <div class="po-margin-cards">
-        <div class="po-margin-card"><span>Matched Customer PO sales</span><strong id="po-margin-sales">—</strong></div>
-        <div class="po-margin-card"><span>Matched Supplier PO cost</span><strong id="po-margin-cost">—</strong></div>
-        <div class="po-margin-card"><span>Estimated gross margin (RM)</span><strong id="po-margin-rm">—</strong></div>
-        <div class="po-margin-card"><span>Estimated gross margin (%)</span><strong id="po-margin-percent">—</strong></div>
+        <div class="po-margin-card"><span>Total Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
+        <div class="po-margin-card"><span>Total Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
+        <div class="po-margin-card"><span>Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
+        <div class="po-margin-card"><span>Gross Margin Percentage</span><strong id="po-margin-percent">—</strong></div>
       </div>
-      <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Checking persisted PO masterlist sources…</div>
-      <div class="po-margin-chart" id="po-margin-chart-empty">Comparison unavailable until masterlist mappings and matching references are confirmed.</div>
-      <details style="padding:0 14px 12px;"><summary style="font-size:11px;cursor:pointer;">Excluded / awaiting reconciliation <span id="po-margin-excluded-count"></span></summary>
-        <div style="max-height:220px;overflow:auto;margin-top:8px;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer</th><th>Job</th><th>Customer PO</th><th>Quote</th><th>Proposed value</th><th>Exclusion reason</th></tr></thead><tbody id="po-margin-excluded"></tbody></table></div>
+      <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Retrieving stored PO records…</div>
+      <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>
+      <details style="padding:0 14px 12px;"><summary>Matched groups <span id="po-margin-matched-count"></span></summary>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer / Job</th><th>Customer PO / Quote</th><th>Sales (MYR)</th><th>Costs (MYR)</th><th>Gross profit</th><th>Margin %</th><th>Supplier POs</th></tr></thead><tbody id="po-margin-matched"></tbody></table></div>
       </details>
+      <details id="po-margin-review-list" style="padding:0 14px 12px;"><summary>Review stored PO values and matching references <span id="po-margin-review-count"></span></summary>
+        <p class="cpo-note">Imports preserve original values. Separate reviews confirm active status, final amounts, currency, identified SST and allocations. New related supplier sources or changed observations require renewed verification.</p>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Source</th><th>Entity</th><th>Customer / Supplier</th><th>PO / Job / Quote</th><th>Original amount</th><th>Margin review</th><th>Actions</th></tr></thead><tbody id="po-margin-review-records"></tbody></table></div>
+      </details>
+      <details id="po-margin-excluded-wrap" style="padding:0 14px 12px;"><summary>Excluded / awaiting reconciliation <span id="po-margin-excluded-count"></span></summary>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Source</th><th>Entity</th><th>Customer / Supplier</th><th>PO / Job / Quote</th><th>Original amount</th><th>Exclusion / review reason</th></tr></thead><tbody id="po-margin-excluded"></tbody></table></div>
+        <p id="po-margin-duplicates" class="cpo-note"></p>
+      </details>
+      <dialog id="po-margin-review-dialog" class="po-margin-dialog" aria-labelledby="po-margin-review-title">
+        <div class="ph2"><span class="pt2" id="po-margin-review-title">Review PO value and references</span><button class="ten-act-btn" id="po-margin-review-close">Close</button></div>
+        <form id="po-margin-review-form">
+          <div id="po-margin-review-source"></div>
+          <div class="po-margin-review-grid po-margin-edit">
+            <label>Decision <select class="reg-sel" id="po-margin-decision"><option value="">Choose decision</option><option value="verified">Verify active value and references</option><option value="hold">Keep on hold</option><option value="duplicate">Exclude duplicate observation</option><option value="cancelled">Exclude cancelled PO</option><option value="superseded">Exclude superseded observation</option></select></label>
+            <label>Verification evidence / exclusion reason <textarea class="reg-inp" id="po-margin-evidence" rows="3" maxlength="2000" required></textarea></label>
+          </div>
+          <div id="po-margin-value-fields" class="po-margin-edit" hidden>
+            <div class="po-margin-review-grid" style="margin-top:12px;">
+              <label>Confirmed final PO amount <input class="reg-inp" id="po-margin-amount" inputmode="decimal"></label>
+              <label>Verified source currency <input class="reg-inp" id="po-margin-currency" list="po-margin-currencies" maxlength="3" placeholder="Confirm currency"><datalist id="po-margin-currencies"><option value="MYR"><option value="USD"><option value="CNY"><option value="SGD"><option value="IDR"><option value="EUR"><option value="AUD"></datalist></label>
+              <label>SST treatment <select class="reg-sel" id="po-margin-tax"><option value="">Confirm SST basis</option><option value="excludes_sst">Amount already excludes SST</option><option value="includes_sst">Amount includes identified SST</option><option value="not_applicable">Verified: SST not applicable</option></select></label>
+              <label id="po-margin-sst-field" hidden>Identified SST in source currency <input class="reg-inp" id="po-margin-sst" inputmode="decimal"></label>
+              <label id="po-margin-fx-field" hidden>Verified MYR per source-currency unit <input class="reg-inp" id="po-margin-fx" inputmode="decimal"></label>
+              <label id="po-margin-fx-date-field" hidden>Exchange-rate date <input class="reg-inp" id="po-margin-fx-date" type="date"></label>
+              <label id="po-margin-fx-evidence-field" hidden>Exchange-rate reference <input class="reg-inp" id="po-margin-fx-evidence" maxlength="1000"></label>
+              <label>Verified reference basis <select class="reg-sel" id="po-margin-reference-basis"><option value="">Confirm basis</option><option value="po">PO reference</option><option value="job">Job reference</option></select></label>
+              <label>Verified Customer PO references <textarea class="reg-inp" id="po-margin-po-refs" rows="2" placeholder="Separate multiple references with commas"></textarea></label>
+              <label>Verified Job No. <input class="reg-inp" id="po-margin-verified-job" maxlength="200"></label>
+              <label>Amount scope <select class="reg-sel" id="po-margin-scope"></select></label>
+              <label id="po-margin-allocation-ref-field" hidden>Distinct sales allocation reference <input class="reg-inp" id="po-margin-allocation-ref" maxlength="200"></label>
+            </div>
+            <div id="po-margin-bundle-fields" hidden><p class="cpo-note">Allocate every combined Customer PO reference in the source currency. These amounts must equal the verified sales amount; the bundle is counted once.</p><div id="po-margin-bundle-allocations"></div></div>
+            <div id="po-margin-links-fields" hidden><p class="cpo-note">Confirm each related Customer PO group. A single link may use its full verified net cost; multiple links require MYR allocations that sum exactly to the net cost.</p><div id="po-margin-links"></div><button class="ten-act-btn" type="button" id="po-margin-add-link">Add allocation</button></div>
+            <button class="ten-act-btn" type="button" id="po-margin-value-preview">Preview net MYR amount for allocations</button><p id="po-margin-value-estimate" class="cpo-note"></p>
+            <div class="po-margin-checks">
+              <label><input type="checkbox" id="po-margin-active-check">I verified that this observation is active, not cancelled, duplicated or superseded.</label>
+              <label><input type="checkbox" id="po-margin-amount-check">I verified the final amount, currency, SST treatment and any exchange rate using reliable evidence.</label>
+              <label><input type="checkbox" id="po-margin-reference-check">I verified the PO/job references and any allocations; these values do not overlap other observations.</label>
+              <label id="po-margin-costs-check-field" hidden><input type="checkbox" id="po-margin-costs-check">I reviewed the associated supplier cost set and confirmed it is complete for this comparison.</label>
+            </div>
+          </div>
+          <div id="po-margin-review-error" role="status" aria-live="polite"></div>
+          <button class="ten-act-btn primary po-margin-edit" type="submit" id="po-margin-review-preview-btn">Preview review</button>
+          <div id="po-margin-review-output" hidden></div>
+          <div id="po-margin-review-confirm-wrap" class="po-margin-edit" hidden><label><input type="checkbox" id="po-margin-review-confirm-check">I confirm the displayed decision, MYR value and matching allocations.</label><button class="ten-act-btn primary" type="button" id="po-margin-review-save" disabled>Save margin review</button></div>
+          <details style="margin-top:14px;"><summary>Saved review history</summary><pre id="po-margin-review-history"></pre></details>
+        </form>
+      </dialog>
     </section>
     <div class="panel" style="margin-bottom:16px;">
       <div class="ph2"><span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count"></span><button class="t-quote-clear" id="t-quotes-clear" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button></div>
