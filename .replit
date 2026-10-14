@@ -14,8 +14,12 @@ externalPort = 80
 localPort = 3401
 externalPort = 3000
 
+[[ports]]
+localPort = 5000
+externalPort = 5000
+
 [workflows]
-runButton = "Run"
+runButton = "Project"
 
 [[workflows.workflow]]
 name = "Run"
@@ -24,9 +28,26 @@ mode = "sequential"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm install && node server.js"
-waitForPort = 3000
+args = "npm install && PORT=5000 node server.js"
+waitForPort = 5000
+
+[workflows.workflow.metadata]
+outputType = "webview"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Run"
 
 [deployment]
 deploymentTarget = "cloudrun"
 run = "npm install && node server.js"
+
+[userenv]
+
+[userenv.development]
+PORT = "5000"

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>LENOG Group CRM</title>
+<link rel="stylesheet" href="/equipment.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -652,6 +653,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" data-v="visits"><i class="ti ti-map-pin"></i>Client Visits</div>
     <div class="nav-gl">Delivery</div>
     <div class="ni" data-v="projects"><i class="ti ti-briefcase"></i>Projects</div>
+    <div class="nav-gl">Equipment Management</div>
+    <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment Rental Rate</span></div>
+    <div class="ni" data-v="equipment-costs"><i class="ti ti-list-details"></i><span class="equipment-nav-label">Equipment Rental Cost Register</span></div>
     <div class="nav-gl">Analytics</div>
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender performance</div>
@@ -677,6 +681,53 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ca">
       <!-- REPORT MODAL -->
       <div class="modal-overlay" id="report-modal"><div class="modal-box"><h3>Report generation</h3><p>This sends the prompt to the AI reporting engine:</p><div class="modal-prompt" id="modal-prompt-text"></div><div class="modal-footer"><button class="btn btn-add" onclick="closeModal()">Close</button></div></div></div>
+
+      <div id="v-equipment-rates" class="view">
+        <div class="ph"><div><h2>Machinery &amp; Equipment Rental Rate</h2><p>View machinery and equipment rental rates by entity.</p></div></div>
+        <section class="panel equipment-upload" aria-labelledby="equipment-rates-upload-title">
+          <h3 id="equipment-rates-upload-title">Excel workbook upload</h3>
+          <div id="equipment-rates-drop" class="equipment-drop" aria-disabled="true" aria-describedby="equipment-rates-upload-note">
+            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+            <strong>Excel drag-and-drop upload — coming soon</strong>
+            <p id="equipment-rates-upload-note">Workbook uploads are not available yet. Files dropped here will not be imported or saved.</p>
+            <button class="ten-act-btn" type="button" disabled>Select Excel workbook</button>
+          </div>
+        </section>
+        <section class="panel" aria-label="Machinery &amp; Equipment Rental Rate directory">
+          <div class="equipment-toolbar">
+            <label class="equipment-search" for="equipment-rates-search">Search <input class="reg-inp" type="search" id="equipment-rates-search" placeholder="Search equipment records"></label>
+            <span id="equipment-rates-count" class="equipment-count" role="status" aria-live="polite">0 records</span>
+          </div>
+          <div class="equipment-scroll" tabindex="0" role="region" aria-label="Machinery &amp; Equipment Rental Rate table">
+            <table><thead><tr><th scope="col">Entity</th><th scope="col">Equipment</th><th scope="col">Category</th><th scope="col">Supplier</th><th scope="col">Billing unit</th><th scope="col">Rental rate</th><th scope="col">Effective from</th><th scope="col">Effective to</th></tr></thead>
+              <tbody id="equipment-rates-rows"><tr><td class="equipment-empty" colspan="8">No equipment records yet.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <div id="v-equipment-costs" class="view">
+        <div class="ph"><div><h2>Equipment Rental Cost Register</h2><p>View equipment rental costs by entity.</p></div></div>
+        <section class="panel equipment-upload" aria-labelledby="equipment-costs-upload-title">
+          <h3 id="equipment-costs-upload-title">Excel workbook upload</h3>
+          <div id="equipment-costs-drop" class="equipment-drop" aria-disabled="true" aria-describedby="equipment-costs-upload-note">
+            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+            <strong>Excel drag-and-drop upload — coming soon</strong>
+            <p id="equipment-costs-upload-note">Workbook uploads are not available yet. Files dropped here will not be imported or saved.</p>
+            <button class="ten-act-btn" type="button" disabled>Select Excel workbook</button>
+          </div>
+        </section>
+        <section class="panel" aria-label="Equipment Rental Cost Register directory">
+          <div class="equipment-toolbar">
+            <label class="equipment-search" for="equipment-costs-search">Search <input class="reg-inp" type="search" id="equipment-costs-search" placeholder="Search equipment records"></label>
+            <span id="equipment-costs-count" class="equipment-count" role="status" aria-live="polite">0 records</span>
+          </div>
+          <div class="equipment-scroll" tabindex="0" role="region" aria-label="Equipment Rental Cost Register table">
+            <table><thead><tr><th scope="col">Entity</th><th scope="col">Reference</th><th scope="col">Equipment</th><th scope="col">Supplier</th><th scope="col">Project / Job</th><th scope="col">Rental from</th><th scope="col">Rental to</th><th scope="col">Rental cost</th></tr></thead>
+              <tbody id="equipment-costs-rows"><tr><td class="equipment-empty" colspan="8">No equipment records yet.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
       <!-- ADMIN · ACCESS -->
       <div id="v-admin-access" class="view">
@@ -4627,9 +4678,9 @@ body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',admin:'Admin'};
+const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Equipment Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','equipment-costs':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4696,14 +4747,14 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits']};
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits'],equipment:['equipment-rates','equipment-costs']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
   if(canView(m))return;
   NAV_OF[m].forEach(v=>hiddenNav.push(`.ni[data-v="${v}"]`));
   if(m==='tenders')hiddenNav.push('#nav-trading','#nav-tenderperf');
-  try{DATA_OF[m]().length=0;}catch(e){}
+  try{if(DATA_OF[m])DATA_OF[m]().length=0;}catch(e){}
   if(m==='tenders')try{Object.keys(ENTITY_OWNERS).forEach(k=>delete ENTITY_OWNERS[k]);}catch(e){}
 });
 if(hiddenNav.length){
@@ -4891,5 +4942,6 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-model.js"></script>
 <script src="/customer-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js"></script>
+<script src="/equipment-ui.js"></script>
 </body>
 </html>

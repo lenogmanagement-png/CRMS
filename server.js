@@ -121,6 +121,7 @@ app.use(express.static(path.join(__dirname, "public"))); // optional: drop an in
 const admin = require("./admin")(app, db);
 require("./customer-po")(app, db, admin);
 require("./trading-po-margin")(app, db, admin);
+require("./equipment")(app, admin);
 
 // ---- Tenders ------------------------------------------------------------
 
@@ -284,5 +285,5 @@ app.delete("/api/store/:key", (req, res) => {
   res.status(204).end();
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`LENOG CRM backend listening on port ${PORT}`));
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, "0.0.0.0", () => console.log(`LENOG CRM backend listening on port ${PORT}`));

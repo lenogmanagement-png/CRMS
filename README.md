@@ -142,6 +142,34 @@ repeat a whole-PO amount across quotations, so summing them would risk double-co
 The section displays unavailable values as dashes rather than zero margins. It
 does not yet calculate margins or classify Supplier PO unmatched records.
 
+## Equipment Management — page foundation
+
+The main sidebar has **Equipment Management** between Delivery and Analytics:
+**Machinery & Equipment Rental Rate** and **Equipment Rental Cost Register**.
+Both pages follow the existing CRM styling and navigation, with searchable table
+layouts and independent All/LSB/LSK/SP entity selections. Table columns are
+provisional until the equipment workbook formats are approved.
+
+Admin → Access includes Equipment Management View/Edit checkboxes. Ordinary
+users have no equipment access by default; existing Admin-Edit users receive
+equipment access when no explicit equipment permission is saved. Explicit
+equipment permissions take precedence. View exposes both directories; Edit also
+shows their inactive upload placeholders. Edit implies View. The existing
+modules' permission defaults are preserved, and no permission migration runs.
+Entity selections follow the CRM's existing filtering behavior; they do not
+introduce company-specific authorization restrictions.
+
+Excel selection is disabled, dropped files are ignored, and no equipment import
+or write endpoints exist. The authenticated, View-protected GET endpoints
+`/api/equipment/rates` and `/api/equipment/costs` validate the entity selector and
+return empty directories. This foundation creates no equipment tables and changes
+no commercial records. Equipment persistence and workbook imports await approval.
+
+Implementation: `equipment.js`, `public/equipment-ui.js`, `public/equipment.css`,
+and navigation/permission integration in `public/index.html` and `admin.js`.
+Restart the backend to enable the new routes. `npm test` includes isolated
+equipment permission, entity validation, and record-preservation checks.
+
 ## Admin module (Access + Activities Log)
 
 **Sign-in.** Everyone signs in with their work email, which must be on the
