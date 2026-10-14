@@ -35,10 +35,17 @@ function verifiedMoney(details,explicitCurrency){
     fxRate:currency==='MYR'?'1':rate.text,fxDate:currency==='MYR'?null:details.fxDate,
     fxEvidence:currency==='MYR'?null:String(details.fxEvidence).trim().slice(0,1000),netMinor};
 }
+function referenceDetails(record){
+  if(!record.review?.valid)return null;
+  if(record.review.decision==='verified')return record.review.details;
+  const snapshot=record.review.details.referenceSnapshot;
+  return snapshot?.sourceTag===record.sourceTag?snapshot:null;
+}
 function effective(record){
-  const review=record.review,details=review?.valid&&review.decision==='verified'?review.details:null;
+  const details=referenceDetails(record);
   return {...record,poReferences:details?.verifiedPoReferences||poRefs(record.customerPo),jobNo:details?.verifiedJobNo||record.jobNo||''};
 }
+function referenceTag(record){const r=effective(record),d=referenceDetails(r);return hash([r.sourceTag,r.poReferences,r.jobNo,d?.referenceBasis||null,d?.scope||null,d?.allocationReference||'',d?.poAllocations||[]]);}
 function related(customer,supplier){
   if(customer.entity!==supplier.entity)return false;
   if(supplier.review?.details?.links?.some(link=>link.customerId===customer.id))return true;
@@ -54,6 +61,8 @@ function associationTag(customer,suppliers){return hash(suppliers.filter(s=>rela
 function verifyLink(supplier,customer,link,details){
   if(supplier.entity!==customer.entity)throw new Error('Supplier allocations must stay within their uploaded entity.');
   if(link.customerSourceTag!==customer.sourceTag)throw new Error('The linked Customer PO source changed; review the link again.');
+  if(!referenceDetails(customer))throw new Error('Verify the Customer PO value and references before allocating supplier costs.');
+  if(link.customerReferenceTag!==referenceTag(customer))throw new Error('The customer matching references or allocation scope changed; reconfirm the supplier link.');
   if(!['po_quote','po','quote','job','manual'].includes(link.basis))throw new Error('Select a verified matching-reference basis.');
   const sameCustomer=norm(supplier.customer)===norm(customer.customer);
   const matchingPo=intersects(supplier.poReferences,customer.poReferences);
@@ -75,7 +84,13 @@ function validateReview(record,body,customers,suppliers){
   if(!['verified','hold','duplicate','cancelled','superseded'].includes(decision))throw new Error('Select a review decision.');
   const input=body.details||{},evidence=String(input.evidence||'').trim();
   if(!evidence||evidence.length>2000)throw new Error('Record the verification evidence or exclusion reason (up to 2,000 characters).');
-  if(decision!=='verified')return {decision,details:{evidence}};
+  if(decision!=='verified'){
+    const previous=referenceDetails(record),details={evidence};
+    if(record.type==='customer'&&previous)details.referenceSnapshot={sourceTag:record.sourceTag,verifiedPoReferences:previous.verifiedPoReferences,
+      verifiedJobNo:previous.verifiedJobNo,referenceBasis:previous.referenceBasis,scope:previous.scope,
+      allocationReference:previous.allocationReference||'',poAllocations:previous.poAllocations||[]};
+    return {decision,details};
+  }
   if(input.activeConfirmed!==true||input.amountConfirmed!==true||input.referencesConfirmed!==true)throw new Error('Explicitly confirm the active status, final amount and matching references.');
   const monetary=verifiedMoney(input,record.type==='supplier'?record.sourceCurrency:null);
   const details={...monetary,evidence,activeConfirmed:true,amountConfirmed:true,referencesConfirmed:true,
@@ -112,7 +127,7 @@ function validateReview(record,body,customers,suppliers){
     details.links=input.links.map(link=>{
       const customer=customers.find(c=>c.id===link.customerId);if(!customer)throw new Error('Select a stored Customer PO record.');
       verifyLink(proposed,customer,link,details);
-      return {customerId:customer.id,customerSourceTag:customer.sourceTag,basis:link.basis,
+      return {customerId:customer.id,customerSourceTag:customer.sourceTag,customerReferenceTag:referenceTag(customer),basis:link.basis,
         reference:String(link.reference||'').trim().slice(0,1000),amountMinor:input.links.length===1&&!String(link.amountMYR??'').trim()?details.netMinor:exactMinor(link.amountMYR)};
     });
     if(details.links.reduce((n,l)=>n+BigInt(l.amountMinor),0n)!==BigInt(details.netMinor))throw new Error('Supplier MYR allocations must sum exactly to its verified net MYR cost.');
@@ -142,7 +157,8 @@ function evaluate(rawCustomers,rawSuppliers,sources){
       const sameCustomer=norm(other.customer)===norm(c.customer),sameJob=!placeholder(c.jobNo)&&norm(c.jobNo)===norm(other.jobNo),sameQuote=!placeholder(c.quoteNo)&&norm(c.quoteNo)===norm(other.quoteNo);
       const overlap=intersects(c.poReferences,other.poReferences)&&(sameCustomer||sameJob||sameQuote)||(!c.poReferences.length&&!other.poReferences.length&&sameJob);
       if(!overlap)continue;
-      const separate=isVerified(other)&&d.scope==='allocation'&&other.review.details.scope==='allocation'&&norm(d.allocationReference)!==norm(other.review.details.allocationReference);
+      const otherReferences=referenceDetails(other);
+      const separate=otherReferences&&d.scope==='allocation'&&otherReferences.scope==='allocation'&&norm(d.allocationReference)!==norm(otherReferences.allocationReference);
       if(!separate){customerReasons.get(c.id).push('Overlapping Customer PO totals, revisions or allocations require resolution.');break;}
     }
     if(d.costSetTag!==associationTag(c,suppliers))customerReasons.get(c.id).push('Related supplier sources changed; reconfirm the complete cost set.');
@@ -156,6 +172,17 @@ function evaluate(rawCustomers,rawSuppliers,sources){
     for(const link of details.links||[]){
       const customer=customers.find(c=>c.id===link.customerId);
       try{if(!customer)throw new Error('Linked Customer PO is unavailable.');verifyLink(s,customer,link,details);}catch(error){supplierReasons.get(s.id).push(error.message);}
+      if(customer&&isExcluded(customer)){
+        const targetReferences=referenceDetails(customer);
+        const competing=customers.some(other=>{
+          if(other.id===customer.id||other.entity!==customer.entity||!isVerified(other))return false;
+          const sameCustomer=norm(other.customer)===norm(customer.customer),sameJob=!placeholder(customer.jobNo)&&norm(customer.jobNo)===norm(other.jobNo),sameQuote=!placeholder(customer.quoteNo)&&norm(customer.quoteNo)===norm(other.quoteNo);
+          const overlap=intersects(customer.poReferences,other.poReferences)&&(sameCustomer||sameJob||sameQuote)||(!customer.poReferences.length&&!other.poReferences.length&&sameJob);
+          const distinctAllocations=targetReferences?.scope==='allocation'&&other.review.details.scope==='allocation'&&norm(targetReferences.allocationReference)!==norm(other.review.details.allocationReference);
+          return overlap&&!distinctAllocations;
+        });
+        if(competing)supplierReasons.get(s.id).push('Cost is assigned to an excluded overlapping sales observation; reconfirm its allocation to the active sales record.');
+      }
     }
   }
   const comparison=[];
@@ -185,8 +212,8 @@ function evaluate(rawCustomers,rawSuppliers,sources){
     else if(isVerified(s)&&s.review.details.links.some(l=>!includedCustomers.has(l.customerId)))supplierReasons.get(s.id).push('Some explicitly allocated customer groups are excluded; only eligible allocations contribute.');
     if(!customers.some(c=>related(c,s)))supplierReasons.get(s.id).push('No matching Customer PO or job reference.');
   }
-  const decorate=(r,reasons)=>({...r,reasons:[...new Set(reasons)],eligible:r.type==='customer'?includedCustomers.has(r.id):includedSuppliers.has(r.id),
-    candidates:r.type==='supplier'?customers.filter(c=>related(c,r)).map(c=>({id:c.id,entity:c.entity,customer:c.customer,jobNo:c.jobNo,customerPo:c.customerPo,quoteNo:c.quoteNo,sourceTag:c.sourceTag})):undefined,
+  const decorate=(r,reasons)=>({...r,reasons:[...new Set(reasons)],referenceTag:referenceTag(r),eligible:r.type==='customer'?includedCustomers.has(r.id):includedSuppliers.has(r.id),
+    candidates:r.type==='supplier'?customers.filter(c=>related(c,r)).map(c=>({id:c.id,entity:c.entity,customer:c.customer,jobNo:c.jobNo,customerPo:c.customerPo,quoteNo:c.quoteNo,sourceTag:c.sourceTag,referenceTag:referenceTag(c)})):undefined,
     associatedTag:r.type==='customer'?associationTag(r,suppliers):undefined});
   const customerRecords=customers.map(c=>decorate(c,customerReasons.get(c.id))),supplierRecords=suppliers.map(s=>decorate(s,supplierReasons.get(s.id)));
   const salesMinor=comparison.length?safe(comparison.reduce((n,c)=>n+BigInt(c.salesMinor),0n)):null;
@@ -195,4 +222,4 @@ function evaluate(rawCustomers,rawSuppliers,sources){
     marginPercent:salesMinor==null?null:percentage(salesMinor-costMinor,salesMinor)},comparison,customerRecords,supplierRecords,
     excludedCustomerRecords:customerRecords.filter(r=>!r.eligible),excludedSupplierRecords:supplierRecords.filter(r=>r.reasons.length)};
 }
-module.exports={hash,norm,poRefs,placeholder,effective,related,associationTag,verifiedMoney,validateReview,evaluate};
+module.exports={hash,norm,poRefs,placeholder,effective,referenceTag,related,associationTag,verifiedMoney,validateReview,evaluate};

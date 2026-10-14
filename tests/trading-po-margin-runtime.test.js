@@ -32,7 +32,7 @@ test('complete CRM restart preserves confirmed margin reviews, allocations and d
       evidence:'Explicit runtime-test verification evidence',amountDecimal:record.sourceAmountDecimal,currency:'MYR',taxBasis:'excludes_sst',
       activeConfirmed:true,amountConfirmed:true,referencesConfirmed:true,referenceBasis:'po',verifiedPoReferences:record.poReferences,
       verifiedJobNo:type==='customer'?record.jobNo:'',scope:type==='customer'?'po_total':'whole_po',costsCompleteConfirmed:true,
-      links:type==='supplier'?[{customerId:c.id,customerSourceTag:customer.sourceTag,basis:'po_quote'}]:[]}});
+      links:type==='supplier'?[{customerId:c.id,customerSourceTag:customer.sourceTag,customerReferenceTag:customer.referenceTag,basis:'po_quote'}]:[]}});
     return request('/api/trading-po-margin/review',{token:preview.token,confirm:true});
   };
   await verify('customer',c.id);for(const s of costs)await verify('supplier',s.id);

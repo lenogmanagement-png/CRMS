@@ -48,10 +48,11 @@ module.exports=function installTradingPOMargin(app,db,admin){
     const sources={customer:customerAvailable?'available':'missing',supplier:supplierAvailable?'available':otherSupplier||supplierKeys?'mapping_required':'missing'};
     return {customers,suppliers,sources};
   }
-  function state(){const current=read(),result=model.evaluate(current.customers,current.suppliers,current.sources);result.duplicateImports=[];
+  function state(){const current=read(),result=model.evaluate(current.customers,current.suppliers,current.sources);result.duplicateImports=[];result.importWarnings=[];
     for(const [type,table]of [['customer','customer_po_imports'],['supplier','supplier_po_imports']])if(exists(table)){
       for(const row of db.prepare('SELECT id,filename,summary_json FROM '+table+' ORDER BY rowid DESC').all()){
-        const count=JSON.parse(row.summary_json).duplicates||0;if(count)result.duplicateImports.push({type,importId:row.id,filename:row.filename,count});
+        const summary=JSON.parse(row.summary_json),count=summary.duplicates||0;if(count)result.duplicateImports.push({type,importId:row.id,filename:row.filename,count});
+        if(summary.invalid)result.importWarnings.push({type,importId:row.id,filename:row.filename,invalid:summary.invalid});
       }
     }
     return result;

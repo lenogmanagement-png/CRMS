@@ -34,6 +34,7 @@ async function fixture(t,savedDb){
     const details={evidence:'Verified against source PO documents for this test',amountDecimal:r.sourceAmountDecimal,currency:r.sourceCurrency||'MYR',taxBasis:'excludes_sst',
       activeConfirmed:true,amountConfirmed:true,referencesConfirmed:true,referenceBasis:'po',verifiedPoReferences:r.poReferences,
       verifiedJobNo:type==='customer'?r.jobNo:'',scope:type==='customer'?'po_total':'whole_po',costsCompleteConfirmed:true,...overrides};
+    if(details.links)details.links=details.links.map(link=>({...link,customerReferenceTag:link.customerReferenceTag??state.customerRecords.find(c=>c.id===link.customerId)?.referenceTag}));
     return {type,id,sourceTag:r.sourceTag,decision:'verified',details};
   };
   const previewReview=body=>request('/api/trading-po-margin/review/preview',body);
@@ -185,4 +186,18 @@ test('potential customer-name aliases or conflicting PO names cannot silently du
   await f.verifyCustomer(primary.id);await f.verifySupplier(supplier.records[0].id,primary.id);assert.equal((await f.read()).summary.salesMinor,null);
   await f.exclude('customer',alias.id,'duplicate');assert.equal((await f.read()).summary.salesMinor,100000);
   await f.importSupplier([{'PO No.':'SPO-NAME-CONFLICT',Customer:'Different customer name',Amount:'MYR 50'}]);const next=await f.read();assert.equal(next.summary.salesMinor,null);assert.ok(next.supplierRecords.find(s=>s.supplierPo==='SPO-NAME-CONFLICT').candidates.some(c=>c.id===primary.id));
+});
+
+test('changed confirmed matching references invalidate manual cost bindings without changing original records',async t=>{
+  const f=await fixture(t),ids=await basic(f,[{}]);await f.verifyCustomer(ids.c);const before=await f.read(),customer=before.customerRecords.find(c=>c.id===ids.c);
+  await f.verifySupplier(ids.s[0],ids.c,{links:[{customerId:customer.id,customerSourceTag:customer.sourceTag,basis:'manual',reference:'Verified PO/job documents'}]});assert.equal((await f.read()).summary.salesMinor,100000);
+  await f.verifyCustomer(ids.c,{verifiedPoReferences:['CORRECTED-CPO']});const state=await f.read();assert.equal(state.summary.salesMinor,null);assert.ok(state.supplierRecords[0].reasons.some(r=>r.includes('references or allocation scope changed')));
+  assert.equal(f.db.prepare('SELECT customer_po FROM customer_po_records').get().customer_po,'CPO-1');
+});
+
+test('costs bound to an excluded duplicate sales observation are not silently omitted from the active comparison',async t=>{
+  const f=await fixture(t);await f.importCustomer([{}, {'Quote No.':'Q-1_R2'}]);await f.importSupplier([{}, {'PO No.':'SPO-2','RFx No.':'Q-1_R2',Amount:'MYR 200'}]);const state=await f.read(),active=state.customerRecords.find(c=>c.quoteNo==='Q-1'),old=state.customerRecords.find(c=>c.quoteNo==='Q-1_R2'),a=state.supplierRecords.find(s=>s.supplierPo==='SPO-1'),b=state.supplierRecords.find(s=>s.supplierPo==='SPO-2');
+  await f.verifyCustomer(active.id);await f.verifyCustomer(old.id);await f.verifySupplier(a.id,active.id);await f.verifySupplier(b.id,old.id);
+  await f.exclude('customer',old.id,'duplicate');assert.equal((await f.read()).summary.salesMinor,null);assert.ok((await f.read()).supplierRecords.find(s=>s.id===b.id).reasons.some(r=>r.includes('excluded overlapping')));
+  const current=(await f.read()).customerRecords.find(c=>c.id===active.id);const result=await f.verifySupplier(b.id,active.id,{links:[{customerId:active.id,customerSourceTag:current.sourceTag,basis:'po'}]});assert.equal(result.summary.costMinor,30000);assert.equal(result.summary.marginMinor,70000);
 });
