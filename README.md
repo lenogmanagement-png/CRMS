@@ -177,6 +177,21 @@ contribute to one sales total. Matched groups show the reference basis; conflict
 duplicate/revision families, shared allocations and missing costs appear for review.
 A potential unresolved supplier cost blocks its related sales group.
 
+A compact doughnut above the summary cards compares eligible Supplier PO costs
+with estimated gross profit (sales minus costs), using the current view and filters.
+Positive shares sum to sales. Losses and zero sales retain their actual amounts
+with a neutral ring instead of a misleading positive profit slice; zero-sales
+margin percentage is unavailable. With no eligible groups, the chart displays an
+explicit empty state rather than invented zero values.
+
+The Provisional financial review lists separate final-amount, currency, tax,
+active-status, whole-PO/allocation and foreign-exchange checks for every matched
+group. Its filter-aware table counts affected groups and states the minimum
+information needed. These counts overlap; exact source-specific reasons remain
+in the existing matched and excluded lists. A review label alone cannot replace
+explicit amount and active-status confirmation. Source observations and the
+Verified Margin calculation are unchanged.
+
 Reference matching alone does not resolve financial uncertainty. Provisional money
 uses current source-bound monetary reviews with resolved currency, tax and whole-PO
 scope; it does not assume that the importer’s Customer MYR default is source evidence.

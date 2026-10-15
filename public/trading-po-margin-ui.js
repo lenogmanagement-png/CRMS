@@ -20,9 +20,32 @@
   function sourceCells(row){return '<td>'+esc(row.type==='customer'?'Customer':'Supplier')+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.supplier||'')+'</td><td>'+esc(row.type==='supplier'?row.supplierPo||'No Supplier PO':row.customerPo||'No Customer PO')+'<br>'+esc(row.jobNo||'')+'<br>'+esc(row.quoteNo||'')+'</td><td>'+esc(sourceMoney(row))+'</td>';}
   const provisional=()=>el('view').value==='provisional';
   const viewLabel=()=>provisional()?'Provisional Margin':'Verified Margin';
-  function clearTotals(){for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
+  function renderDoughnut(sales=null,cost=null){
+    const profit=sales==null?null:sales-cost,hasShares=sales>0&&profit>=0;
+    const percent=sales>0?(profit/sales*100).toFixed(2)+'%':'—';
+    const costShare=hasShares?cost/sales*100:0;
+    const title=viewLabel()+' · supplier costs versus estimated profit';
+    const status=sales==null?'No financially eligible groups for these filters. Review outstanding checks below.':profit<0?'Estimated loss: '+money(-profit)+'. Costs exceed sales; a costs/profit share cannot represent a loss.':sales===0?'Confirmed zero sales; margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
+    const segments=hasShares?'<circle class="po-margin-doughnut-cost" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+costShare+' '+(100-costShare)+'"><title>Supplier costs '+money(cost)+'</title></circle><circle class="po-margin-doughnut-profit" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+(100-costShare)+' '+costShare+'" stroke-dashoffset="'+(-costShare)+'"><title>Estimated profit '+money(profit)+'</title></circle>':'';
+    el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>Estimated '+(profit<0?'loss':'profit')+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
+  }
+  function renderFinancialChecks(groups){
+    el('financial-audit').hidden=!provisional();
+    if(!provisional())return;
+    const eligible=groups.filter(g=>g.eligible).length;
+    if(groups.length&&!eligible)el('financial-audit').open=true;
+    el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups eligible';
+    const checks=new Map();
+    for(const group of groups)for(const check of group.financialChecks||[]){
+      if(check.resolved)continue;
+      if(!checks.has(check.key))checks.set(check.key,{...check,groups:0});
+      checks.get(check.key).groups++;
+    }
+    el('financial-checks').innerHTML=checks.size?[...checks.values()].map(c=>'<tr><td>'+esc(c.label)+'</td><td>'+c.groups+' of '+groups.length+'</td><td>'+esc(c.required)+'</td></tr>').join(''):'<tr><td colspan="3">'+(groups.length?'Financial checks are resolved. Any remaining reference, revision or allocation conflicts are listed against the POs below.':'No reference-matched groups for these filters.')+'</td></tr>';
+  }
+  function clearTotals(){renderDoughnut();for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
   function render(){
-    if(!data){clearTotals();return;}
+    if(!data){clearTotals();el('financial-audit').hidden=true;return;}
     const view=provisional()?data.provisional:data;
     el('view-label').textContent=viewLabel()+' · MYR excluding identified SST';
     const entity=el('entity').value,allCustomers=view.customerRecords.filter(row=>entity==='all'||row.entity===entity),allSuppliers=view.supplierRecords.filter(row=>entity==='all'||row.entity===entity);
@@ -35,6 +58,7 @@
     const comparison=view.comparison.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job));
     if(comparison.length){
       const sales=comparison.reduce((n,row)=>n+row.salesMinor,0),cost=comparison.reduce((n,row)=>n+row.costMinor,0),profit=sales-cost;
+      renderDoughnut(sales,cost);
       el('sales').textContent=money(sales);el('cost').textContent=money(cost);el('rm').textContent=money(profit);
       el('percent').textContent=sales>0?(profit/sales*100).toFixed(2)+'%':'—';
       const max=Math.max(sales,cost,1);
@@ -42,6 +66,7 @@
       el('chart-empty').setAttribute('aria-label',viewLabel()+' MYR sales '+money(sales)+' versus costs '+money(cost));
     }else clearTotals();
     const displayed=provisional()?view.matchedGroups.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job)):comparison;
+    renderFinancialChecks(displayed);
     el('matched-count').textContent='('+displayed.length+')';
     el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
     const all=[...customers,...suppliers];
@@ -60,7 +85,7 @@
     if(['all','lsb','lsk','sp'].includes(entity))el('entity').value=entity;
     const own=++generation;
     try{const result=await api();if(own!==generation)return;data=result;render();}
-    catch(error){if(own!==generation)return;data=null;clearTotals();el('status').textContent=error.message;el('review-records').innerHTML='<tr><td colspan="7">'+esc(error.message)+'</td></tr>';el('excluded').innerHTML='';el('matched').innerHTML='';}
+    catch(error){if(own!==generation)return;data=null;clearTotals();el('financial-audit').hidden=true;el('status').textContent=error.message;el('review-records').innerHTML='<tr><td colspan="7">'+esc(error.message)+'</td></tr>';el('excluded').innerHTML='';el('matched').innerHTML='';}
   };
   function invalidate(){
     const old=reviewToken;reviewToken=null;reviewGeneration++;el('review-confirm-wrap').hidden=true;el('review-output').hidden=true;el('review-confirm-check').checked=false;el('review-save').disabled=true;

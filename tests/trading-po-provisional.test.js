@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const model=require('../trading-po-margin-model');
 const customer=(id='c',extra={})=>({id,type:'customer',entity:'lsb',customer:'Acme',customerPo:'CPO-1',quoteNo:'Q1',jobNo:'J1',sourceTag:id,...extra});
 const supplier=(id='s',extra={})=>({id,type:'supplier',entity:'lsb',customer:'Acme',customerPo:'CPO-1',quoteNo:'Q1',jobNo:'',supplierPo:'SPO-'+id,sourceTag:id,sourceCurrency:'MYR',...extra});
-function reviewed(r,amount,target=customer()){return {...r,review:{valid:true,decision:'verified',details:{amountDecimal:amount,currency:'MYR',taxBasis:'excludes_sst',scope:r.type==='customer'?'po_total':'whole_po',verifiedPoReferences:model.poRefs(r.customerPo),links:r.type==='supplier'?[{customerId:target.id,customerSourceTag:target.sourceTag,customerReferenceTag:model.referenceTag(target.review?target:reviewed(target,'1000'))}]:undefined}}};}
+function reviewed(r,amount,target=customer()){return {...r,review:{valid:true,decision:'verified',details:{activeConfirmed:true,amountConfirmed:true,amountDecimal:amount,currency:'MYR',taxBasis:'excludes_sst',scope:r.type==='customer'?'po_total':'whole_po',verifiedPoReferences:model.poRefs(r.customerPo),links:r.type==='supplier'?[{customerId:target.id,customerSourceTag:target.sourceTag,customerReferenceTag:model.referenceTag(target.review?target:reviewed(target,'1000'))}]:undefined}}};}
 const evaluate=(cs,ss)=>model.evaluateProvisional(cs,ss);
 test('one sales total and multiple supplier costs; aggregate percentage and explicit zero cost',()=>{
  const c=reviewed(customer(),'1000'),s1=reviewed(supplier('s1'),'200.25'),s2=reviewed(supplier('s2'),'99.75');
@@ -50,4 +50,29 @@ test('aggregate percentages use total sales and costs; unsafe totals stay unavai
  assert.deepEqual(evaluate([c1,c2],[s1,s2]).summary,{salesMinor:110000,costMinor:30000,marginMinor:80000,marginPercent:72.727273});
  c1.review.details.amountDecimal='50000000000000';c2.review.details.amountDecimal='50000000000000';
  const r=evaluate([c1,c2],[s1,s2]);assert.equal(r.summary.salesMinor,null);assert.ok(r.customerRecords.every(c=>c.reasons.some(v=>v.includes('safe reporting limit'))));
+});
+
+test('financial review lists each outstanding confirmation without treating stored values as confirmation',()=>{
+ const c=customer('c',{sourceAmountDecimal:'1000'}),s=supplier('s',{sourceAmountDecimal:'200',sourceCurrency:'USD'});
+ const before=JSON.stringify([c,s]),r=evaluate([c],[s]);
+ assert.equal(r.comparison.length,0);assert.equal(JSON.stringify([c,s]),before);
+ const checks=r.matchedGroups[0].financialChecks;
+ assert.deepEqual(checks.filter(c=>!c.resolved).map(c=>c.key),['amount','currency','tax','status','scope','fx']);
+ assert.equal(checks.find(c=>c.key==='status').customerRecords,1);assert.equal(checks.find(c=>c.key==='status').supplierRecords,1);
+ assert.equal(checks.find(c=>c.key==='fx').supplierRecords,1);
+ assert.ok(r.supplierRecords[0].reasons.some(v=>v.includes('USD')));
+ assert.ok(checks.every(c=>c.required.length>0));
+});
+test('a review label without explicit final amount or active status confirmation is insufficient',()=>{
+ for(const key of ['activeConfirmed','amountConfirmed']){
+  const c=reviewed(customer(),'1000'),s=reviewed(supplier(),'200');delete s.review.details[key];
+  assert.equal(evaluate([c],[s]).comparison.length,0);
+ }
+});
+test('confirmed tax and FX produce comparable net MYR values without modifying source amounts',()=>{
+ const c=reviewed(customer(),'100'),s=reviewed(supplier('s',{sourceCurrency:'USD'}),'22',c);
+ Object.assign(s.review.details,{currency:'USD',taxBasis:'includes_sst',sstDecimal:'2',fxRate:'4',fxDate:'2026-10-15',fxEvidence:'Confirmed accounting rate'});
+ const before=JSON.stringify(s),r=evaluate([c],[s]);
+ assert.deepEqual(r.summary,{salesMinor:10000,costMinor:8000,marginMinor:2000,marginPercent:20});
+ assert.ok(r.matchedGroups[0].financialChecks.every(c=>c.resolved));assert.equal(JSON.stringify(s),before);
 });

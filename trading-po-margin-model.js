@@ -226,19 +226,42 @@ module.exports={hash,norm,poRefs,placeholder,effective,referenceTag,related,asso
 
 // Read-only automatic matching. Financial eligibility remains separate from a
 // reference match: imported MYR defaults and unknown tax/scope are not evidence.
+const provisionalRequirements={
+  amount:{label:'Final amounts',required:'Confirm the existing sales and supplier amounts against the final POs; supply any missing amount.'},
+  currency:{label:'Comparable currencies',required:'Confirm the Customer PO source currency and each Supplier PO currency. The Customer MYR import default is not source evidence.'},
+  tax:{label:'Comparable tax treatment',required:'Confirm whether each amount excludes SST, includes SST (with its exact amount), or SST is not applicable.'},
+  status:{label:'Active PO status',required:'Confirm each PO is active and final; identify cancelled, duplicate or superseded observations.'},
+  scope:{label:'PO totals and cost allocation',required:'Confirm sales are counted once as a whole PO and each whole Supplier PO cost belongs to this group. Reconcile shared allocations separately.'},
+  fx:{label:'Foreign currency conversion',required:'Supply the MYR exchange rate, rate date and evidence for each foreign-currency PO.'}
+};
+function provisionalFinancialChecks(r){
+  const d=r.review?.valid&&r.review.decision==='verified'?r.review.details:null;
+  const currency=norm(d?.currency||r.sourceCurrency);
+  const checks=[
+    ['amount',d?.amountConfirmed===true&&d.amountDecimal!=null,'Final '+(r.type==='customer'?'sales':'supplier cost')+' amount is not confirmed.'],
+    ['currency',!!d&&/^[A-Z]{3}$/.test(norm(d.currency))&&(!r.sourceCurrency||norm(d.currency)===norm(r.sourceCurrency)),r.type==='customer'?'Customer PO source currency is not confirmed; the MYR import default is insufficient.':'Supplier source currency '+(currency||'(unspecified)')+' is not confirmed for comparable reporting.'],
+    ['tax',!!d&&['excludes_sst','includes_sst','not_applicable'].includes(d.taxBasis)&&(d.taxBasis!=='includes_sst'||d.sstDecimal!=null),'SST / tax treatment is unresolved; confirm the basis and any included SST amount.'],
+    ['status',d?.activeConfirmed===true,'Active, final PO status is not confirmed.'],
+    ['scope',!!d&&(r.type==='customer'?d.scope==='po_total':d.scope==='whole_po'&&d.links?.length===1),'Whole PO total versus shared allocation is unresolved.']
+  ];
+  if(currency&&currency!=='MYR'){
+    let valid=false;try{if(d){verifiedMoney(d,r.sourceCurrency);valid=true;}}catch{}
+    checks.push(['fx',valid,'Foreign currency '+currency+' needs a documented MYR exchange rate and date.']);
+  }
+  return checks.map(([key,resolved,reason])=>({key,...provisionalRequirements[key],resolved,reason:resolved?null:reason}));
+}
 function evaluateProvisional(rawCustomers,rawSuppliers){
   const customers=rawCustomers.map(effective),suppliers=rawSuppliers.map(effective);
   const reasons=new Map([...customers,...suppliers].map(r=>[r.type+'|'+r.id,[]]));
   const why=r=>reasons.get(r.type+'|'+r.id);
   const active=r=>!(r.review?.valid&&exclusions.has(r.review.decision));
+  const checks=new Map([...customers,...suppliers].map(r=>[r.type+'|'+r.id,provisionalFinancialChecks(r)]));
   function value(r){
     const d=r.review?.valid&&r.review.decision==='verified'?r.review.details:null;
     if(r.review&&!r.review.valid)why(r).push('Source changed after review.');
     if(r.review?.valid&&r.review.decision!=='verified')why(r).push('Review decision: '+r.review.decision+'.');
-    if(!d){
-      why(r).push('Currency, tax treatment, final amount and PO total/allocation scope are unresolved.');
-      return null;
-    }
+    why(r).push(...checks.get(r.type+'|'+r.id).filter(c=>!c.resolved).map(c=>c.reason));
+    if(!d)return null;
     if(r.type==='customer'&&d.scope!=='po_total'||r.type==='supplier'&&(d.scope!=='whole_po'||d.links?.length!==1))why(r).push('Allocations require explicit reconciliation; automatic matching uses whole POs only.');
     try{return verifiedMoney(d,r.type==='supplier'?r.sourceCurrency:null).netMinor;}
     catch(error){why(r).push(error.message);return null;}
@@ -296,10 +319,17 @@ function evaluateProvisional(rawCustomers,rawSuppliers){
     comparison.length=0;
   }
   const included=new Set(comparison.flatMap(g=>[g.customerId,...g.supplierCosts.map(s=>s.supplierId)]));
-  const decorate=r=>({...r,reasons:[...new Set(why(r))],eligible:included.has(r.id),candidates:r.type==='supplier'?r.provisionalCandidates:undefined});
+  const decorate=r=>({...r,financialChecks:checks.get(r.type+'|'+r.id),reasons:[...new Set(why(r))],eligible:included.has(r.id),candidates:r.type==='supplier'?r.provisionalCandidates:undefined});
   const customerRecords=customers.map(decorate),supplierRecords=suppliers.map(r=>{if(!why(r).length&&!included.has(r.id))why(r).push('Related Customer PO group is unresolved.');return decorate(r);});
   const salesMinor=comparison.length?safe(comparison.reduce((n,g)=>n+BigInt(g.salesMinor),0n)):null;
   const costMinor=comparison.length?safe(comparison.reduce((n,g)=>n+BigInt(g.costMinor),0n)):null;
+  for(const group of matchedGroups){
+    const records=[customerRecords.find(r=>r.id===group.customerId),...supplierRecords.filter(r=>active(r)&&r.candidates.some(c=>c.id===group.customerId))];
+    group.financialChecks=Object.entries(provisionalRequirements).map(([key,requirement])=>{
+      const unresolved=records.filter(r=>r.financialChecks.some(c=>c.key===key&&!c.resolved));
+      return {key,...requirement,resolved:unresolved.length===0,customerRecords:unresolved.filter(r=>r.type==='customer').length,supplierRecords:unresolved.filter(r=>r.type==='supplier').length};
+    });
+  }
   return {label:'Provisional Margin',comparison,matchedGroups,customerRecords,supplierRecords,
     summary:{salesMinor,costMinor,marginMinor:salesMinor==null?null:salesMinor-costMinor,marginPercent:salesMinor==null?null:percentage(salesMinor-costMinor,salesMinor)},
     counts:{customers:customers.length,suppliers:suppliers.length,reliablyMatchedGroups:matchedGroups.length,eligibleGroups:comparison.length}};

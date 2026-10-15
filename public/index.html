@@ -1287,6 +1287,12 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <label for="po-margin-job">Job <select class="reg-sel" id="po-margin-job"><option value="">All jobs</option></select></label>
         <button class="ten-act-btn" id="po-margin-refresh">Refresh</button>
       </div>
+      <div id="po-margin-doughnut" class="po-margin-doughnut" aria-label="Supplier costs versus estimated profit"></div>
+      <details id="po-margin-financial-audit" class="po-margin-financial-audit" hidden>
+        <summary id="po-margin-financial-audit-summary">Financial eligibility review</summary>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Outstanding check</th><th>Groups affected</th><th>Minimum information required</th></tr></thead><tbody id="po-margin-financial-checks"></tbody></table></div>
+        <p class="cpo-note">Counts overlap because a group may need several checks. The matched groups and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
+      </details>
       <div class="po-margin-cards">
         <div class="po-margin-card"><span>Total Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
         <div class="po-margin-card"><span>Total Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
