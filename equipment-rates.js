@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const {randomUUID} = require('node:crypto');
-const {parseWorkbook, hash} = require('./equipment-rate-workbook');
+const {parseWorkbook, hash, norm, chargeTypes, itemKeyFor, quoteKeyFor} = require('./equipment-rate-workbook');
 
 module.exports = function installEquipmentRates(app, db, admin) {
   db.exec(`
@@ -77,10 +77,80 @@ module.exports = function installEquipmentRates(app, db, admin) {
     for (const row of rows) row.lowestMinor = lowest.get(row.itemKey) ?? null;
     return {rows, summary};
   }
+  // A supplier row is a projection of the existing versioned quotations, so
+  // manual writes and either workbook layout always share the same identities.
+  function rentals() {
+    const groups = new Map();
+    for (const item of directory()) {
+      const index = chargeTypes.indexOf(item.chargeType);
+      if (index < 0) continue;
+      for (const quote of item.quotes.length ? item.quotes : [{supplier: ''}]) {
+        const id = hash(JSON.stringify([norm(item.equipment), norm(item.uom), norm(quote.supplier)]));
+        if (!groups.has(id)) groups.set(id, {id, equipment: item.equipment, uom: item.uom, supplier: quote.supplier,
+          rates: [null, null, null, null], lowest: [null, null, null, null], itemIds: [], versions: [null, null, null, null]});
+        const row = groups.get(id);
+        row.rates[index] = quote.rateMinor ?? null; row.lowest[index] = item.lowestMinor;
+        row.versions[index] = quote.version ?? null; row.itemIds.push(item.id);
+      }
+    }
+    const quotedEquipment = new Set([...groups.values()].filter(row => row.supplier).map(row => JSON.stringify([norm(row.equipment), norm(row.uom)])));
+    return [...groups.values()].filter(row => row.supplier || !quotedEquipment.has(JSON.stringify([norm(row.equipment), norm(row.uom)])))
+      .sort((a, b) => a.equipment.localeCompare(b.equipment) || a.uom.localeCompare(b.uom) || a.supplier.localeCompare(b.supplier))
+      .map((row, i) => ({...row, no: i + 1, revision: hash(JSON.stringify(row.versions))}));
+  }
+  function saveManual(req, res) {
+    try {
+      const input = req.body || {}, fields = ['supplier', 'equipment', 'uom'];
+      for (const [i, field] of fields.entries()) {
+        if (typeof input[field] !== 'string' || !input[field].trim() || input[field].trim().length > [250, 500, 50][i]) throw new Error('Enter a valid ' + field + '.');
+      }
+      if (!Array.isArray(input.rates) || input.rates.length !== 4) throw new Error('Provide all four rate fields; use blank for not quoted.');
+      const rates = input.rates.map(value => {
+        if (value === null || value === '') return null;
+        if (typeof value !== 'string' && typeof value !== 'number' || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) throw new Error('Rates must be nonnegative RM amounts with at most two decimal places.');
+        const minor = Math.round(Number(value) * 100);
+        if (!Number.isSafeInteger(minor)) throw new Error('Rate is too large.');
+        return minor;
+      });
+      const supplier = input.supplier.trim(), equipment = input.equipment.trim(), uom = input.uom.trim();
+      const id = hash(JSON.stringify([norm(equipment), norm(uom), norm(supplier)]));
+      const result = db.transaction(() => {
+        const existing = rentals().find(row => row.id === (req.params.id || id));
+        if (req.params.id && !existing) { const e = new Error('Equipment record not found.'); e.status = 404; throw e; }
+        if (req.params.id && (id !== existing.id || input.revision !== existing.revision)) {
+          const e = new Error('Record changed. Refresh and reopen the editor. Supplier, equipment and UOM identify the record and cannot be changed in this form.'); e.status = 409; throw e;
+        }
+        const now = new Date().toISOString(), importId = randomUUID();
+        const current = new Map(latest().map(row => [row.quote_key, row]));
+        const changes = chargeTypes.map((chargeType, i) => {
+          const itemKey = itemKeyFor(equipment, chargeType, uom), quoteKey = quoteKeyFor(itemKey, supplier);
+          return {chargeType, itemKey, quoteKey, old: current.get(quoteKey), rate: rates[i]};
+        }).filter(row => !row.old || row.old.rate_minor !== row.rate);
+        if (!changes.length) return {id, changed: false};
+        db.prepare('INSERT INTO equipment_rate_imports VALUES (?,?,?,?,?,?,?,?,?,?)').run(importId, 'Manual equipment entry', hash(importId), now, now.slice(0, 10), now,
+          req.user.email, JSON.stringify({manual: true, changes: changes.length}), JSON.stringify({sourceType: 'manual'}), Buffer.alloc(0));
+        for (const change of changes) {
+          let item = db.prepare('SELECT * FROM equipment_rate_items WHERE item_key=?').get(change.itemKey);
+          if (!item) {
+            item = {id: randomUUID()};
+            db.prepare('INSERT INTO equipment_rate_items VALUES (?,?,?,?,?,?,?,?,?)').run(item.id, change.itemKey, equipment, equipment, change.chargeType, uom, 1, now, now);
+          }
+          db.prepare('INSERT INTO equipment_rate_versions VALUES (?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), item.id, change.quoteKey, supplier, change.rate,
+            (change.old?.version || 0) + 1, now.slice(0, 10), now, importId, JSON.stringify({sourceType: 'manual', changedBy: req.user.email, equipment, uom, supplier, previousRateMinor: change.old?.rate_minor ?? null}));
+          db.prepare('UPDATE equipment_rate_items SET updated_at=? WHERE id=?').run(now, item.id);
+        }
+        admin.log(req.user, 'equipment', existing ? 'edit' : 'create', 'Equipment rental: ' + equipment + ' / ' + supplier, {recordId: id, changeId: importId, changes: changes.length});
+        return {id, changed: true};
+      })();
+      res.json({...result, records: directory(), rentalRecords: rentals()});
+    } catch (error) { res.status(error.status || 400).json({error: error.message}); }
+  }
+  app.post('/api/equipment/rates/records', admin.requirePerm('equipment'), saveManual);
+  app.put('/api/equipment/rates/records/:id', admin.requirePerm('equipment'), saveManual);
   app.get('/api/equipment/rates', admin.requirePerm('equipment', 'view'), (req, res) => {
     const entity = req.query.entity || 'all';
     if (!['all', 'lsb', 'lsk', 'sp'].includes(entity)) return res.status(400).json({error: 'Select a valid entity.'});
-    res.json({records: directory(), entity, shared: true, importsEnabled: true});
+    res.json({records: directory(), rentalRecords: rentals(), entity, shared: true, importsEnabled: true});
   });
   app.post('/api/equipment/rates/preview', admin.requirePerm('equipment'), express.raw({type: 'application/octet-stream', limit: '10mb'}), async (req, res) => {
     if (parsing >= 2) return res.status(429).json({error: 'Other workbooks are being validated. Try again shortly.'});
@@ -111,7 +181,7 @@ module.exports = function installEquipmentRates(app, db, admin) {
     const pending = previews.get(req.body?.token);
     if (!pending || pending.email !== req.user.email || pending.expires < Date.now()) return res.status(409).json({error: 'Preview expired. Upload and preview the workbook again.'});
     if (req.body.confirm !== true) return res.status(400).json({error: 'Review and confirm the import first.'});
-    if (pending.importId) return res.json({importId: pending.importId, summary: pending.summary, records: directory()});
+    if (pending.importId) return res.json({importId: pending.importId, summary: pending.summary, records: directory(), rentalRecords: rentals()});
     try {
       const result = db.transaction(() => {
         if (revision() !== pending.revision) { const error = new Error('Rates changed after this preview. Upload and preview again before saving.'); error.status = 409; throw error; }
@@ -124,14 +194,14 @@ module.exports = function installEquipmentRates(app, db, admin) {
           if (!item) {
             item = {id: randomUUID()};
             db.prepare('INSERT INTO equipment_rate_items VALUES (?,?,?,?,?,?,?,?,?)').run(item.id, line.itemKey, line.equipment, line.description, line.chargeType, line.uom, line.quantity, confirmedAt, confirmedAt);
-          } else if (item.description !== line.description || item.quantity !== line.quantity) {
+          } else if (!pending.parsed.sourceSheet && (item.description !== line.description || item.quantity !== line.quantity)) {
             db.prepare('UPDATE equipment_rate_items SET description=?,quantity=?,updated_at=? WHERE id=?').run(line.description, line.quantity, confirmedAt, item.id);
           }
           for (const quote of line.quotes) {
             if (quote.action === 'unchanged' || quote.action === 'retained') continue;
             db.prepare('INSERT INTO equipment_rate_versions VALUES (?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), item.id, quote.quoteKey, quote.supplier, quote.rateMinor,
               (quote.previousVersion || 0) + 1, pending.effectiveDate, pending.uploadedAt, id,
-              JSON.stringify({sheet: 'Equipment', rowNumber: line.rowNumber, no: line.no, description: line.description, quantity: line.quantity, slot: quote.slot, costCell: quote.costCell, cells: line.source}));
+              JSON.stringify({sheet: pending.parsed.sourceSheet || 'Equipment', rowNumber: line.rowNumber, no: line.no, description: line.description, quantity: line.quantity, slot: quote.slot, costCell: quote.costCell, cells: line.source}));
             db.prepare('UPDATE equipment_rate_items SET updated_at=? WHERE id=?').run(confirmedAt, item.id);
           }
         }
@@ -139,26 +209,26 @@ module.exports = function installEquipmentRates(app, db, admin) {
         return {id, summary: result.summary};
       })();
       pending.importId = result.id; pending.summary = result.summary; delete pending.buffer; delete pending.parsed;
-      res.json({importId: result.id, summary: result.summary, records: directory()});
+      res.json({importId: result.id, summary: result.summary, records: directory(), rentalRecords: rentals()});
     } catch (error) { res.status(error.status || 400).json({error: error.message}); }
   });
   app.get('/api/equipment/rates/imports', admin.requirePerm('equipment', 'view'), (req, res) => {
-    const rows = db.prepare('SELECT id,filename,workbook_hash,uploaded_at,effective_date,confirmed_at,user_email,summary_json FROM equipment_rate_imports ORDER BY confirmed_at DESC,rowid DESC').all();
+    const rows = db.prepare('SELECT id,filename,workbook_hash,uploaded_at,effective_date,confirmed_at,user_email,summary_json FROM equipment_rate_imports WHERE length(workbook_blob)>0 ORDER BY confirmed_at DESC,rowid DESC').all();
     res.json({imports: rows.map(row => ({id: row.id, filename: row.filename, workbookHash: row.workbook_hash, uploadedAt: row.uploaded_at,
       effectiveDate: row.effective_date, confirmedAt: row.confirmed_at, userEmail: row.user_email, summary: JSON.parse(row.summary_json)}))});
   });
   app.get('/api/equipment/rates/imports/:id/workbook', admin.requirePerm('equipment', 'view'), (req, res) => {
     const row = db.prepare('SELECT filename,workbook_blob FROM equipment_rate_imports WHERE id=?').get(req.params.id);
-    if (!row) return res.status(404).json({error: 'Import not found.'});
+    if (!row || !row.workbook_blob.length) return res.status(404).json({error: 'Original workbook not found for this change.'});
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.set('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(row.filename));
     res.send(row.workbook_blob);
   });
   app.get('/api/equipment/rates/:id/history', admin.requirePerm('equipment', 'view'), (req, res) => {
     if (!db.prepare('SELECT id FROM equipment_rate_items WHERE id=?').get(req.params.id)) return res.status(404).json({error: 'Equipment rate not found.'});
-    const rows = db.prepare(`SELECT v.*,i.filename FROM equipment_rate_versions v JOIN equipment_rate_imports i ON i.id=v.import_id
+    const rows = db.prepare(`SELECT v.*,i.filename,i.user_email,e.charge_type FROM equipment_rate_versions v JOIN equipment_rate_imports i ON i.id=v.import_id JOIN equipment_rate_items e ON e.id=v.item_id
       WHERE v.item_id=? ORDER BY v.supplier COLLATE NOCASE,v.version DESC`).all(req.params.id);
-    res.json({versions: rows.map(row => ({id: row.id, supplier: row.supplier, rateMinor: row.rate_minor, version: row.version,
-      effectiveDate: row.effective_date, uploadedAt: row.uploaded_at, importId: row.import_id, filename: row.filename, source: JSON.parse(row.source_json)}))});
+    res.json({versions: rows.map(row => ({id: row.id, supplier: row.supplier, chargeType: row.charge_type, rateMinor: row.rate_minor, version: row.version,
+      effectiveDate: row.effective_date, uploadedAt: row.uploaded_at, changedBy: row.user_email, importId: row.import_id, filename: row.filename, source: JSON.parse(row.source_json)}))});
   });
 };

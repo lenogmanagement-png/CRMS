@@ -7,6 +7,14 @@ const ExcelJS = require('exceljs');
 const {parseWorkbook} = require('../equipment-rate-workbook');
 const original = fs.readFileSync('equipment-rate-reference/Schedule of Rates - Equipment.xlsx');
 
+async function rentalWorkbook(rows) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Equipment Rental Cost Header');
+  sheet.addRow(['No.', 'Supplier Name', 'Equipment Description', 'UOM', 'Mob & Demob (RM)', 'Daily Rental (RM)', 'Weekly Rental (RM)', 'Monthly Rental (RM)']);
+  rows.forEach(row => sheet.addRow(row));
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
 async function changed(edit) {
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(original);
   edit(workbook.getWorksheet('Equipment'), workbook);
@@ -238,4 +246,95 @@ test('an explicit RM0 update creates a revision and removes that quotation from 
   const history = (await request('/' + item.id + '/history')).data.versions;
   assert.deepEqual(history.map(row => row.rateMinor), [0, 480000]);
   assert.equal(history[0].effectiveDate, p.effectiveDate);
+});
+
+test('manual records and second-sheet imports share identities, lowest rates and actor-attributed history', async t => {
+  const {db, request, preview, commit, snapshot} = await fixture(t);
+  const before = snapshot();
+  const input = {supplier: 'Supplier A', equipment: 'Excavator', uom: 'Unit', rates: ['100.50', '20', '0', null]};
+  const created = await request('/records', 'editor@example.com', 'POST', input);
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  assert.deepEqual(created.data.rentalRecords[0].rates, [10050, 2000, 0, null]);
+  assert.deepEqual(created.data.rentalRecords[0].lowest, [10050, 2000, null, null]);
+  const firstId = created.data.id;
+  const repeat = await request('/records', 'editor@example.com', 'POST', {...input, supplier: ' supplier   a ', equipment: 'excavator', uom: 'unit'});
+  assert.equal(repeat.data.id, firstId); assert.equal(repeat.data.changed, false);
+  assert.equal(db.prepare('SELECT count(*) n FROM equipment_rate_versions').get().n, 4);
+  const p = await preview(await rentalWorkbook([[1, 'Supplier A', 'Excavator', 'Unit', 100.50, 18, 0, null], [2, 'Supplier B', 'Excavator', 'Unit', 90, 18, 120, 500]]));
+  assert.equal(p.summary.newItems, 0); assert.equal(p.summary.changedQuotes, 1);
+  const imported = await commit(p); assert.equal(imported.status, 200);
+  assert.equal(imported.data.rentalRecords.length, 2);
+  const a = imported.data.rentalRecords.find(row => row.supplier === 'Supplier A');
+  assert.equal(a.id, firstId); assert.deepEqual(a.lowest, [9000, 1800, 12000, 50000]);
+  assert.equal((await commit(await preview(await rentalWorkbook([[1, 'Supplier A', 'Excavator', 'Unit', 100.50, 18, 0, null]])))).status, 200);
+  const edited = await request('/records/' + a.id, 'second@example.com', 'PUT', {...input, rates: ['80', '17', null, '400'], revision: a.revision});
+  assert.equal(edited.status, 200, JSON.stringify(edited.data));
+  const updated = edited.data.rentalRecords.find(row => row.id === a.id);
+  assert.deepEqual(updated.lowest, [8000, 1700, 12000, 40000]);
+  const daily = edited.data.records.find(row => row.chargeType.startsWith('Daily'));
+  const history = (await request('/' + daily.id + '/history')).data.versions.filter(v => v.supplier === 'Supplier A');
+  assert.deepEqual(history.map(v => v.rateMinor), [1700, 1800, 2000]);
+  assert.deepEqual(history.map(v => v.changedBy), ['second@example.com', 'editor@example.com', 'editor@example.com']);
+  assert.equal(history[0].source.sourceType, 'manual');
+  assert.equal(history[1].source.sheet, 'Equipment Rental Cost Header');
+  assert.equal((await request('/imports')).data.imports.length, 2);
+  assert.deepEqual((await request()).data.rentalRecords, edited.data.rentalRecords);
+  assert.deepEqual(snapshot(), before);
+});
+
+test('manual validation, edit permission, stale edits and preview conflicts cause no partial writes', async t => {
+  const {db, request, preview, commit} = await fixture(t);
+  const input = {supplier: 'Supplier', equipment: 'Crane', uom: 'Unit', rates: ['10', null, '20', '50']};
+  for (const user of ['viewer@example.com', 'denied@example.com', '']) {
+    assert.ok([401, 403].includes((await request('/records', user, 'POST', input)).status));
+    assert.ok([401, 403].includes((await request('/records/unknown', user, 'PUT', input)).status));
+  }
+  for (const invalid of [{supplier: ''}, {uom: ' '}, {equipment: 'a'.repeat(501)}, {rates: ['-1', null, null, null]}, {rates: ['1.001', null, null, null]}, {rates: [true, null, null, null]}, {rates: ['1e3', null, null, null]}, {rates: ['99999999999999999', null, null, null]}]) {
+    assert.equal((await request('/records', 'editor@example.com', 'POST', {...input, ...invalid})).status, 400);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM equipment_rate_items').get().n, 0);
+  const created = await request('/records', 'editor@example.com', 'POST', input);
+  const record = created.data.rentalRecords[0];
+  const pending = await preview(await rentalWorkbook([[1, 'Supplier', 'Crane', 'Unit', 15, null, 20, 50]]));
+  assert.equal((await request('/records/' + record.id, 'editor@example.com', 'PUT', {...input, rates: ['11', null, '20', '50'], revision: record.revision})).status, 200);
+  assert.equal((await request('/records/' + record.id, 'second@example.com', 'PUT', {...input, revision: record.revision})).status, 409);
+  assert.equal((await commit(pending)).status, 409);
+  const before = db.prepare('SELECT * FROM equipment_rate_versions ORDER BY id').all();
+  db.exec("CREATE TRIGGER fail_manual BEFORE INSERT ON equipment_rate_versions WHEN NEW.rate_minor=999900 BEGIN SELECT RAISE(ABORT,'Test rollback'); END;");
+  const current = (await request()).data.rentalRecords[0];
+  assert.equal((await request('/records/' + record.id, 'editor@example.com', 'PUT', {...input, rates: ['12', '9999', null, null], revision: current.revision})).status, 400);
+  assert.deepEqual(db.prepare('SELECT * FROM equipment_rate_versions ORDER BY id').all(), before);
+});
+
+test('second sheet validates conflicting duplicates and costs and takes precedence when populated', async t => {
+  const {preview, commit} = await fixture(t);
+  const duplicate = await preview(await rentalWorkbook([[1, 'A', 'Crane', 'Unit', 10, 20, 30, 40], [2, ' a ', 'crane', 'unit', 11, 20, 30, 40]]));
+  assert.equal(duplicate.token, null); assert.ok(duplicate.rows.some(row => row.errors.some(e => e.includes('Conflicting'))));
+  for (const invalid of [-1, 1.001, 'not a number']) {
+    const p = await preview(await rentalWorkbook([[1, 'A', 'Crane', 'Unit', invalid, 20, 30, 40]]));
+    assert.equal(p.token, null);
+  }
+  const missing = await preview(await rentalWorkbook([[1, '', 'Crane', 'Unit', 10, 20, 30, 40]]));
+  assert.equal(missing.token, null);
+  const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(original);
+  workbook.getWorksheet('Equipment Rental Cost Header').addRow([1, 'A', 'Custom Crane', 'Unit', 10, 20, 30, 40]);
+  const p = await preview(Buffer.from(await workbook.xlsx.writeBuffer()));
+  assert.equal(p.rows.length, 4); assert.equal(p.rows[0].equipment, 'Custom Crane');
+  const result = await commit(p); assert.equal(result.data.rentalRecords.length, 1);
+});
+
+test('legacy-imported supplier rows can be manually revised without losing equipment or original histories', async t => {
+  const {db, preview, commit, request} = await fixture(t);
+  const saved = await commit(await preview());
+  const itemCount = db.prepare('SELECT count(*) n FROM equipment_rate_items').get().n;
+  const row = saved.data.rentalRecords.find(row => row.supplier && row.equipment === 'Electric Welding Machine (Single Phase)');
+  const revised = await request('/records/' + row.id, 'editor@example.com', 'PUT', {supplier: row.supplier, equipment: row.equipment, uom: row.uom,
+    revision: row.revision, rates: row.rates.map((rate, i) => i === 3 ? '5100' : rate == null ? null : String(rate / 100))});
+  assert.equal(revised.status, 200, JSON.stringify(revised.data));
+  assert.equal(revised.data.rentalRecords.find(r => r.id === row.id).rates[3], 510000);
+  assert.equal(db.prepare('SELECT count(*) n FROM equipment_rate_items').get().n, itemCount);
+  assert.equal(revised.data.rentalRecords.length, saved.data.rentalRecords.length);
+  assert.equal((await commit(await preview())).data.rentalRecords.find(r => r.id === row.id).rates[3], 480000);
+  const monthly = revised.data.records.find(r => r.equipment === row.equipment && r.chargeType.startsWith('Monthly'));
+  assert.deepEqual((await request('/' + monthly.id + '/history')).data.versions.map(v => v.rateMinor), [480000, 510000, 480000]);
 });

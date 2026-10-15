@@ -71,7 +71,7 @@ test('equipment rates enforce authentication, module permission, active status a
       for (const entity of ['all', 'lsb', 'lsk', 'sp']) {
         const result = await request(path + '?entity=' + entity, email);
         assert.equal(result.status, 200);
-        assert.deepEqual(result.data, {records: [], entity, shared: true, importsEnabled: true});
+        assert.deepEqual(result.data, {records: [], rentalRecords: [], entity, shared: true, importsEnabled: true});
       }
     }
     assert.equal((await request(path + '?entity=unknown')).status, 400);

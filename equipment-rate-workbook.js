@@ -5,6 +5,53 @@ const norm = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/
 const hash = value => createHash('sha256').update(value).digest('hex');
 const header = value => norm(value).replace(/[^a-z0-9]/g, '');
 const text = cell => typeof cell.value === 'object' && cell.value?.richText ? cell.value.richText.map(part => part.text).join('') : String(cell.value ?? '').trim();
+const chargeTypes = ['Mobilisation / demobilisation', 'Daily (24 hrs/day)', 'Weekly (7 days/week)', 'Monthly (30 days/month)'];
+const itemKeyFor = (equipment, chargeType, uom) => hash(JSON.stringify([norm(equipment), norm(chargeType), norm(uom)]));
+const quoteKeyFor = (itemKey, supplier) => hash(JSON.stringify([itemKey, norm(supplier)]));
+
+function parseRentalSheet(sheet, workbook) {
+  if (sheet.rowCount > 5000 || sheet.columnCount > 100) throw new Error('Equipment Rental Cost Header worksheet exceeds 5,000 rows or 100 columns.');
+  const aliases = [ ['no'], ['suppliername'], ['equipmentdescription'], ['uom'],
+    ['mobdemobrm', 'mobdemobperunitrm'], ['dailyrentalrm', 'dailyrentalperunit24hrsdayrm'],
+    ['weeklyrentalrm', 'weeklyrentalperunit7daysweekrm'], ['monthlyrentalrm', 'monthlyrentalperunit30daysmonthrm'] ];
+  let headerRow, columns;
+  for (let r = 1; r <= Math.min(30, sheet.rowCount); r++) {
+    const values = sheet.getRow(r).values.map(v => header(v));
+    if (aliases.every(names => values.some(v => names.includes(v)))) {
+      columns = aliases.map(names => values.reduce((found, v, i) => names.includes(v) ? [...found, i] : found, []));
+      if (columns.some(found => found.length !== 1)) throw new Error('Duplicate rental headers.');
+      columns = columns.map(found => found[0]); headerRow = r; break;
+    }
+  }
+  if (!headerRow) throw new Error('Equipment Rental Cost Header must contain No., Supplier Name, Equipment Description, UOM and all four rental rate headers.');
+  const number = numericReader(sheet), lines = [], seen = new Map(), warnings = [];
+  for (let r = headerRow + 1; r <= sheet.rowCount; r++) {
+    if (!columns.some(c => sheet.getCell(r, c).value != null)) continue;
+    const [no, supplier, equipment, uom] = columns.slice(0, 4).map(c => text(sheet.getCell(r, c)));
+    const baseErrors = [];
+    if (!supplier || supplier.length > 250) baseErrors.push('Supplier Name is required (maximum 250 characters).');
+    if (!equipment || equipment.length > 500) baseErrors.push('Equipment Description is required (maximum 500 characters).');
+    if (!uom || uom.length > 50) baseErrors.push('UOM is required (maximum 50 characters).');
+    const source = {};
+    for (const c of columns) { const cell = sheet.getCell(r, c); source[cell.address] = {value: cell.value, formula: cell.formula || null, result: cell.result ?? null}; }
+    for (let i = 0; i < 4; i++) {
+      const chargeType = chargeTypes[i], itemKey = itemKeyFor(equipment, chargeType, uom), quoteKey = quoteKeyFor(itemKey, supplier);
+      const cell = sheet.getCell(r, columns[i + 4]), errors = [...baseErrors]; let rateMinor = null;
+      try {
+        const cost = number(cell.address);
+        if (cost != null && (cost < 0 || !Number.isSafeInteger(Math.round(cost * 100)) || Math.abs(cost * 100 - Math.round(cost * 100)) > .00001)) throw new Error('Use a nonnegative RM cost with at most two decimal places at ' + cell.address);
+        rateMinor = cost == null ? null : Math.round(cost * 100);
+      } catch (error) { errors.push(error.message); }
+      if (seen.has(quoteKey)) {
+        if (seen.get(quoteKey) !== rateMinor) errors.push('Conflicting rates for the same supplier, equipment and UOM.');
+        else if (!errors.length) { warnings.push('Repeated identical quotation at row ' + r + ' will be skipped.'); continue; }
+      } else seen.set(quoteKey, rateMinor);
+      lines.push({rowNumber: r, no, itemKey, equipment, description: equipment, chargeType, uom, quantity: 1,
+        quotes: [{quoteKey, supplier, rateMinor, slot: 1, costCell: cell.address}], source, errors});
+    }
+  }
+  return {lines, warnings, sheets: workbook.worksheets.map(s => ({name: s.name, rows: s.rowCount, columns: s.columnCount})), headerRow, pairs: [], sourceSheet: sheet.name};
+}
 
 function checkArchive(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 10 * 1024 * 1024) throw new Error('Upload one .xlsx workbook of at most 10 MB.');
@@ -84,8 +131,16 @@ async function parseWorkbook(buffer) {
   checkArchive(buffer);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
+  const rentalSheet = workbook.getWorksheet('Equipment Rental Cost Header');
+  if (rentalSheet && rentalSheet.rowCount > 1) {
+    const parsed = parseRentalSheet(rentalSheet, workbook);
+    if (parsed.lines.length) return parsed;
+  }
   const sheet = workbook.getWorksheet('Equipment');
-  if (!sheet) throw new Error('Required worksheet "Equipment" was not found.');
+  if (!sheet) {
+    if (rentalSheet) throw new Error('No equipment rate rows were found. Fill in Equipment Rental Cost Header.');
+    throw new Error('Required worksheet "Equipment" or "Equipment Rental Cost Header" was not found.');
+  }
   if (sheet.rowCount > 5000 || sheet.columnCount > 100) throw new Error('Equipment worksheet exceeds 5,000 rows or 100 columns.');
   let headerRow = 0, columns;
   for (let r = 1; r <= Math.min(sheet.rowCount, 30); r++) {
@@ -153,4 +208,4 @@ async function parseWorkbook(buffer) {
   if (!lines.length) throw new Error('No equipment rate rows were found.');
   return {lines, warnings, sheets: workbook.worksheets.map(sheet => ({name: sheet.name, rows: sheet.rowCount, columns: sheet.columnCount})), headerRow, pairs};
 }
-module.exports = {parseWorkbook, norm, hash};
+module.exports = {parseWorkbook, norm, hash, chargeTypes, itemKeyFor, quoteKeyFor};

@@ -690,7 +690,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div id="equipment-rates-drop" class="equipment-drop equipment-rate-drop" aria-describedby="equipment-rates-upload-note">
             <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
             <strong>Drag and drop your updated Excel workbook here</strong>
-            <p id="equipment-rates-upload-note">Use the Equipment worksheet with five Cost (RM) / Supplier pairs. Upload one .xlsx workbook, up to 10 MB. Preview before saving.</p>
+            <p id="equipment-rates-upload-note">Fill in Equipment Rental Cost Header with one row per supplier, equipment and UOM. The original Equipment worksheet with five Cost / Supplier pairs is also supported. Upload one .xlsx workbook, up to 10 MB. Preview before saving.</p>
             <label class="ten-act-btn equipment-file-label">Select Excel workbook<input type="file" id="equipment-rates-file" accept=".xlsx" aria-label="Select equipment rates Excel workbook"></label>
           </div>
           <p id="equipment-rates-status" class="equipment-rate-status" role="status" aria-live="polite"></p>
@@ -710,12 +710,13 @@ input,select,button,textarea{font-family:var(--font-sans)}
             <label class="equipment-rate-filter" for="equipment-rates-charge">Charge type <select class="reg-inp" id="equipment-rates-charge"><option value="">All charge types</option></select></label>
             <label class="equipment-rate-filter" for="equipment-rates-availability">Availability <select class="reg-inp" id="equipment-rates-availability"><option value="">All rates</option><option value="available">Has positive quotation</option><option value="unavailable">No positive quotation</option></select></label>
             <button class="ten-act-btn" id="equipment-rates-refresh" type="button">Refresh</button>
+            <button class="ten-act-btn primary equipment-edit-only" id="equipment-rates-add" type="button">+ Add Equipment</button>
             <span id="equipment-rates-count" class="equipment-count" role="status" aria-live="polite">0 rate lines</span>
           </div>
-          <p class="cpo-note equipment-rate-filter-note">Supplier filters select equipment lines; comparisons include all suppliers on each line.</p>
+          <p class="cpo-note equipment-rate-filter-note">Lowest available rates are marked for each equipment, UOM and rental period, comparing all suppliers. Blank means not quoted; RM0 is unavailable.</p>
           <div class="equipment-scroll" tabindex="0" role="region" aria-label="Machinery &amp; Equipment Rental Rate table">
-            <table><thead><tr><th scope="col">Equipment</th><th scope="col">Charge type</th><th scope="col">UOM / Qty</th><th scope="col">Supplier quotations (RM)</th><th scope="col">Lowest positive (RM)</th><th scope="col">Lowest supplier</th><th scope="col">History</th></tr></thead>
-              <tbody id="equipment-rates-rows"><tr><td class="equipment-empty" colspan="7">No equipment rates imported yet.</td></tr></tbody>
+            <table><thead><tr><th scope="col">No.</th><th scope="col">Supplier Name</th><th scope="col">Equipment Description</th><th scope="col">UOM</th><th scope="col">Mob &amp; Demob (RM)</th><th scope="col">Daily Rental (RM)</th><th scope="col">Weekly Rental (RM)</th><th scope="col">Monthly Rental (RM)</th><th scope="col">Actions</th></tr></thead>
+              <tbody id="equipment-rates-rows"><tr><td class="equipment-empty" colspan="9">No equipment rates saved yet.</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -723,6 +724,21 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="equipment-toolbar"><strong>Import history</strong><span class="cpo-note">Effective dates follow the upload date (UTC). Original workbooks are retained.</span></div>
           <div class="equipment-scroll"><table><thead><tr><th>Workbook</th><th>Uploaded (UTC)</th><th>Effective date</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="equipment-rates-imports"><tr><td class="equipment-empty" colspan="6">No imports yet.</td></tr></tbody></table></div>
         </section>
+        <dialog id="equipment-rates-editor" class="equipment-rate-dialog" aria-labelledby="equipment-rates-editor-title">
+          <form id="equipment-rates-form" class="equipment-rate-form">
+            <h3 id="equipment-rates-editor-title">Add Equipment</h3>
+            <p class="cpo-note">Supplier, equipment and UOM identify a record. Saving the same combination updates its rates. Existing identities are read-only; all price changes retain their history.</p>
+            <label>Supplier Name<input class="reg-inp" id="equipment-rates-input-supplier" required maxlength="250"></label>
+            <label>Equipment Description<input class="reg-inp" id="equipment-rates-input-equipment" required maxlength="500"></label>
+            <label>UOM<input class="reg-inp" id="equipment-rates-input-uom" required maxlength="50"></label>
+            <label>Mob &amp; Demob (RM)<input class="reg-inp" id="equipment-rates-input-0" type="number" min="0" step="0.01" placeholder="Not quoted"></label>
+            <label>Daily Rental (RM)<input class="reg-inp" id="equipment-rates-input-1" type="number" min="0" step="0.01" placeholder="Not quoted"></label>
+            <label>Weekly Rental (RM)<input class="reg-inp" id="equipment-rates-input-2" type="number" min="0" step="0.01" placeholder="Not quoted"></label>
+            <label>Monthly Rental (RM)<input class="reg-inp" id="equipment-rates-input-3" type="number" min="0" step="0.01" placeholder="Not quoted"></label>
+            <p id="equipment-rates-editor-error" class="equipment-rate-status error" role="alert"></p>
+            <div class="equipment-rate-actions"><button class="ten-act-btn primary" id="equipment-rates-save" type="submit">Save</button><button class="ten-act-btn" id="equipment-rates-editor-cancel" type="button">Cancel</button></div>
+          </form>
+        </dialog>
         <dialog id="equipment-rates-history" class="equipment-rate-dialog" aria-labelledby="equipment-rates-history-title">
           <div class="equipment-toolbar"><strong id="equipment-rates-history-title">Supplier price history</strong><button class="ten-act-btn" id="equipment-rates-history-close" type="button">Close</button></div>
           <div id="equipment-rates-history-content"></div>
@@ -1341,6 +1357,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div id="t-po-count" class="cpo-note" style="padding:12px;">Open Trading performance to load Customer PO records.</div>
       <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
+    <div class="panel" id="t-spo-directory" style="margin-top:16px;">
+      <div class="ph2"><span class="pt2">Supplier PO records</span><label>Entity <select class="reg-sel" id="t-spo-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
+      <div class="spo-tools"><label for="t-spo-search">Search <input class="reg-inp" type="search" id="t-spo-search" placeholder="PO, supplier, customer, reference or currency"></label><button class="ten-act-btn" id="t-spo-refresh">Refresh</button><span id="t-spo-count" class="cpo-note" role="status" aria-live="polite">Loading Supplier PO records…</span></div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
+    </div>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
         <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload RFx Sales Submitted</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Upload your submitted quotes. Matching Quote Nos. update automatically. Awarded amounts already recorded are kept.<br>Reporting month comes from Created Date. Amounts are treated as RM.</div></div>
@@ -1434,11 +1455,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <label style="display:flex;align-items:flex-start;gap:8px;margin:14px 0;"><input type="checkbox" id="t-spo-review-confirm"><span>I have reviewed the import actions. These are source observations; active/cancelled/superseded status, amount scope and tax treatment remain unverified. Original currencies are retained without conversion.</span></label>
         <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-spo-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-spo-confirm" disabled>Confirm Supplier PO import</button></div>
       </div>
-    </div>
-    <div class="panel" id="t-spo-directory" style="margin-top:16px;">
-      <div class="ph2"><span class="pt2">Supplier PO records</span><label>Entity <select class="reg-sel" id="t-spo-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
-      <div class="spo-tools"><label for="t-spo-search">Search <input class="reg-inp" type="search" id="t-spo-search" placeholder="PO, supplier, customer, reference or currency"></label><button class="ten-act-btn" id="t-spo-refresh">Refresh</button><span id="t-spo-count" class="cpo-note" role="status" aria-live="polite">Loading Supplier PO records…</span></div>
-      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
     </div>
     <dialog id="t-spo-history" class="spo-history" aria-labelledby="t-spo-history-title">
       <div class="ph2"><span class="pt2" id="t-spo-history-title">Supplier PO observation history</span><button class="ten-act-btn" id="t-spo-history-close">Close</button></div>

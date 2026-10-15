@@ -226,19 +226,39 @@ for other modules are preserved.
 ### Machinery & Equipment Rental Rate imports
 
 Editors can select or drag-and-drop an updated `.xlsx` workbook directly into the
-CRM, validate it, review the preview, then confirm saving. The expected worksheet
-is `Equipment`, with No., Description, UOM, Quantity and Total headers followed
-by five Cost (RM)/Supplier pairs. Header positions are detected, and all four
+CRM, validate it, review the preview, then confirm saving. The preferred worksheet
+is `Equipment Rental Cost Header`, with No., Supplier Name, Equipment Description,
+UOM, Mob & Demob (RM), Daily Rental (RM), Weekly Rental (RM), and Monthly Rental (RM).
+The longer rate headings in the supplied template are also accepted. A populated
+second worksheet takes precedence. If it is empty, the existing `Equipment`
+worksheet remains supported, with No., Description, UOM, Quantity and Total headers
+followed by five Cost (RM)/Supplier pairs. Header positions are detected, and all four
 charge types in the reference workbook are recognized: mobilisation/demobilisation,
-daily (24 hrs/day), weekly (7 days/week), and monthly (30 days/month). The header-only
-`Equipment Rental Cost Header` worksheet is retained in the original file but does
-not supply rental-rate quotations. Workbooks may be at most 10 MB compressed and 40 MB
-expanded; the Equipment sheet may contain at most 5,000 rows and 100 columns.
+daily (24 hrs/day), weekly (7 days/week), and monthly (30 days/month).
+Workbooks may be at most 10 MB compressed and 40 MB expanded; each imported sheet
+may contain at most 5,000 rows and 100 columns.
+
+The table displays one supplier/equipment/UOM row with the four rates, projecting
+existing versioned quotations without migrating or deleting records. Editors can
+use **+ Add Equipment**, then **Save** or **Cancel**. **Edit** opens the same form
+for rate changes; supplier, equipment and UOM remain read-only identity fields on
+existing records. Adding an existing normalized identity updates its rates instead
+of duplicating it. Manual saves and imports use the same three tables and quotation
+keys. Blank manual prices explicitly mean not quoted; blank import prices retain
+existing prices. Manual changes are atomic, validated server-side and attributed
+to the authenticated user in version history and the activity log. Stale edits and
+previews are rejected. Unchanged saves add no revisions. Manual change batches are
+retained in the import table with sourceType=manual and an empty workbook blob;
+the downloadable workbook list contains Excel imports only.
 
 The directory supports text search combined with supplier, charge-type and
-availability filters. A supplier filter selects equipment lines while retaining
-all quotations on each line for comparison. Filters remain selected on refresh;
+availability filters. Supplier filters select supplier rows; charge-type filters
+select the period used for availability. Lowest available rates are calculated
+for each equipment/UOM/period across all suppliers and marked in the table,
+including ties. Filters remain selected on refresh;
 they never change the saved rates or the lowest-price calculation.
+Saves refresh the table immediately; active views also synchronize on focus and
+every 30 seconds.
 
 Rates are shared across LSB, LSK and SP. Source RM0 values remain stored but are
 unavailable for price comparison. Only positive rates contribute to the lowest
@@ -268,7 +288,7 @@ stale cached results are not silently used. Original formulas and cached values,
 including shared formulas and Excel's zero-inclusive Lowest result, remain retained.
 
 View permits directory retrieval, import history, source downloads and supplier
-version history. Edit is required for preview, cancel and confirm. Previews expire
+version history. Edit is required for manual creation, editing, preview, cancel and confirm. Previews expire
 after 15 minutes, belong to their uploading user and detect concurrent rate changes.
 Confirmation is transactional, audited, and safe to retry with the same preview
 without saving another import. No records are written during preview.
@@ -282,7 +302,8 @@ The optional `scripts/test-equipment-rates-browser.js` exercises the actual CRM
 upload controls against an isolated in-memory database. Run it with Playwright
 available, or set `PLAYWRIGHT_MODULE` to an external Playwright installation;
 `CHROMIUM_PATH` optionally selects an installed Chromium executable. It covers
-drag-and-drop, confirmation, validation, search, repeat uploads, price history,
+manual Save/Cancel and editing, both Excel layouts, drag-and-drop, confirmation,
+validation, search, repeat uploads, actor-attributed price history,
 combined filters, reload persistence, viewer permissions and the absence of the
 removed Cost Register. `tests/equipment-rates-runtime.test.js` runs the complete CRM in two
 successive server processes against a temporary database copy, verifies that
