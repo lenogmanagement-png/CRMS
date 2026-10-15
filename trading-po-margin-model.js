@@ -223,3 +223,85 @@ function evaluate(rawCustomers,rawSuppliers,sources){
     excludedCustomerRecords:customerRecords.filter(r=>!r.eligible),excludedSupplierRecords:supplierRecords.filter(r=>r.reasons.length)};
 }
 module.exports={hash,norm,poRefs,placeholder,effective,referenceTag,related,associationTag,verifiedMoney,validateReview,evaluate};
+
+// Read-only automatic matching. Financial eligibility remains separate from a
+// reference match: imported MYR defaults and unknown tax/scope are not evidence.
+function evaluateProvisional(rawCustomers,rawSuppliers){
+  const customers=rawCustomers.map(effective),suppliers=rawSuppliers.map(effective);
+  const reasons=new Map([...customers,...suppliers].map(r=>[r.type+'|'+r.id,[]]));
+  const why=r=>reasons.get(r.type+'|'+r.id);
+  const active=r=>!(r.review?.valid&&exclusions.has(r.review.decision));
+  function value(r){
+    const d=r.review?.valid&&r.review.decision==='verified'?r.review.details:null;
+    if(r.review&&!r.review.valid)why(r).push('Source changed after review.');
+    if(r.review?.valid&&r.review.decision!=='verified')why(r).push('Review decision: '+r.review.decision+'.');
+    if(!d){
+      why(r).push('Currency, tax treatment, final amount and PO total/allocation scope are unresolved.');
+      return null;
+    }
+    if(r.type==='customer'&&d.scope!=='po_total'||r.type==='supplier'&&(d.scope!=='whole_po'||d.links?.length!==1))why(r).push('Allocations require explicit reconciliation; automatic matching uses whole POs only.');
+    try{return verifiedMoney(d,r.type==='supplier'?r.sourceCurrency:null).netMinor;}
+    catch(error){why(r).push(error.message);return null;}
+  }
+  const amounts=new Map([...customers,...suppliers].map(r=>[r.type+'|'+r.id,value(r)]));
+  const matches=new Map(customers.map(c=>[c.id,[]]));
+  const potential=(c,s)=>c.entity===s.entity&&(
+    intersects(c.poReferences,s.poReferences)||
+    !placeholder(c.jobNo)&&norm(c.jobNo)===norm(s.jobNo)||
+    !placeholder(c.quoteNo)&&norm(c.quoteNo)===norm(s.quoteNo));
+  for(const c of customers){
+    if(c.poReferences.length>1)why(c).push('Combined Customer PO references require allocation review.');
+    if(!c.poReferences.length&&placeholder(c.jobNo)&&placeholder(c.quoteNo))why(c).push('No reliable PO, job or quotation reference.');
+    if(customers.some(o=>o.id!==c.id&&active(o)&&o.entity===c.entity&&(
+      intersects(c.poReferences.map(family),o.poReferences.map(family))||
+      !c.poReferences.length&&!o.poReferences.length&&!placeholder(c.jobNo)&&norm(c.jobNo)===norm(o.jobNo))))why(c).push('Overlapping Customer PO totals, revisions or allocations.');
+  }
+  for(const s of suppliers){
+    const candidates=customers.filter(c=>active(c)&&potential(c,s));
+    s.provisionalCandidates=candidates.map(c=>({id:c.id}));
+    if(!active(s))continue;
+    if(placeholder(s.supplierPo))why(s).push('Supplier PO identity is missing.');
+    if(suppliers.some(o=>o.id!==s.id&&active(o)&&o.entity===s.entity&&family(o.supplierPo)===family(s.supplierPo)))why(s).push('Duplicate or revised Supplier PO family requires resolution.');
+    if(s.poReferences.length>1)why(s).push('Combined Supplier PO references require allocation review.');
+    if(candidates.length!==1)why(s).push(candidates.length?'Ambiguous match: multiple Customer PO records.':'No matching Customer PO, job or quotation reference.');
+    if(candidates.length===1){
+      const c=candidates[0],basis=[],referenceReasonStart=why(s).length;
+      for(const [label,a,b]of [['Customer PO',c.poReferences,s.poReferences],['Job No.',placeholder(c.jobNo)?[]:[norm(c.jobNo)],placeholder(s.jobNo)?[]:[norm(s.jobNo)]],['Quotation',placeholder(c.quoteNo)?[]:[norm(c.quoteNo)],placeholder(s.quoteNo)?[]:[norm(s.quoteNo)]]]){
+        if(a.length&&b.length){if(intersects(a,b))basis.push(label);else why(s).push(label+' references conflict.');}
+      }
+      if(!placeholder(c.customer)&&!placeholder(s.customer)&&norm(c.customer)!==norm(s.customer))why(s).push('Customer names conflict.');
+      const links=s.review?.valid&&s.review.decision==='verified'?s.review.details.links:[];
+      if(links?.length&&links.some(l=>l.customerId!==c.id||l.customerSourceTag!==c.sourceTag||l.customerReferenceTag!==referenceTag(c)))why(s).push('Automatic match conflicts with the reviewed allocation or its source binding.');
+      if(why(s).length===referenceReasonStart)matches.get(c.id).push({supplierId:s.id,supplierPo:s.supplierPo,amountMinor:amounts.get('supplier|'+s.id),basis});
+    }
+    // Even an ambiguous or financially unresolved potential cost blocks its
+    // related sales group; it must never disappear and inflate profit.
+    for(const c of candidates)if(why(s).length)why(c).push('Supplier PO '+(s.supplierPo||s.id)+': '+why(s).join(' '));
+  }
+  const matchedGroups=[];
+  for(const c of customers){
+    const costs=matches.get(c.id);
+    if(!costs.length)why(c).push('No reliably matched supplier costs; missing costs are unavailable, never zero.');
+    const totalCost=costs.reduce((n,s)=>n+BigInt(s.amountMinor??0),0n);
+    if(totalCost>BigInt(Number.MAX_SAFE_INTEGER))why(c).push('Combined costs exceed the safe reporting limit.');
+    const eligible=!why(c).length&&costs.every(s=>s.amountMinor!=null);
+    const salesMinor=eligible?amounts.get('customer|'+c.id):null;
+    const costMinor=eligible?safe(totalCost):null;
+    if(costs.length)matchedGroups.push({customerId:c.id,entity:c.entity,customer:c.customer,customerPo:c.customerPo,jobNo:c.jobNo,quoteNo:c.quoteNo,
+      eligible,salesMinor,costMinor,marginMinor:eligible?salesMinor-costMinor:null,marginPercent:eligible?percentage(salesMinor-costMinor,salesMinor):null,supplierCosts:costs,reasons:why(c)});
+  }
+  const comparison=matchedGroups.filter(g=>g.eligible);
+  if(['salesMinor','costMinor'].some(key=>comparison.reduce((n,g)=>n+BigInt(g[key]),0n)>BigInt(Number.MAX_SAFE_INTEGER))){
+    for(const g of comparison){why(customers.find(c=>c.id===g.customerId)).push('Aggregate values exceed the safe reporting limit.');Object.assign(g,{eligible:false,salesMinor:null,costMinor:null,marginMinor:null,marginPercent:null});}
+    comparison.length=0;
+  }
+  const included=new Set(comparison.flatMap(g=>[g.customerId,...g.supplierCosts.map(s=>s.supplierId)]));
+  const decorate=r=>({...r,reasons:[...new Set(why(r))],eligible:included.has(r.id),candidates:r.type==='supplier'?r.provisionalCandidates:undefined});
+  const customerRecords=customers.map(decorate),supplierRecords=suppliers.map(r=>{if(!why(r).length&&!included.has(r.id))why(r).push('Related Customer PO group is unresolved.');return decorate(r);});
+  const salesMinor=comparison.length?safe(comparison.reduce((n,g)=>n+BigInt(g.salesMinor),0n)):null;
+  const costMinor=comparison.length?safe(comparison.reduce((n,g)=>n+BigInt(g.costMinor),0n)):null;
+  return {label:'Provisional Margin',comparison,matchedGroups,customerRecords,supplierRecords,
+    summary:{salesMinor,costMinor,marginMinor:salesMinor==null?null:salesMinor-costMinor,marginPercent:salesMinor==null?null:percentage(salesMinor-costMinor,salesMinor)},
+    counts:{customers:customers.length,suppliers:suppliers.length,reliablyMatchedGroups:matchedGroups.length,eligibleGroups:comparison.length}};
+}
+module.exports.evaluateProvisional=evaluateProvisional;

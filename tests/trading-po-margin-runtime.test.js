@@ -38,6 +38,6 @@ test('complete CRM restart preserves confirmed margin reviews, allocations and d
   await verify('customer',c.id);for(const s of costs)await verify('supplier',s.id);
   const before=await request('/api/trading-po-margin'),group=before.comparison.find(r=>r.customerId===c.id);assert.ok(group);assert.deepEqual([group.salesMinor,group.costMinor,group.marginMinor,group.marginPercent],[100000,30000,70000,70]);assert.deepEqual(preserved(),baseline);
   const history=await request('/api/trading-po-margin/reviews/customer/'+c.id),oldPid=child.pid;await stop();await start();assert.notEqual(child.pid,oldPid);
-  const after=await request('/api/trading-po-margin');assert.deepEqual(after.comparison,before.comparison);assert.deepEqual(after.summary,before.summary);assert.deepEqual(await request('/api/trading-po-margin/reviews/customer/'+c.id),history);assert.deepEqual(preserved(),baseline);
+  const after=await request('/api/trading-po-margin');assert.deepEqual(after.comparison,before.comparison);assert.deepEqual(after.summary,before.summary);assert.deepEqual(after.provisional,before.provisional);assert.deepEqual(await request('/api/trading-po-margin/reviews/customer/'+c.id),history);assert.deepEqual(preserved(),baseline);
   db=new Database(path.join(folder,'crm.db'),{readonly:true});try{assert.equal(db.pragma('integrity_check',{simple:true}),'ok');assert.equal(db.prepare('SELECT decision FROM trading_po_margin_reviews WHERE record_type=? AND record_id=?').get('customer',c.id).decision,'verified');}finally{db.close();}
 });

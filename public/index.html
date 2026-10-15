@@ -1279,8 +1279,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
     </div>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
-      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2">Verified matched PO values · MYR excluding identified SST</span></div>
+      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Provisional Margin · stored CRM records</span></div>
       <div class="po-margin-filters">
+        <label for="po-margin-view">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Provisional Margin</option><option value="verified">Verified Margin</option></select></label>
         <label for="po-margin-entity">Entity <select class="reg-sel" id="po-margin-entity"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
         <label for="po-margin-customer">Customer <select class="reg-sel" id="po-margin-customer"><option value="">All customers</option></select></label>
         <label for="po-margin-job">Job <select class="reg-sel" id="po-margin-job"><option value="">All jobs</option></select></label>

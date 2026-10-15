@@ -18,27 +18,32 @@
   }
   const sourceMoney=row=>row.type==='supplier'?String(row.sourceAmount??'Not supplied'):String(row.sourceAmount??'Not supplied')+' · currency unverified';
   function sourceCells(row){return '<td>'+esc(row.type==='customer'?'Customer':'Supplier')+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.supplier||'')+'</td><td>'+esc(row.type==='supplier'?row.supplierPo||'No Supplier PO':row.customerPo||'No Customer PO')+'<br>'+esc(row.jobNo||'')+'<br>'+esc(row.quoteNo||'')+'</td><td>'+esc(sourceMoney(row))+'</td>';}
-  function clearTotals(){for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No verified matched values are available.';el('chart-empty').setAttribute('aria-label','No verified matched values are available.');}
+  const provisional=()=>el('view').value==='provisional';
+  const viewLabel=()=>provisional()?'Provisional Margin':'Verified Margin';
+  function clearTotals(){for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
   function render(){
     if(!data){clearTotals();return;}
-    const entity=el('entity').value,allCustomers=data.customerRecords.filter(row=>entity==='all'||row.entity===entity),allSuppliers=data.supplierRecords.filter(row=>entity==='all'||row.entity===entity);
+    const view=provisional()?data.provisional:data;
+    el('view-label').textContent=viewLabel()+' · MYR excluding identified SST';
+    const entity=el('entity').value,allCustomers=view.customerRecords.filter(row=>entity==='all'||row.entity===entity),allSuppliers=view.supplierRecords.filter(row=>entity==='all'||row.entity===entity);
     options('customer',[...allCustomers,...allSuppliers].map(row=>row.customer),'All customers');
     const customer=el('customer').value;
     options('job',allCustomers.filter(row=>!customer||row.customer===customer).map(row=>row.jobNo),'All jobs');
     const job=el('job').value;
     const customers=allCustomers.filter(row=>(!customer||row.customer===customer)&&(!job||row.jobNo===job)),ids=new Set(customers.map(row=>row.id));
     const suppliers=allSuppliers.filter(row=>(!customer||row.customer===customer||row.candidates.some(c=>ids.has(c.id)))&&(!job||row.jobNo===job||row.candidates.some(c=>ids.has(c.id))));
-    const comparison=data.comparison.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job));
+    const comparison=view.comparison.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job));
     if(comparison.length){
       const sales=comparison.reduce((n,row)=>n+row.salesMinor,0),cost=comparison.reduce((n,row)=>n+row.costMinor,0),profit=sales-cost;
       el('sales').textContent=money(sales);el('cost').textContent=money(cost);el('rm').textContent=money(profit);
       el('percent').textContent=sales>0?(profit/sales*100).toFixed(2)+'%':'—';
       const max=Math.max(sales,cost,1);
       el('chart-empty').innerHTML=[['Sales',sales,''],['Costs',cost,' cost']].map(([label,value,kind])=>'<div class="po-margin-bars"><span>'+label+'</span><div class="po-margin-bar-track"><div class="po-margin-bar'+kind+'" style="width:'+(value/max*100)+'%"></div></div><strong>'+money(value)+'</strong></div>').join('');
-      el('chart-empty').setAttribute('aria-label','Verified MYR sales '+money(sales)+' versus costs '+money(cost));
+      el('chart-empty').setAttribute('aria-label',viewLabel()+' MYR sales '+money(sales)+' versus costs '+money(cost));
     }else clearTotals();
-    el('matched-count').textContent='('+comparison.length+')';
-    el('matched').innerHTML=comparison.length?comparison.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)).join('<br>')+'</td></tr>').join(''):'<tr><td colspan="8">No verified matched groups for these filters.</td></tr>';
+    const displayed=provisional()?view.matchedGroups.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job)):comparison;
+    el('matched-count').textContent='('+displayed.length+')';
+    el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
     const all=[...customers,...suppliers];
     el('review-count').textContent='('+all.length+')';
     el('review-records').innerHTML=all.length?all.map(row=>'<tr>'+sourceCells(row)+'<td>'+esc(row.review?row.review.valid?row.review.decision:'Stale review':'Unverified')+(row.eligible?' · included':' · excluded')+'</td><td><button class="ten-act-btn'+(canEdit()?'':'')+'" data-margin-review="'+row.type+'|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>').join(''):'<tr><td colspan="7">Upload Customer and Supplier PO masterlists to start verification.</td></tr>';
@@ -47,7 +52,7 @@
     el('excluded').innerHTML=excluded.length?excluded.map(row=>'<tr>'+sourceCells(row)+'<td>'+row.reasons.map(esc).join('<br>')+'</td></tr>').join(''):'<tr><td colspan="6">No excluded observations for these filters.</td></tr>';
     const importNotices=[...data.duplicateImports.map(i=>i.count+' exact duplicate rows skipped in '+i.type+' import '+i.filename),...(data.importWarnings||[]).map(i=>i.invalid+' invalid source rows were not stored or included in '+i.type+' import '+i.filename)];
     el('duplicates').textContent=importNotices.length?importNotices.join(' · '):'Importers prevent exact duplicate observations from being stored twice.';
-    el('status').textContent=comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
+    el('status').textContent=provisional()?view.counts.customers+' Customer POs and '+view.counts.suppliers+' Supplier POs loaded from the CRM. '+displayed.length+' reliably matched groups for these filters; '+comparison.length+' eligible for Provisional Margin. Unresolved currency, tax, revisions and allocations are excluded. Missing costs are never zero. Provisional results do not confirm cost completeness.':comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
       data.sources.customer==='missing'||data.sources.supplier==='missing'?'Customer and Supplier masterlists are required. Unmatched or unverified values remain excluded.':'No verified matched groups for these filters. Review values, status, currency, SST, references and allocations to include eligible comparisons.';
   }
   window.loadTradingPOMargin=async function(entity){
@@ -131,7 +136,7 @@
     catch(error){el('review-error').textContent=error.message;}
     finally{lock(false);}
   }
-  ['entity','customer','job'].forEach(id=>el(id).addEventListener('change',render));el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
+  ['view','entity','customer','job'].forEach(id=>el(id).addEventListener('change',render));el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
   el('review-records').addEventListener('click',event=>{const button=event.target.closest('[data-margin-review]');if(button&&!busy){const [type,id]=button.dataset.marginReview.split('|');openReview(type,id);}});
   el('review-form').addEventListener('submit',previewReview);el('review-save').addEventListener('click',saveReview);
     el('review-form').addEventListener('input',event=>{if(event.target.id==='po-margin-review-confirm-check'){el('review-save').disabled=busy||!reviewToken||!event.target.checked;return;}if(!busy){invalidate();if(event.target.id==='po-margin-po-refs')bundleFields();visibility();}});
@@ -144,5 +149,7 @@
   });
   el('review-close').addEventListener('click',()=>{if(!busy)el('review-dialog').close();});el('review-dialog').addEventListener('close',()=>{dialogGeneration++;invalidate();record=null;});
   window.addEventListener('crm-po-imported',()=>window.loadTradingPOMargin());
+  window.addEventListener('focus',()=>window.loadTradingPOMargin());
+  window.addEventListener('crm-po-updated',()=>window.loadTradingPOMargin());
   setInterval(()=>{if(getComputedStyle(document.getElementById('t-overlay')).display!=='none'&&!document.hidden)window.loadTradingPOMargin();},30000);
 })();

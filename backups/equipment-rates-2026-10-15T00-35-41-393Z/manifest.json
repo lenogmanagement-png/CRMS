@@ -1,0 +1,24 @@
+{
+  "createdAt": "2026-10-15T00:35:41.587Z",
+  "purpose": "User-authorized retirement of first-worksheet equipment rentals",
+  "backupFile": "equipment-rates.sqlite",
+  "sha256": "ec9e5f6f071a15d0646e3245872a091d0ff2dd082e9f6783b378ddaa7c196764",
+  "counts": {
+    "equipment_rate_items": 92,
+    "equipment_rate_imports": 2,
+    "equipment_rate_versions": 124,
+    "equipment_activity_log": 2
+  },
+  "tableSha256": {
+    "equipment_rate_items": "759739a7f6ee2de19a68d083771e73f7b82553abb23dde5d357f725d202aba2b",
+    "equipment_rate_imports": "ff46582bf01e2f5de49a50c7308ce59af5fbdf7ff2c969a15df2b9df4e6b63c2",
+    "equipment_rate_versions": "a8771b42e70ed1cf3a1399f8641df11b353ef518a9c6bd51945da01dc5467e0c",
+    "equipment_activity_log": "b73960f726248fe7727d38f8284d16a78cca60ea6a31d416cc68384d7baf5008"
+  },
+  "verified": true,
+  "cleared": true,
+  "verification": "Closed/reopened backup; exact row and workbook-byte hashes, SQLite integrity and foreign key checks passed. Shared audit log is preserved live.",
+  "clearedAt": "2026-10-15T00:35:41.626Z",
+  "unrelatedTablesUnchanged": true,
+  "recoveryTestPassed": true
+}

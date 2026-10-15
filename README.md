@@ -164,6 +164,31 @@ can select external installations).
 
 ## Trading PO Margin Analysis
 
+The dashboard opens in **Provisional Margin**, using existing CRM records without
+another Excel upload. Switch to **Verified Margin** to use the unchanged verified
+calculation. Both views retain entity, customer and job filters, sales/cost cards,
+profit, aggregate margin percentage and comparison bars.
+
+Provisional matching uses exact normalized Customer PO, Job No. or quotation
+references within the same entity. It accepts a single unambiguous Customer PO
+destination, checks other populated references and customer names for conflicts,
+and counts each supplier observation once. Multiple distinct Supplier POs can
+contribute to one sales total. Matched groups show the reference basis; conflicts,
+duplicate/revision families, shared allocations and missing costs appear for review.
+A potential unresolved supplier cost blocks its related sales group.
+
+Reference matching alone does not resolve financial uncertainty. Provisional money
+uses current source-bound monetary reviews with resolved currency, tax and whole-PO
+scope; it does not assume that the importer’s Customer MYR default is source evidence.
+Unknown values remain unavailable, never zero. The currently stored 278 Customer
+and 588 Supplier observations have unresolved financial bases, so their matches
+can be inspected immediately but margin cards remain unavailable until resolved.
+Provisional results do not certify completeness of the supplier cost set.
+The API returns this view under `provisional`, leaving existing verified response
+fields and review workflows unchanged. Confirmed imports refresh immediately;
+updates from other sessions are retrieved every 30 seconds while visible and on
+window focus. No source records are rewritten by either view.
+
 The dashboard above Trading Quotes retrieves stored Customer and Supplier PO
 observations after either confirmed import, and refreshes every 30 seconds while
 visible. Entity, customer and job filters apply to the verified comparison groups,
