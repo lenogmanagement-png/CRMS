@@ -2,7 +2,7 @@
 #t-spo-preview td{vertical-align:top}#t-spo-preview select{min-width:190px;max-width:300px}
 #t-spo-preview details{font-size:11px;margin-top:6px}
 #t-spo-upload [hidden]{display:none}
-#t-spo-directory .spo-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px}
+#t-spo-directory .spo-tools,#t-po-directory .spo-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px}
 #t-spo-directory td{vertical-align:top}
 .spo-history{margin:auto;width:min(1000px,94vw);max-height:85vh;border:1px solid var(--c-border-secondary);border-radius:var(--radius-lg);color:var(--c-text-primary);padding:0}
 .spo-history::backdrop{background:rgba(0,0,0,.35)}

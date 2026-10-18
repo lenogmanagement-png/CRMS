@@ -1361,7 +1361,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     </div>
     <div class="panel" id="t-po-directory" style="margin-top:16px;">
       <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
-      <div id="t-po-count" class="cpo-note" style="padding:12px;">Open Trading performance to load Customer PO records.</div>
+      <div class="spo-tools"><label for="t-po-search">Search <input class="reg-inp" type="search" id="t-po-search" placeholder="Customer PO, job, quote or client"></label><button class="ten-act-btn" id="t-po-refresh">Refresh</button><span id="t-po-count" class="cpo-note" role="status" aria-live="polite">Open Trading performance to load Customer PO records.</span></div>
       <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
     <div class="panel" id="t-spo-directory" style="margin-top:16px;">

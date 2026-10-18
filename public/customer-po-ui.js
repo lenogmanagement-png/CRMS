@@ -5,6 +5,8 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const canEdit=()=>window.lenogCanEdit&&window.lenogCanEdit('tenders');
   const money=v=>v==null?'—':'RM '+(v/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const normalize=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
+  let storedRecords=[];
   let workbook=null,filename='',columns=[],rows=[],preview=null,loading=false,importing=false,reading=0,previewGeneration=0;
   function status(text,error=false){
     const box=el('t-po-status');box.className='t-upload-status '+(error?'err':'ok');box.textContent=text;
@@ -110,10 +112,11 @@
     }
   }
   function renderRecords(records){
-    const entity=el('t-po-list-entity').value;
-    const visible=records.filter(r=>entity==='all'||r.entity===entity);
-    el('t-po-count').textContent=visible.length+' stored observations · values not included in trading totals';
-    el('t-po-records').innerHTML=visible.length?visible.map(r=>`<tr><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="7">No Customer PO records for this entity.</td></tr>';
+    if(records)storedRecords=records;
+    const entity=el('t-po-list-entity').value,query=normalize(el('t-po-search').value);
+    const visible=storedRecords.filter(r=>(entity==='all'||r.entity===entity)&&(!query||normalize([r.data.customerPo,r.data.jobNo,r.data.quoteNo,r.data.client].join(' ')).includes(query)));
+    el('t-po-count').textContent=visible.length+' of '+storedRecords.length+' stored observations · values not included in trading totals';
+    el('t-po-records').innerHTML=visible.length?visible.map(r=>`<tr><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="7">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
   }
   window.loadCustomerPORecords=async function(){
     if(loading||!window.lenogCanView?.('tenders'))return;
@@ -138,7 +141,9 @@
   el('t-po-confirm').addEventListener('click',confirmImport);
   el('t-po-cancel').addEventListener('click',()=>{discardPreview();status('Preview cancelled. No records were saved.');});
   el('t-po-amount-confirm').addEventListener('change',()=>{if(preview)renderPreview();});
-  el('t-po-list-entity').addEventListener('change',window.loadCustomerPORecords);
+  el('t-po-search').addEventListener('input',()=>renderRecords());
+  el('t-po-list-entity').addEventListener('change',()=>renderRecords());
+  el('t-po-refresh').addEventListener('click',window.loadCustomerPORecords);
   el('t-po-template').addEventListener('click',()=>{
     if(typeof XLSX==='undefined'){status('Excel library is unavailable.',true);return;}
     const ws=XLSX.utils.aoa_to_sheet([model.headers]);

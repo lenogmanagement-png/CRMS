@@ -42,11 +42,11 @@
     el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>Estimated '+(profit<0?'loss':'profit')+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
   }
   function renderFinancialChecks(groups){
-    el('financial-audit').hidden=!provisional();
-    if(!provisional())return;
-    const eligible=groups.filter(g=>g.eligible).length;
+    el('financial-audit').hidden=false;
+    const verifiedIds=new Set(data.comparison.map(g=>g.customerId));
+    const eligible=groups.filter(g=>provisional()?g.eligible:verifiedIds.has(g.customerId)).length;
     if(groups.length&&!eligible)el('financial-audit').open=true;
-    el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups included in estimates; outstanding verification checks below';
+    el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups '+(provisional()?'included in estimates':'verified')+'; outstanding verification checks below';
     const checks=new Map();
     for(const group of groups)for(const check of group.financialChecks||[]){
       if(check.resolved)continue;
@@ -79,7 +79,7 @@
       el('chart-empty').setAttribute('aria-label',viewLabel()+' MYR sales '+money(sales)+' versus costs '+money(cost));
     }else clearTotals();
     const displayed=provisional()?view.matchedGroups.filter(row=>ids.has(row.customerId)):comparison;
-    renderFinancialChecks(displayed);
+    renderFinancialChecks(data.estimated.matchedGroups.filter(row=>ids.has(row.customerId)));
     el('matched-count').textContent='('+displayed.length+')';
     el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'<br><strong>'+esc(row.verification||(provisional()?'Provisional':'Verified'))+'</strong>'+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
     const all=[...customers,...suppliers];
