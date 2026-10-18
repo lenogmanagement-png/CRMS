@@ -164,27 +164,46 @@ can select external installations).
 
 ## Trading PO Margin Analysis
 
-The dashboard opens in **Provisional Margin**, using existing CRM records without
-another Excel upload. Switch to **Verified Margin** to use the unchanged verified
-calculation. Both views retain entity, customer and job filters, sales/cost cards,
-profit, aggregate margin percentage and comparison bars.
+The dashboard opens in **Estimated Margin (Provisional)** using the Customer and
+Supplier PO records already stored in the CRM. Entity and Customer filters remain
+available. **Customer PO Number** replaces Job: type in its search field, then
+choose a stored number or **All Customer POs**. Choices are unique by normalized
+PO number and entity; observations sharing that number are reconciled together,
+not silently picked or counted twice. Filters and selections survive refreshes
+while still applicable. Job and quotation references remain available for matching.
 
-Provisional matching uses exact normalized Customer PO, Job No. or quotation
-references within the same entity. It accepts a single unambiguous Customer PO
-destination, checks other populated references and customer names for conflicts,
-and counts each supplier observation once. Multiple distinct Supplier POs can
-contribute to one sales total. Matched groups show the reference basis; conflicts,
-duplicate/revision families, shared allocations and missing costs appear for review.
-A potential unresolved supplier cost blocks its related sales group.
+For a specific PO, eligible sales are counted once and all reliably matched
+Supplier PO costs are summed. Estimated gross profit is sales minus supplier costs.
+All Customer POs sums only eligible matched groups, and its weighted margin is
+**total profit ÷ total sales × 100**, rather than an average of PO percentages.
+The four cards, doughnut, comparison bars, review lists and exclusions update
+with the filters and after PO imports or refreshes.
 
-A compact doughnut above the summary cards compares eligible Supplier PO costs
-with estimated gross profit (sales minus costs), using the current view and filters.
-Positive shares sum to sales. Losses and zero sales retain their actual amounts
-with a neutral ring instead of a misleading positive profit slice; zero-sales
-margin percentage is unavailable. With no eligible groups, the chart displays an
-explicit empty state rather than invented zero values.
+Provisional estimates use stored MYR amounts without requiring a new upload or
+financial review. The Customer import's MYR default and whole PO amount scope
+are explicit assumptions; tax, final status and cost completeness remain
+unconfirmed. Supplier currency must explicitly be MYR, or have a valid reviewed
+conversion. Missing amounts, non-cent source precision, unconverted currencies,
+stale/held reviews, bundles/shared allocations, duplicate/revision families and
+overlapping sales observations are excluded with reasons. Financial checks list
+what is still needed to verify an estimate; an estimate never verifies a source.
+Reviewed values use their confirmed net amounts and tax/conversion decisions.
+Switch to **Verified Margin** for the existing complete, verified calculation.
+Matched rows distinguish Provisional and Verified groups.
 
-The Provisional financial review lists separate final-amount, currency, tax,
+Matching uses exact normalized Customer PO, Job No. or quotation references
+within the same entity. It accepts one unambiguous Customer PO destination,
+checks other populated references and customer names for conflicts, and counts
+each distinct supplier observation once. Multiple Supplier POs can contribute to
+one sales total. An unresolved potential supplier cost blocks its related sales
+group. Missing costs are unavailable, never assumed zero.
+
+The doughnut compares eligible supplier costs with estimated gross profit.
+Losses and zero sales retain their actual amounts with a neutral ring;
+zero-sales margin percentage is unavailable. No eligible groups displays an
+explicit empty state and dashes rather than invented zero values.
+
+The provisional financial review lists separate final-amount, currency, tax,
 active-status, whole-PO/allocation and foreign-exchange checks for every matched
 group. Its filter-aware table counts affected groups and states the minimum
 information needed. These counts overlap; exact source-specific reasons remain
@@ -192,21 +211,16 @@ in the existing matched and excluded lists. A review label alone cannot replace
 explicit amount and active-status confirmation. Source observations and the
 Verified Margin calculation are unchanged.
 
-Reference matching alone does not resolve financial uncertainty. Provisional money
-uses current source-bound monetary reviews with resolved currency, tax and whole-PO
-scope; it does not assume that the importer’s Customer MYR default is source evidence.
-Unknown values remain unavailable, never zero. The currently stored 278 Customer
-and 588 Supplier observations have unresolved financial bases, so their matches
-can be inspected immediately but margin cards remain unavailable until resolved.
-Provisional results do not certify completeness of the supplier cost set.
-The API returns this view under `provisional`, leaving existing verified response
-fields and review workflows unchanged. Confirmed imports refresh immediately;
-updates from other sessions are retrieved every 30 seconds while visible and on
-window focus. No source records are rewritten by either view.
+Reference matching alone does not resolve financial uncertainty. Provisional
+results do not certify completeness of the supplier cost set. The API exposes
+stored-amount estimates under `estimated`; the stricter legacy `provisional`
+response and existing verified fields remain available. Confirmed imports refresh
+immediately; other sessions are refreshed every 30 seconds while visible and on
+window focus. No source records are rewritten by any margin view.
 
 The dashboard above Trading Quotes retrieves stored Customer and Supplier PO
 observations after either confirmed import, and refreshes every 30 seconds while
-visible. Entity, customer and job filters apply to the verified comparison groups,
+visible. Entity, customer and Customer PO filters apply to the verified comparison groups,
 summary cards, sales/cost bars, source-review list and excluded observations.
 The cards report eligible Customer PO sales, Supplier PO costs, estimated gross
 profit (sales minus costs) and gross margin percentage. Overall percentage uses

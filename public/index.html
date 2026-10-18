@@ -1279,12 +1279,12 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
     </div>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
-      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Provisional Margin · stored CRM records</span></div>
+      <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Estimated Margin · provisional stored amounts</span></div>
       <div class="po-margin-filters">
-        <label for="po-margin-view">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Provisional Margin</option><option value="verified">Verified Margin</option></select></label>
+        <label for="po-margin-view">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Estimated Margin (Provisional)</option><option value="verified">Verified Margin</option></select></label>
         <label for="po-margin-entity">Entity <select class="reg-sel" id="po-margin-entity"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
         <label for="po-margin-customer">Customer <select class="reg-sel" id="po-margin-customer"><option value="">All customers</option></select></label>
-        <label for="po-margin-job">Job <select class="reg-sel" id="po-margin-job"><option value="">All jobs</option></select></label>
+        <div class="po-margin-po-picker"><label for="po-margin-po-search">Search Customer PO Number</label><input class="reg-inp" id="po-margin-po-search" type="search" placeholder="Search PO number…" aria-controls="po-margin-po"><label for="po-margin-po">Customer PO Number</label><select class="reg-sel" id="po-margin-po"><option value="">All Customer POs</option></select><span id="po-margin-po-results" role="status" aria-live="polite"></span></div>
         <button class="ten-act-btn" id="po-margin-refresh">Refresh</button>
       </div>
       <div id="po-margin-doughnut" class="po-margin-doughnut" aria-label="Supplier costs versus estimated profit"></div>
@@ -1297,7 +1297,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div class="po-margin-card"><span>Total Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
         <div class="po-margin-card"><span>Total Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
         <div class="po-margin-card"><span>Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
-        <div class="po-margin-card"><span>Gross Margin Percentage</span><strong id="po-margin-percent">—</strong></div>
+        <div class="po-margin-card"><span>Estimated Margin %</span><strong id="po-margin-percent">—</strong></div>
       </div>
       <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Retrieving stored PO records…</div>
       <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>

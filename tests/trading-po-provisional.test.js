@@ -76,3 +76,27 @@ test('confirmed tax and FX produce comparable net MYR values without modifying s
  assert.deepEqual(r.summary,{salesMinor:10000,costMinor:8000,marginMinor:2000,marginPercent:20});
  assert.ok(r.matchedGroups[0].financialChecks.every(c=>c.resolved));assert.equal(JSON.stringify(s),before);
 });
+
+
+test('stored MYR amounts support individual and weighted estimates without granting verification',()=>{
+ const c1=customer('c1',{sourceAmountDecimal:'1000.00'}),c2=customer('c2',{customerPo:'CPO-2',quoteNo:'Q2',jobNo:'J2',sourceAmountDecimal:'100.00'});
+ const ss=[supplier('s1',{sourceAmountDecimal:'200.25'}),supplier('s2',{sourceAmountDecimal:'99.75'}),supplier('s3',{customerPo:'CPO-2',quoteNo:'Q2',sourceAmountDecimal:'100'})];
+ const before=JSON.stringify([c1,c2,ss]);
+ assert.deepEqual(model.evaluateEstimated([c1],ss.slice(0,2)).summary,{salesMinor:100000,costMinor:30000,marginMinor:70000,marginPercent:70});
+ assert.deepEqual(model.evaluateEstimated([c1,c2],ss).summary,{salesMinor:110000,costMinor:40000,marginMinor:70000,marginPercent:63.636364});
+ assert.equal(model.evaluateEstimated([c1,c2],ss).comparison[0].supplierCosts.length,2);
+ assert.equal(model.evaluate([c1,c2],ss,{}).summary.salesMinor,null);
+ assert.equal(JSON.stringify([c1,c2,ss]),before);
+});
+test('estimates exclude ambiguous, duplicate, missing and noncomparable costs rather than inflating profit',()=>{
+ const c=customer('c',{sourceAmountDecimal:'1000'}),known=supplier('s',{sourceAmountDecimal:'200'});
+ for(const extra of [supplier('missing'),supplier('foreign',{sourceAmountDecimal:'10',sourceCurrency:'USD'}),supplier('unknown',{sourceAmountDecimal:'10',sourceCurrency:null}),supplier('revision',{supplierPo:'SPO-s-R1',sourceAmountDecimal:'10'}),supplier('conflict',{quoteNo:'Q2',sourceAmountDecimal:'10'})]){
+  assert.equal(model.evaluateEstimated([c],[known,extra]).summary.salesMinor,null);
+ }
+ assert.equal(model.evaluateEstimated([c],[]).summary.costMinor,null);
+ assert.equal(model.evaluateEstimated([c,customer('overlap',{sourceAmountDecimal:'1000'})],[known]).comparison.length,0);
+ assert.equal(model.evaluateEstimated([c],[supplier('s',{entity:'lsk',sourceAmountDecimal:'200'})]).comparison.length,0);
+ assert.equal(model.evaluateEstimated([c],[supplier('s',{sourceAmountDecimal:'0'})]).summary.marginPercent,100);
+ assert.equal(model.evaluateEstimated([customer('c',{sourceAmountDecimal:'0'})],[known]).summary.marginPercent,null);
+ assert.equal(model.evaluateEstimated([customer('c',{sourceAmountDecimal:'100'})],[known]).summary.marginMinor,-10000);
+});

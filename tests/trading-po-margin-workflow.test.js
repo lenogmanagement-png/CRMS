@@ -201,3 +201,16 @@ test('costs bound to an excluded duplicate sales observation are not silently om
   await f.exclude('customer',old.id,'duplicate');assert.equal((await f.read()).summary.salesMinor,null);assert.ok((await f.read()).supplierRecords.find(s=>s.id===b.id).reasons.some(r=>r.includes('excluded overlapping')));
   const current=(await f.read()).customerRecords.find(c=>c.id===active.id);const result=await f.verifySupplier(b.id,active.id,{links:[{customerId:active.id,customerSourceTag:current.sourceTag,basis:'po'}]});assert.equal(result.summary.costMinor,30000);assert.equal(result.summary.marginMinor,70000);
 });
+
+
+test('CRM imports immediately feed estimates; repeated imports do not count twice and source records stay unchanged',async t=>{
+ const f=await fixture(t);await basic(f);
+ await f.importCustomer([{'Customer PO':'CPO-2','Job No.':'JOB-2','Quote No.':'Q-2','Awarded Amount':'100'}]);
+ await f.importSupplier([{'Customer PO No.':'CPO-2','RFx No.':'Q-2','PO No.':'SPO-3',Amount:'MYR 100'}]);
+ const before=f.snapshot(),state=await f.read();
+ assert.deepEqual(state.estimated.summary,{salesMinor:110000,costMinor:40000,marginMinor:70000,marginPercent:63.636364});
+ assert.equal(state.summary.salesMinor,null);assert.ok(state.estimated.matchedGroups.every(g=>g.verification==='Provisional'));
+ assert.deepEqual(f.snapshot(),before);
+ await f.importCustomer([{}]);await f.importSupplier([{Amount:'MYR 100.00'},{Amount:'MYR 200.00'}]);
+ assert.deepEqual((await f.read()).estimated.summary,state.estimated.summary);
+});

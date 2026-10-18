@@ -250,7 +250,7 @@ function provisionalFinancialChecks(r){
   }
   return checks.map(([key,resolved,reason])=>({key,...provisionalRequirements[key],resolved,reason:resolved?null:reason}));
 }
-function evaluateProvisional(rawCustomers,rawSuppliers){
+function evaluateProvisional(rawCustomers,rawSuppliers,{estimated=false}={}){
   const customers=rawCustomers.map(effective),suppliers=rawSuppliers.map(effective);
   const reasons=new Map([...customers,...suppliers].map(r=>[r.type+'|'+r.id,[]]));
   const why=r=>reasons.get(r.type+'|'+r.id);
@@ -260,8 +260,16 @@ function evaluateProvisional(rawCustomers,rawSuppliers){
     const d=r.review?.valid&&r.review.decision==='verified'?r.review.details:null;
     if(r.review&&!r.review.valid)why(r).push('Source changed after review.');
     if(r.review?.valid&&r.review.decision!=='verified')why(r).push('Review decision: '+r.review.decision+'.');
-    why(r).push(...checks.get(r.type+'|'+r.id).filter(c=>!c.resolved).map(c=>c.reason));
-    if(!d)return null;
+    if(!estimated||d)why(r).push(...checks.get(r.type+'|'+r.id).filter(c=>!c.resolved).map(c=>c.reason));
+    if(!d){
+      if(!estimated)return null;
+      // Imported amounts can support a rough estimate, never financial verification.
+      // Only the Customer importer has an explicit MYR amount contract.
+      const currency=norm(r.sourceCurrency||(r.type==='customer'?'MYR':''));
+      if(currency!=='MYR'){why(r).push('Estimated costs require explicit MYR currency or a verified MYR conversion.');return null;}
+      try{return exactMinor(r.sourceAmountDecimal);}
+      catch(error){why(r).push('Stored amount unavailable for estimation: '+error.message);return null;}
+    }
     if(r.type==='customer'&&d.scope!=='po_total'||r.type==='supplier'&&(d.scope!=='whole_po'||d.links?.length!==1))why(r).push('Allocations require explicit reconciliation; automatic matching uses whole POs only.');
     try{return verifiedMoney(d,r.type==='supplier'?r.sourceCurrency:null).netMinor;}
     catch(error){why(r).push(error.message);return null;}
@@ -273,6 +281,7 @@ function evaluateProvisional(rawCustomers,rawSuppliers){
     !placeholder(c.jobNo)&&norm(c.jobNo)===norm(s.jobNo)||
     !placeholder(c.quoteNo)&&norm(c.quoteNo)===norm(s.quoteNo));
   for(const c of customers){
+    if(estimated&&!c.poReferences.length)why(c).push('Customer PO Number is missing.');
     if(c.poReferences.length>1)why(c).push('Combined Customer PO references require allocation review.');
     if(!c.poReferences.length&&placeholder(c.jobNo)&&placeholder(c.quoteNo))why(c).push('No reliable PO, job or quotation reference.');
     if(customers.some(o=>o.id!==c.id&&active(o)&&o.entity===c.entity&&(
@@ -330,8 +339,10 @@ function evaluateProvisional(rawCustomers,rawSuppliers){
       return {key,...requirement,resolved:unresolved.length===0,customerRecords:unresolved.filter(r=>r.type==='customer').length,supplierRecords:unresolved.filter(r=>r.type==='supplier').length};
     });
   }
-  return {label:'Provisional Margin',comparison,matchedGroups,customerRecords,supplierRecords,
+  return {label:estimated?'Estimated Margin · Provisional':'Provisional Margin',comparison,matchedGroups,customerRecords,supplierRecords,
     summary:{salesMinor,costMinor,marginMinor:salesMinor==null?null:salesMinor-costMinor,marginPercent:salesMinor==null?null:percentage(salesMinor-costMinor,salesMinor)},
     counts:{customers:customers.length,suppliers:suppliers.length,reliablyMatchedGroups:matchedGroups.length,eligibleGroups:comparison.length}};
 }
 module.exports.evaluateProvisional=evaluateProvisional;
+
+module.exports.evaluateEstimated=(customers,suppliers)=>evaluateProvisional(customers,suppliers,{estimated:true});

@@ -38,3 +38,7 @@ body.ro-tenders .po-margin-edit{display:none}
 .po-margin-financial-audit{margin:0 14px 12px;font-size:12px}
 .po-margin-financial-audit .po-margin-table-wrap{padding:10px 0;max-height:240px}
 @media(max-width:640px){.po-margin-doughnut{gap:10px;padding:8px}.po-margin-doughnut svg{width:94px;height:94px;flex-basis:94px}.po-margin-doughnut-legend{display:grid;gap:8px}}
+
+.po-margin-po-picker{display:flex;flex-direction:column;gap:5px;min-width:220px;max-width:100%}
+.po-margin-po-picker select,.po-margin-po-picker input{max-width:100%;width:280px}
+#po-margin-po-results{font-size:11px;color:var(--c-text-secondary)}

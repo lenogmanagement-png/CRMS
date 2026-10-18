@@ -19,13 +19,25 @@
   const sourceMoney=row=>row.type==='supplier'?String(row.sourceAmount??'Not supplied'):String(row.sourceAmount??'Not supplied')+' · currency unverified';
   function sourceCells(row){return '<td>'+esc(row.type==='customer'?'Customer':'Supplier')+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.supplier||'')+'</td><td>'+esc(row.type==='supplier'?row.supplierPo||'No Supplier PO':row.customerPo||'No Customer PO')+'<br>'+esc(row.jobNo||'')+'<br>'+esc(row.quoteNo||'')+'</td><td>'+esc(sourceMoney(row))+'</td>';}
   const provisional=()=>el('view').value==='provisional';
-  const viewLabel=()=>provisional()?'Provisional Margin':'Verified Margin';
+  const viewLabel=()=>provisional()?'Estimated Margin · Provisional':'Estimated Margin · Verified';
+  const normalize=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
+  const poKey=row=>JSON.stringify([row.entity,normalize(row.customerPo)]);
+  function poOptions(customers){
+    const current=el('po').value,search=normalize(el('po-search').value),choices=new Map();
+    for(const row of customers)if(row.poReferences?.length)choices.set(poKey(row),row);
+    const available=[...choices].sort((a,b)=>a[1].customerPo.localeCompare(b[1].customerPo));
+    const matching=available.filter(([,row])=>normalize(row.customerPo).includes(search));
+    const visible=available.filter(([key,row])=>key===current||normalize(row.customerPo).includes(search));
+    el('po').innerHTML='<option value="">All Customer POs</option>'+visible.map(([key,row])=>'<option value="'+esc(key)+'">'+esc(row.customerPo)+' · '+esc(row.entity.toUpperCase())+'</option>').join('');
+    el('po').value=choices.has(current)?current:'';
+    el('po-results').textContent=search?matching.length+' matching PO numbers':'';
+  }
   function renderDoughnut(sales=null,cost=null){
     const profit=sales==null?null:sales-cost,hasShares=sales>0&&profit>=0;
     const percent=sales>0?(profit/sales*100).toFixed(2)+'%':'—';
     const costShare=hasShares?cost/sales*100:0;
     const title=viewLabel()+' · supplier costs versus estimated profit';
-    const status=sales==null?'No financially eligible groups for these filters. Review outstanding checks below.':profit<0?'Estimated loss: '+money(-profit)+'. Costs exceed sales; a costs/profit share cannot represent a loss.':sales===0?'Confirmed zero sales; margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
+    const status=sales==null?'No financially eligible groups for these filters. Review outstanding checks below.':profit<0?'Estimated loss: '+money(-profit)+'. Costs exceed sales; a costs/profit share cannot represent a loss.':sales===0?'Zero sales; margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
     const segments=hasShares?'<circle class="po-margin-doughnut-cost" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+costShare+' '+(100-costShare)+'"><title>Supplier costs '+money(cost)+'</title></circle><circle class="po-margin-doughnut-profit" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+(100-costShare)+' '+costShare+'" stroke-dashoffset="'+(-costShare)+'"><title>Estimated profit '+money(profit)+'</title></circle>':'';
     el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>Estimated '+(profit<0?'loss':'profit')+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
   }
@@ -34,7 +46,7 @@
     if(!provisional())return;
     const eligible=groups.filter(g=>g.eligible).length;
     if(groups.length&&!eligible)el('financial-audit').open=true;
-    el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups eligible';
+    el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups included in estimates; outstanding verification checks below';
     const checks=new Map();
     for(const group of groups)for(const check of group.financialChecks||[]){
       if(check.resolved)continue;
@@ -46,16 +58,17 @@
   function clearTotals(){renderDoughnut();for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
   function render(){
     if(!data){clearTotals();el('financial-audit').hidden=true;return;}
-    const view=provisional()?data.provisional:data;
-    el('view-label').textContent=viewLabel()+' · MYR excluding identified SST';
+    const view=provisional()?data.estimated:data;
+    el('view-label').textContent=viewLabel()+(provisional()?' · MYR stored amounts; tax basis unconfirmed':' · MYR excluding identified SST');
     const entity=el('entity').value,allCustomers=view.customerRecords.filter(row=>entity==='all'||row.entity===entity),allSuppliers=view.supplierRecords.filter(row=>entity==='all'||row.entity===entity);
     options('customer',[...allCustomers,...allSuppliers].map(row=>row.customer),'All customers');
     const customer=el('customer').value;
-    options('job',allCustomers.filter(row=>!customer||row.customer===customer).map(row=>row.jobNo),'All jobs');
-    const job=el('job').value;
-    const customers=allCustomers.filter(row=>(!customer||row.customer===customer)&&(!job||row.jobNo===job)),ids=new Set(customers.map(row=>row.id));
-    const suppliers=allSuppliers.filter(row=>(!customer||row.customer===customer||row.candidates.some(c=>ids.has(c.id)))&&(!job||row.jobNo===job||row.candidates.some(c=>ids.has(c.id))));
-    const comparison=view.comparison.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job));
+    poOptions(allCustomers.filter(row=>!customer||row.customer===customer));
+    const po=el('po').value;
+    const customers=allCustomers.filter(row=>(!customer||row.customer===customer)&&(!po||poKey(row)===po)),ids=new Set(customers.map(row=>row.id));
+    const comparison=view.comparison.filter(row=>ids.has(row.customerId));
+    const linkedSuppliers=new Set(comparison.flatMap(row=>row.supplierCosts.map(cost=>cost.supplierId)));
+    const suppliers=allSuppliers.filter(row=>linkedSuppliers.has(row.id)||((!customer||row.customer===customer||row.candidates.some(c=>ids.has(c.id)))&&(!po||row.candidates.some(c=>ids.has(c.id)))));
     if(comparison.length){
       const sales=comparison.reduce((n,row)=>n+row.salesMinor,0),cost=comparison.reduce((n,row)=>n+row.costMinor,0),profit=sales-cost;
       renderDoughnut(sales,cost);
@@ -65,19 +78,19 @@
       el('chart-empty').innerHTML=[['Sales',sales,''],['Costs',cost,' cost']].map(([label,value,kind])=>'<div class="po-margin-bars"><span>'+label+'</span><div class="po-margin-bar-track"><div class="po-margin-bar'+kind+'" style="width:'+(value/max*100)+'%"></div></div><strong>'+money(value)+'</strong></div>').join('');
       el('chart-empty').setAttribute('aria-label',viewLabel()+' MYR sales '+money(sales)+' versus costs '+money(cost));
     }else clearTotals();
-    const displayed=provisional()?view.matchedGroups.filter(row=>(entity==='all'||row.entity===entity)&&(!customer||row.customer===customer)&&(!job||row.jobNo===job)):comparison;
+    const displayed=provisional()?view.matchedGroups.filter(row=>ids.has(row.customerId)):comparison;
     renderFinancialChecks(displayed);
     el('matched-count').textContent='('+displayed.length+')';
-    el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
+    el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'<br><strong>'+esc(row.verification||(provisional()?'Provisional':'Verified'))+'</strong>'+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
     const all=[...customers,...suppliers];
     el('review-count').textContent='('+all.length+')';
-    el('review-records').innerHTML=all.length?all.map(row=>'<tr>'+sourceCells(row)+'<td>'+esc(row.review?row.review.valid?row.review.decision:'Stale review':'Unverified')+(row.eligible?' · included':' · excluded')+'</td><td><button class="ten-act-btn'+(canEdit()?'':'')+'" data-margin-review="'+row.type+'|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>').join(''):'<tr><td colspan="7">Upload Customer and Supplier PO masterlists to start verification.</td></tr>';
+    el('review-records').innerHTML=all.length?all.map(row=>'<tr>'+sourceCells(row)+'<td>'+esc(row.review?row.review.valid?row.review.decision:'Stale review':provisional()?'Provisional stored amount':'Unverified')+(row.eligible?' · included':' · excluded')+'</td><td><button class="ten-act-btn'+(canEdit()?'':'')+'" data-margin-review="'+row.type+'|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>').join(''):'<tr><td colspan="7">Upload Customer and Supplier PO masterlists to start verification.</td></tr>';
     const excluded=all.filter(row=>row.reasons.length);
     el('excluded-count').textContent='('+excluded.length+')';
     el('excluded').innerHTML=excluded.length?excluded.map(row=>'<tr>'+sourceCells(row)+'<td>'+row.reasons.map(esc).join('<br>')+'</td></tr>').join(''):'<tr><td colspan="6">No excluded observations for these filters.</td></tr>';
     const importNotices=[...data.duplicateImports.map(i=>i.count+' exact duplicate rows skipped in '+i.type+' import '+i.filename),...(data.importWarnings||[]).map(i=>i.invalid+' invalid source rows were not stored or included in '+i.type+' import '+i.filename)];
     el('duplicates').textContent=importNotices.length?importNotices.join(' · '):'Importers prevent exact duplicate observations from being stored twice.';
-    el('status').textContent=provisional()?view.counts.customers+' Customer POs and '+view.counts.suppliers+' Supplier POs loaded from the CRM. '+displayed.length+' reliably matched groups for these filters; '+comparison.length+' eligible for Provisional Margin. Unresolved currency, tax, revisions and allocations are excluded. Missing costs are never zero. Provisional results do not confirm cost completeness.':comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
+    el('status').textContent=provisional()?view.counts.customers+' Customer POs and '+view.counts.suppliers+' Supplier POs loaded from the CRM. '+displayed.length+' reliably matched groups for these filters; '+comparison.length+' eligible for Estimated Margin. '+(customers.length-comparison.length)+' Customer PO observations excluded / unmatched or ambiguous. Overall margin is weighted: total estimated profit ÷ total eligible sales. Provisional amounts assume the Customer import MYR default and whole PO values; tax, final status and cost completeness are unconfirmed. Revisions, overlapping totals, ambiguous links and unknown/foreign currency without verified conversion are excluded. Missing costs are never zero.':comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
       data.sources.customer==='missing'||data.sources.supplier==='missing'?'Customer and Supplier masterlists are required. Unmatched or unverified values remain excluded.':'No verified matched groups for these filters. Review values, status, currency, SST, references and allocations to include eligible comparisons.';
   }
   window.loadTradingPOMargin=async function(entity){
@@ -161,7 +174,7 @@
     catch(error){el('review-error').textContent=error.message;}
     finally{lock(false);}
   }
-  ['view','entity','customer','job'].forEach(id=>el(id).addEventListener('change',render));el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
+  ['view','entity','customer','po'].forEach(id=>el(id).addEventListener('change',render));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
   el('review-records').addEventListener('click',event=>{const button=event.target.closest('[data-margin-review]');if(button&&!busy){const [type,id]=button.dataset.marginReview.split('|');openReview(type,id);}});
   el('review-form').addEventListener('submit',previewReview);el('review-save').addEventListener('click',saveReview);
     el('review-form').addEventListener('input',event=>{if(event.target.id==='po-margin-review-confirm-check'){el('review-save').disabled=busy||!reviewToken||!event.target.checked;return;}if(!busy){invalidate();if(event.target.id==='po-margin-po-refs')bundleFields();visibility();}});
