@@ -709,13 +709,14 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="spp-upload-choice"><label for="spp-upload-entity">Upload entity <select id="spp-upload-entity" class="reg-sel"><option value="">Choose entity</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
           <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · saved rules applied automatically</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
           </div>
+          <p id="spp-import-issues" class="spp-sub" role="status" aria-live="polite"></p>
           <p id="spp-upload-status" class="spp-sub" role="status" aria-live="polite">Ready for your monitoring workbook.</p>
           <div id="spp-review" class="spp-preview" hidden>
             <h4>Clarify this upload</h4><p id="spp-review-message" class="spp-sub"></p>
             <div id="spp-issues" class="spp-error" role="alert"></div>
             <div class="spp-tools">
               <label>Entity rule <select id="spp-import-entity" class="reg-sel"><option value="">Choose entity rule</option><option value="column">Use workbook entity column</option><option value="lsb">All rows belong to LSB</option><option value="lsk">All rows belong to LSK</option><option value="sp">All rows belong to SP</option></select></label>
-              <label>Text dates <select id="spp-date-format" class="reg-sel"><option value="">Choose date format</option><option value="ISO">YYYY-MM-DD</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label>
+              <label>Text dates <select id="spp-date-format" class="reg-sel"><option value="">Choose date format</option><option value="UNVERIFIED">Unverified dates (retain for review)</option><option value="ISO">YYYY-MM-DD</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label>
             </div>
             <div id="spp-entity-rules" hidden><label>Entity column <select id="spp-entity-column" class="reg-sel"></select></label><div id="spp-entity-mapping" class="spp-mapping"></div></div>
             <div id="spp-status-mapping" class="spp-mapping"></div>

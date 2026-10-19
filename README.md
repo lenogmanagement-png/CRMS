@@ -441,22 +441,26 @@ Dropping a file before selecting an entity waits beside the upload control,
 without opening the rules form. Entity choices are saved only on successful
 imports or recognized duplicates.
 
-If an essential value is unclear, the uploader asks only for the unresolved item:
-for example, the source entity, the meaning of one unfamiliar status, an ambiguous
-text date format, or a missing required column. Known controls remain hidden and
-the answer is remembered. Invalid source values and identity conflicts must be
-corrected before any rows are saved. A fixed entity rule applies to every future
-workbook of that structure; use an entity column for mixed entities. Repeated PO
-identities in a workbook remain blocked. The browser uses
-`/api/supplier-po-performance/upload` and `/api/supplier-po-performance/review`;
-the earlier inspect/preview/import APIs remain compatible.
+If essential column meanings or the source entity are unclear, the uploader asks
+only for that clarification. Known controls remain hidden and the answer is
+remembered. Critical identity issues (missing/invalid PO references, repeated PO
+identities, unverified entities, or conflicting saved supplier/customer identities)
+block only the affected rows. Other rows import immediately. Rejected row numbers
+and reasons remain visible beside the upload and in the retained import source.
+The browser uses `/api/supplier-po-performance/upload` and
+`/api/supplier-po-performance/review`; inspect/preview/import remain compatible.
 
-Date columns may be absent: PO dates remain unknown and overdue stays unavailable.
-Blank dates retain saved values, and omitted POs remain stored. An automatically
-read expected date is marked unverified unless the same saved date already has
-verified evidence or the applicable saved rule has verified delivery semantics.
-An unverified newly supplied date cannot replace that evidence with an invented
-verification. Formula cells require verified pasted values.
+Incomplete rows import with searchable review flags. Missing Procurement PIC is
+`Unassigned`; missing PO dates display blank. Missing supplier/customer values
+retain saved names where available. Unknown delivery meanings display `Unknown`
+without guessing. Invalid or ambiguous dates remain blank or retain saved dates,
+with the original source cells kept in history. Date columns may be absent.
+Conflicting uploads cannot overwrite verified PO or expected delivery dates:
+the saved date is retained and the row is flagged for review. Dates requiring
+review and unverified delivery commitments cannot establish overdue. An
+unavailable overdue total stays unavailable rather than displaying zero.
+Automatically reading a date does not verify its delivery commitment. Formula
+cells still require verified pasted values before the workbook can be read.
 
 Repeated workbook contents are recognized through their source values and
 applicable rules. A repeated import does not append another import/history batch
