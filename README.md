@@ -406,3 +406,48 @@ crm.db               SQLite data (created at runtime; safe to delete to reseed)
 > The original source UI (`LENOG_Group_CRM_Branded_37_10.html`) is kept at the
 > repo root for reference. The served copy is `public/index.html`; regenerate it
 > from the source if you change the branded file.
+
+### Supplier PO Performance (Analytics)
+
+The Analytics sidebar includes Supplier PO Performance. It uses the existing
+`supplier_po_records` masterlist and Tenders & Trading view/edit permissions.
+KPIs, delivery donut, PIC comparison and the searchable, paginated table share
+Entity, Procurement PIC, Supplier, Customer, Delivery State and inclusive PO Date
+filters. Counts use distinct `(entity, normalized Supplier PO number)` identities;
+missing PO references are excluded and reported, and multiple saved observations
+for one PO are shown once as ambiguous/Unknown.
+
+Overdue means a **verified expected date strictly before the current UTC date**
+and an Outstanding or Partially Delivered state. Fully Delivered and Unknown
+states cannot be overdue. Approval Date is not treated as PO Date or an expected
+date. Missing dates remain unknown and are excluded by PO Date range filters.
+
+The Excel upload requires the exact `PO Monitoring Report` worksheet (.xlsx,
+maximum 10 MB; 10,000 data rows and 100 columns). The user explicitly verifies
+column mappings, delivery value meanings, date format (ISO/DMY/MDY), whole-PO row
+scope and expected-date evidence before preview. Formula cells are rejected;
+use verified values. Empty dates retain previously verified dates. Invalid dates,
+conflicting supplier/customer names, repeated workbook PO identities, ambiguous
+saved observations and unmatched POs block the entire import. New POs must first
+be added through the existing Supplier PO Masterlist uploader in Trading
+performance. The monitoring uploader never creates financial observations.
+
+No schema migration or duplicate PO dataset is introduced. Delivery metadata is
+stored in `supplier_po_imports.source_json.deliveryUpdates`, linked to existing
+record IDs and verified entity/PO/supplier/customer identities, with source cells,
+mappings, evidence, reviewer, timestamp and previous delivery values. It is
+applied to dashboard reads only while the saved identity still agrees. Financial
+record revisions, fingerprints, margin review bindings and the existing uploader
+are unchanged. The audit is available through the existing Supplier PO imports
+and source endpoints. Previews expire after 15 minutes, belong to their uploader,
+check masterlist and import revisions inside an atomic transaction, and support
+idempotent commit retries. Unchanged repeat imports do not write another batch.
+
+The requested `Supplier PO_monitoring_20261019094339.xlsx` was not present during
+implementation. Its exact headers, status vocabulary, expected-date semantics,
+entity mapping and whole-PO versus line-item scope still require verification
+against the actual workbook. No monitoring data has been imported into the live
+CRM. Do not infer those mappings from the older Supplier PO Listing workbook.
+
+Validation: `npm test`. Optional isolated browser coverage:
+`PLAYWRIGHT_MODULE=/path/to/playwright-core CHROMIUM_PATH=/path/to/chromium node scripts/test-supplier-po-performance-browser.js`.

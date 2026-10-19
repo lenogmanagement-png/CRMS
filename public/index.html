@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/equipment.css">
 <link rel="stylesheet" href="/supplier-po.css">
 <link rel="stylesheet" href="/trading-po-margin.css">
+<link rel="stylesheet" href="/supplier-po-performance.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -659,6 +660,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment Rental Rate</span></div>
     <div class="nav-gl">Analytics</div>
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading performance</div>
+    <div class="ni" data-v="supplier-po-performance"><i class="ti ti-package"></i>Supplier PO Performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender performance</div>
     <div class="ni" data-v="reports"><i class="ti ti-chart-bar"></i>Reports</div>
     <div class="nav-gl adm-only">Admin</div>
@@ -682,6 +684,42 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ca">
       <!-- REPORT MODAL -->
       <div class="modal-overlay" id="report-modal"><div class="modal-box"><h3>Report generation</h3><p>This sends the prompt to the AI reporting engine:</p><div class="modal-prompt" id="modal-prompt-text"></div><div class="modal-footer"><button class="btn btn-add" onclick="closeModal()">Close</button></div></div></div>
+
+      <div id="v-supplier-po-performance" class="view">
+        <div class="ph"><div><h2>Supplier PO Performance</h2><p>Purchase order delivery · Procurement accountability</p></div><button id="spp-refresh" class="ten-act-btn">Refresh data</button></div>
+        <div class="panel spp-filters">
+          <label>Entity<select id="spp-entity" class="reg-sel"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
+          <label>Procurement PIC<select id="spp-pic" class="reg-sel"><option value="">All PICs</option></select></label>
+          <label>Supplier<select id="spp-supplier" class="reg-sel"><option value="">All suppliers</option></select></label>
+          <label>Customer<select id="spp-customer" class="reg-sel"><option value="">All customers</option></select></label>
+          <label>Delivery State<select id="spp-state" class="reg-sel"><option value="">All delivery states</option><option>Fully Delivered</option><option>Outstanding</option><option>Partially Delivered</option><option>Overdue</option><option>Unknown</option></select></label>
+          <label>PO Date · From<input type="date" id="spp-from" class="reg-inp"></label><label>PO Date · To<input type="date" id="spp-to" class="reg-inp"></label>
+          <div class="spp-tools"><button class="ten-act-btn" id="spp-reset">Reset filters</button></div>
+        </div>
+        <div class="spp-kpis" id="spp-kpis" aria-live="polite"></div>
+        <div class="spp-note" id="spp-quality" role="status">Loading Supplier PO masterlist…</div>
+        <div class="spp-charts">
+          <section class="panel spp-chart"><h3>Delivery status</h3><p class="spp-sub">Distinct Supplier POs · current selection</p><div class="spp-donut-wrap"><div id="spp-donut" class="spp-donut" role="img"><div class="spp-donut-center"><b id="spp-donut-total">0</b>Supplier POs</div></div><div id="spp-legend" class="spp-legend"></div></div></section>
+          <section class="panel spp-chart"><h3>Procurement PIC performance</h3><p class="spp-sub">Delivery states by PO count · overdue shown in row labels</p><div id="spp-pic-chart" class="spp-pic-scroll"></div><p class="spp-sub">Same delivery status colours as the donut. Unknown includes unverified records.</p></section>
+        </div>
+        <section class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
+        <section id="spp-upload" class="panel" style="padding:20px">
+          <h3>Update delivery masterlist</h3><p class="spp-sub">Upload the <b>PO Monitoring Report</b> worksheet. Review column and status mappings before saving to the existing Supplier PO masterlist. New POs must first be added through Trading performance → Supplier PO Masterlist.</p>
+          <p class="spp-note">Confirm your workbook’s column meanings, whole-PO row scope and expected-date commitments before importing. Approval Date is never used as PO Date or an expected delivery date.</p>
+          <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · preview before import</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
+          <p id="spp-upload-status" class="spp-sub" role="status">No workbook selected. Nothing has been saved.</p>
+          <div id="spp-config" hidden>
+            <div class="spp-tools"><label>Source entity <select id="spp-import-entity" class="reg-sel"><option value="">Select entity</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label><label>Header row <input id="spp-header" type="number" min="1" value="1" class="reg-inp" style="width:75px"></label><label>Text date format <select id="spp-date-format" class="reg-sel"><option value="ISO">YYYY-MM-DD only</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label></div>
+            <div id="spp-mapping" class="spp-mapping"></div><h4 style="font-size:12px">Verify source delivery values</h4><div id="spp-status-mapping" class="spp-mapping"></div>
+            <label class="spp-check"><input type="checkbox" id="spp-map-check"> I verified the selected columns and delivery status meanings.</label><label class="spp-check"><input type="checkbox" id="spp-scope-check"> Each row represents one whole Supplier PO, with its current delivery state.</label><label class="spp-check"><input type="checkbox" id="spp-date-check"> Expected dates are verified commitments. Blank dates retain saved verified dates.</label>
+            <label class="spp-check">Date / mapping verification reference<input id="spp-evidence" class="reg-inp" maxlength="1000" placeholder="Source document or supplier confirmation reference" style="display:block;width:100%;margin-top:6px"></label>
+            <button id="spp-validate" class="ten-act-btn primary">Validate &amp; preview</button>
+          </div>
+          <div id="spp-preview" class="spp-preview" hidden><p id="spp-summary" class="spp-sub"></p><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Row / Supplier PO</th><th>PIC / Supplier / Customer</th><th>PO / Expected date</th><th>Delivery state</th><th>Action / Validation</th></tr></thead><tbody id="spp-preview-rows"></tbody></table></div><label class="spp-check"><input id="spp-confirm-check" type="checkbox"> I reviewed the proposed changes and confirm this import.</label><button id="spp-save" class="ten-act-btn primary" disabled>Save verified updates</button></div>
+          <button id="spp-cancel" class="ten-act-btn" hidden style="margin-top:12px">Cancel upload</button>
+        </section>
+      </div>
+
 
       <div id="v-equipment-rates" class="view">
         <div class="ph"><div><h2>Machinery &amp; Equipment Rental Rate</h2><p>Shared supplier quotations across LSB, LSK and SP. RM0 is retained as unavailable; only positive rates enter lowest-price comparisons.</p></div></div>
@@ -4790,7 +4828,7 @@ const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
 const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Equipment Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4857,7 +4895,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities'],visits:['visits'],equipment:['equipment-rates']};
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -5055,5 +5093,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js"></script>
 <script src="/equipment-rates-ui.js"></script>
+<script src="/supplier-po-performance-model.js"></script>
+<script src="/supplier-po-performance-ui.js"></script>
 </body>
 </html>
