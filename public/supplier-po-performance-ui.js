@@ -3,7 +3,7 @@
   const m=window.SupplierPOPerformance,el=id=>document.getElementById('spp-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8'];
   const canEdit=()=>!!window.lenogCanEdit?.('tenders'),canView=()=>!!window.lenogCanView?.('tenders');
-  let data=null,page=0,loadVersion=0,upload=null,busy=false,uploadVersion=0;
+  let data=null,page=0,loadVersion=0,upload=null,busy=false,uploadVersion=0,waitingFile=null,entityChosen=false;
   async function api(path='',options={}){const r=await fetch('/api/supplier-po-performance'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Supplier PO request failed ('+r.status+').');return d;}
   const post=(path,b)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
   const note=(s,error=false)=>{el('upload-status').textContent=s;el('upload-status').classList.toggle('spp-error',error);};
@@ -26,8 +26,8 @@
     el('records').innerHTML=visible.length?visible.map(r=>'<tr><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'Unknown')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(r.deliveryState==='Fully Delivered'?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(r.deliveryState)+'</span></td><td>'+(r.overdue?'<span class="spp-badge overdue">Overdue</span>':r.overdue==null?'Unavailable':'No')+'</td></tr>').join(''):'<tr><td colspan="8">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('page-label').textContent=rows.length?(page*50+1)+'–'+(page*50+visible.length)+' of '+rows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=rows.length;
   }
-  async function load(){if(!canView())return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;data=d;options();render();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
-  function lock(){el('file').disabled=busy||!canEdit();el('review').querySelectorAll('input,select,button').forEach(c=>c.disabled=busy||!canEdit());}
+  async function load(){if(!canView())return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;if(!entityChosen&&!el('upload-entity').value&&d.uploadEntity)el('upload-entity').value=d.uploadEntity;data=d;options();render();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
+  function lock(){el('file').disabled=busy||!canEdit();el('upload-entity').disabled=busy||!canEdit();el('review').querySelectorAll('input,select,button').forEach(c=>c.disabled=busy||!canEdit());}
   async function discard(){const token=upload?.token;upload=null;uploadVersion++;el('review').hidden=true;el('file').value='';if(token)await api('/preview/'+encodeURIComponent(token),{method:'DELETE'}).catch(()=>{});}
   const mapping=()=>Object.fromEntries([...el('mapping').querySelectorAll('select')].map(s=>[s.dataset.field,Number(s.value)]));
   const selectedValues=id=>Object.fromEntries([...el(id).querySelectorAll('select')].map(s=>[s.dataset.source,s.value]));
@@ -58,23 +58,26 @@
     upload=d;el('review-message').textContent=d.message;el('issues').textContent=(d.issues||[]).map(r=>'Row '+r.rowNumber+' ('+r.supplierPo+'): '+r.errors.join(' ')).join(' ')+(d.blocked>d.issues.length?' More rows need correction.':'');
     el('header').value=d.config.headerRow;el('date-format').value=d.config.dateFormat;el('import-entity').value=d.config.entityColumn!=null?'column':d.config.entity;
     columns(d.config);const q=d.clarifications||{columns:[],entity:!d.config.entity,dateFormat:!d.config.dateFormat,statuses:[],entityValues:[]};
-    el('import-entity').closest('label').hidden=!q.entity;el('date-format').closest('label').hidden=!q.dateFormat;
+    el('import-entity').closest('label').hidden=true;el('date-format').closest('label').hidden=!q.dateFormat;
+    if(q.entity){note('Choose LSB, LSK or SP beside the upload box to continue.');el('upload-entity').focus();}
     el('mapping').querySelectorAll('label').forEach(label=>label.hidden=!q.columns.includes(label.querySelector('select').dataset.field));
     el('header').closest('label').hidden=true;el('column-details').open=q.columns.length>0;
     el('save-rules').hidden=!(q.columns.length||q.entity||q.dateFormat||q.statuses.length||q.entityValues.length);
     el('review').hidden=false;note('Clarification needed. Nothing has been imported.');
   }
   async function finish(d){
-    loadVersion++;data=d;options();render();await discard();
+    loadVersion++;data=d;if(d.uploadEntity)el('upload-entity').value=d.uploadEntity;entityChosen=false;options();render();await discard();
     note(d.outcome==='duplicate'?'Already imported. No records changed.':d.outcome==='unchanged'?'No changes found. Dashboard is up to date.':'Imported '+d.summary.added+' new POs and '+d.summary.updated+' updates. Dashboard refreshed.');
     window.dispatchEvent(new CustomEvent('crm-po-monitoring-imported'));
   }
   async function read(file){
-    if(!file||busy||!canEdit())return;busy=true;lock();
+    if(!file||busy||!canEdit())return;
+    if(!el('upload-entity').value){waitingFile=file;note('Choose LSB, LSK or SP beside the upload box to import this workbook.');el('upload-entity').focus();return;}
+    waitingFile=null;busy=true;lock();
     try{
       await discard();if(!/\.xlsx$/i.test(file.name)||file.size>10*1024*1024)throw new Error('Select one .xlsx workbook of at most 10 MB.');
       note('Checking '+file.name+' and applying saved workbook rules…');const own=uploadVersion;
-      const d=await api('/upload',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(file.name)},body:file});
+      const d=await api('/upload',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(file.name),'X-Monitoring-Entity':el('upload-entity').value,'X-Monitoring-Entity-Explicit':String(entityChosen)},body:file});
       if(own!==uploadVersion)return;if(d.outcome==='review')showReview(d);else await finish(d);
     }catch(e){note(e.message,true);}finally{busy=false;lock();}
   }
@@ -82,7 +85,7 @@
     if(busy||!upload||!canEdit())return;busy=true;lock();note('Validating workbook and saving rules…');
     try{
       const column=el('import-entity').value==='column';
-      const d=await post('/review',{token:upload.token,confirmFormat:true,config:{expectedDatesVerified:upload.config.expectedDatesVerified,entity:column?null:el('import-entity').value,entityColumn:column?Number(el('entity-column').value):null,entityMapping:column?selectedValues('entity-mapping'):null,headerRow:Number(el('header').value),dateFormat:el('date-format').value,mapping:mapping(),statusMapping:selectedValues('status-mapping')}});
+      const d=await post('/review',{token:upload.token,confirmFormat:true,config:{expectedDatesVerified:upload.config.expectedDatesVerified,entity:column?null:el('upload-entity').value,entityColumn:column?Number(el('entity-column').value):null,entityMapping:column?selectedValues('entity-mapping'):null,headerRow:Number(el('header').value),dateFormat:el('date-format').value,mapping:mapping(),statusMapping:selectedValues('status-mapping')}});
       if(d.outcome==='review')showReview(d);else await finish(d);
     }catch(e){note(e.message,true);}finally{busy=false;lock();}
   }
@@ -90,6 +93,7 @@
   el('prev').addEventListener('click',()=>{page--;render();});el('next').addEventListener('click',()=>{page++;render();});el('refresh').addEventListener('click',load);
   el('file').addEventListener('change',e=>read(e.target.files[0]));el('drop').addEventListener('dragover',e=>{e.preventDefault();if(canEdit()&&!busy)el('drop').classList.add('drag');});el('drop').addEventListener('dragleave',()=>el('drop').classList.remove('drag'));el('drop').addEventListener('drop',e=>{e.preventDefault();el('drop').classList.remove('drag');if(e.dataTransfer.files.length!==1){note('Drop one workbook at a time.',true);return;}read(e.dataTransfer.files[0]);});
   el('header').addEventListener('change',()=>columns());el('mapping').addEventListener('change',e=>{if(e.target.dataset.field==='deliveryState')statusMapping({});});
+  el('upload-entity').addEventListener('change',()=>{entityChosen=true;if(waitingFile&&el('upload-entity').value)read(waitingFile);else if(upload?.clarifications.entity&&el('upload-entity').value){el('import-entity').value=el('upload-entity').value;if(!upload.clarifications.columns.length&&!upload.clarifications.dateFormat&&!upload.clarifications.statuses.length&&!upload.clarifications.entityValues.length)saveRules();}});
   el('import-entity').addEventListener('change',()=>entityMapping());el('entity-column').addEventListener('change',()=>entityMapping({}));
   el('save-rules').addEventListener('click',saveRules);el('cancel').addEventListener('click',async()=>{if(busy)return;busy=true;lock();try{await discard();note('Upload cancelled. Nothing has been imported.');}finally{busy=false;lock();}});
   el('upload').hidden=!canEdit();lock();render();

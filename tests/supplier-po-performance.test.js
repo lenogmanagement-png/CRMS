@@ -12,8 +12,8 @@ async function fixture(t,existingDb,monitoringOnly=false){
  if(!existingDb)for(const [email,view,edit]of [['editor@e.com',true,true],['second@e.com',true,true],['viewer@e.com',true,false],['denied@e.com',false,false]])db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view,edit},admin:{view:false,edit:false}}),1,'before','before');
  if(!monitoringOnly){require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);}require('../supplier-po-performance')(app,db,admin);
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));if(!existingDb)db.close();});const base='http://127.0.0.1:'+server.address().port;
- async function req(suffix='',body,email='editor@e.com',method=body?'POST':'GET',prefix='/api/supplier-po-performance'){
-  const binary=Buffer.isBuffer(body),r=await fetch(base+prefix+suffix,{method,headers:{'X-User-Email':email,'Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'Monitoring.xlsx'},body:binary?body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};
+ async function req(suffix='',body,email='editor@e.com',method=body?'POST':'GET',prefix='/api/supplier-po-performance',extraHeaders={}){
+  const binary=Buffer.isBuffer(body),r=await fetch(base+prefix+suffix,{method,headers:{'X-User-Email':email,'Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'Monitoring.xlsx',...extraHeaders},body:binary?body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};
  }
  async function seed(po='PO-1',entity='lsb',amount='MYR 100'){
   const values={'#':1,Supplier:'Supplier A',Customer:'Customer A','RFx No.':'QT-1','Customer PO No.':'CPO-1','PO No.':po,Amount:amount,'Approval Date':'01/01/2026'};
@@ -25,8 +25,9 @@ async function fixture(t,existingDb,monitoringOnly=false){
  const preview=async(rows,extra={})=>{const i=await inspect(rows);const p=await req('/preview',config(i.token,extra));assert.equal(p.status,200,JSON.stringify(p.data));return p.data;};
  const save=p=>req('/import',{token:p.token,confirm:true});
  const upload=async(rows,modify)=>req('/upload',await workbook(rows,'PO Monitoring Report',modify));
+ const uploadFor=async(rows,entity,modify,email)=>req('/upload',await workbook(rows,'PO Monitoring Report',modify),email,'POST','/api/supplier-po-performance',{'X-Monitoring-Entity':entity});
  const review=(p,extra={},email)=>req('/review',{token:p.token,confirmFormat:true,config:config(p.token,extra)},email);
- return {db,req,seed,inspect,config,preview,save,upload,review};
+ return {db,req,seed,inspect,config,preview,save,upload,uploadFor,review};
 }
 test('counts distinct POs and computes overdue only from verified dates and open delivery status',()=>{
  const obs=[['1','Outstanding','2026-10-18'],['2','Partially Delivered','2026-10-18'],['3','Fully Delivered','2026-10-18'],['4','Outstanding','2026-10-19'],['5','Unknown','2026-10-18'],['6','Outstanding','bad']].map(([po,state,date])=>({id:po,entity:'lsb',data:{supplierPo:po,monitoring:{verified:true,deliveryState:state,expectedDate:date,poDate:'2026-01-01',pic:'A'}}}));
@@ -168,7 +169,7 @@ test('conflicting saved entity rules prompt review and format verification is at
  assert.equal((await f.review(initial)).status,400);assert.equal(f.db.prepare('SELECT count(*) n FROM po_monitoring_formats').get().n,0);assert.equal((await f.req()).data.records.length,0);
  f.db.exec('DROP TRIGGER monitoring_format_audit_failure');assert.equal((await f.review(initial)).status,200);
  const second=(await f.req('/inspect',await workbook([row('OTHER')]))).data;assert.equal((await f.review(second,{entity:'lsk'})).status,200);
- const ambiguous=await f.upload([row('NEW')]);assert.equal(ambiguous.data.outcome,'review');assert.equal(ambiguous.data.clarifications.entity,true);assert.deepEqual(ambiguous.data.clarifications.statuses,[]);assert.equal((await f.req()).data.records.length,2);
+ const ambiguous=await f.req('/upload',await workbook([row('NEW')]),'second@e.com');assert.equal(ambiguous.data.outcome,'review');assert.equal(ambiguous.data.clarifications.entity,true);assert.deepEqual(ambiguous.data.clarifications.statuses,[]);assert.equal((await f.req()).data.records.length,2);
 });
 test('previous manual imports are recognized without rewriting history or undoing subsequent deliveries',async t=>{
  const f=await fixture(t,undefined,true);const old=await f.save(await f.preview([row()]));await f.save(await f.preview([row('PO-1','Done')]));
@@ -216,4 +217,32 @@ test('automatic uploads preserve unchanged verified dates but do not verify a ne
  const same=await f.upload([row('PO-1','Outstanding')],entity);assert.equal(same.data.outcome,'duplicate');assert.equal(same.data.records[0].expectedDateVerified,true);assert.equal(same.data.records[0].overdue,true);
  const changed=await f.upload([row('PO-1','Outstanding','2026-01-21')],entity);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.records[0].expectedDateVerified,false);assert.equal(changed.data.records[0].overdue,null);
  const history=(await f.req('/records/'+changed.data.records[0].id+'/history')).data.versions;assert.equal(history[1].data.monitoring.expectedDate,'2026-01-20');assert.equal(history[1].data.monitoring.expectedDateVerified,true);
+});
+const standardHeaders=sheet=>{sheet.getCell('E1').value='Supplier PO Date';sheet.getCell('F1').value='Expected Date';};
+test('the seven-column masterlist reuses verified statuses and the selected entity without a rules form',async t=>{
+ const f=await fixture(t,undefined,true);await f.review((await f.upload([row('BASE')])).data);
+ const rows=[row('NEW','Awaiting'),row('DONE','Done')],first=await f.uploadFor(rows,'lsb',standardHeaders);assert.equal(first.status,200);assert.equal(first.data.outcome,'imported');assert.equal(first.data.uploadEntity,'lsb');assert.equal(first.data.summary.added,2);
+ assert.equal(first.data.records.find(r=>r.supplierPo==='NEW').poDate,'2026-01-01');assert.equal(first.data.records.find(r=>r.supplierPo==='DONE').deliveryState,'Fully Delivered');
+ assert.equal((await f.uploadFor(rows,'lsb',standardHeaders)).data.outcome,'duplicate');
+ const sp=await f.uploadFor(rows,'sp',standardHeaders);assert.equal(sp.data.outcome,'imported');assert.equal(sp.data.summary.added,2);assert.equal(sp.data.records.filter(r=>r.entity==='sp').length,2);
+ assert.equal((await f.uploadFor(rows,'lsb',standardHeaders)).data.outcome,'duplicate');const remembered=await f.upload(rows,standardHeaders);assert.equal(remembered.data.outcome,'duplicate');assert.equal(remembered.data.uploadEntity,'lsb');
+ assert.equal((await f.req()).data.uploadEntity,'lsb');assert.equal((await f.req('/imports')).data.imports.length,3);
+ const differentFormat=await workbook([row('OTHER-FORMAT','Outstanding')],'PO Monitoring Report',s=>{standardHeaders(s);s.spliceRows(1,0,['A different monitoring export']);});
+ assert.equal((await f.req('/upload',differentFormat,undefined,'POST','/api/supplier-po-performance',{'X-Monitoring-Entity':'sp'})).data.outcome,'imported');
+ const ownRemembered=await f.req('/upload',await workbook(rows,'PO Monitoring Report',standardHeaders),undefined,'POST','/api/supplier-po-performance',{'X-Monitoring-Entity':'sp','X-Monitoring-Entity-Explicit':'false'});assert.equal(ownRemembered.data.outcome,'duplicate');assert.equal(ownRemembered.data.uploadEntity,'lsb');
+ const other=await f.req('/upload',await workbook(rows,'PO Monitoring Report',standardHeaders),'second@e.com');assert.equal(other.data.outcome,'review');assert.equal(other.data.clarifications.entity,true);
+ assert.equal((await f.uploadFor(rows,'lsk',standardHeaders,'second@e.com')).data.outcome,'imported');assert.equal((await f.req('',undefined,'second@e.com')).data.uploadEntity,'lsk');assert.equal((await f.req()).data.uploadEntity,'lsb');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'spp-entity-pref-')),file=path.join(dir,'crm.db');await f.db.backup(file);const copy=new Database(file),g=await fixture(t,copy);t.after(()=>{copy.close();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal((await g.req()).data.uploadEntity,'lsb');assert.equal((await g.upload(rows,standardHeaders)).data.outcome,'duplicate');
+});
+test('a selected entity imports a clear standard masterlist immediately and invalid selections or rows write nothing',async t=>{
+ const f=await fixture(t,undefined,true);const rows=[row('AUTO','Outstanding')];const first=await f.uploadFor(rows,'lsk',standardHeaders);assert.equal(first.data.outcome,'imported');assert.equal(first.data.records[0].entity,'lsk');assert.equal(first.data.records[0].poDate,'2026-01-01');
+ const bad=row('INVALID','Outstanding');bad[3]='';const invalid=await f.uploadFor([bad],'sp',standardHeaders);assert.equal(invalid.data.outcome,'review');assert.equal((await f.req()).data.uploadEntity,'lsk');assert.equal((await f.req()).data.records.length,1);
+ assert.equal((await f.uploadFor(rows,'all',standardHeaders)).status,400);assert.equal((await f.uploadFor(rows,'sp',standardHeaders,'viewer@e.com')).status,403);assert.equal((await f.req('/imports')).data.imports.length,1);
+});
+test('previously unmapped Supplier PO Date columns are recognized without dropping saved monitoring history',async t=>{
+ const f=await fixture(t,undefined,true),inspected=await f.inspect([row('EXISTING','Outstanding')],standardHeaders);
+ const p=await f.req('/preview',f.config(inspected.token,{mapping:{...mapping,poDate:-1},statusMapping:{Outstanding:'Outstanding'}}));await f.save(p.data);assert.equal((await f.req()).data.records[0].poDate,null);
+ const fixed=await f.uploadFor([row('EXISTING','Fully Delivered')],'lsb',standardHeaders);assert.equal(fixed.data.outcome,'imported');assert.equal(fixed.data.records[0].poDate,'2026-01-01');
+ const history=(await f.req('/records/'+fixed.data.records[0].id+'/history')).data.versions;assert.equal(history.length,2);assert.equal(history[1].data.monitoring.poDate,null);
 });

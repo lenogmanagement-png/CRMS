@@ -25,7 +25,11 @@ module.exports=function(app,db,admin){
     id TEXT PRIMARY KEY, signature TEXT NOT NULL, config_json TEXT NOT NULL,
     verified_by TEXT NOT NULL, verified_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS po_monitoring_format_signature ON po_monitoring_formats(signature);`);
+  CREATE INDEX IF NOT EXISTS po_monitoring_format_signature ON po_monitoring_formats(signature);
+  CREATE TABLE IF NOT EXISTS po_monitoring_entity_preferences (
+    signature TEXT NOT NULL, user_email TEXT NOT NULL, entity TEXT NOT NULL,
+    updated_at TEXT NOT NULL, PRIMARY KEY(signature,user_email)
+  );`);
   const pending=new Map(),ttl=15*60*1000;
   const observations=()=>db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));
   const revision=()=>createHash('sha256').update(JSON.stringify(db.prepare('SELECT id,revision FROM po_monitoring_records ORDER BY id').all())).digest('hex');
@@ -33,7 +37,7 @@ module.exports=function(app,db,admin){
   const cleanup=()=>{for(const [k,p] of pending)if(p.expires<Date.now())pending.delete(k);};
   function owned(req,token){const p=pending.get(token);if(!p||p.email!==req.user.email||p.expires<Date.now())throw Object.assign(new Error('Upload preview expired. Upload and preview again.'),{status:409});return p;}
   const fail=(res,e)=>res.status(e.status||400).json({error:e.message});
-  app.get('/api/supplier-po-performance',admin.requirePerm('tenders','view'),(req,res)=>res.json(dashboard()));
+  app.get('/api/supplier-po-performance',admin.requirePerm('tenders','view'),(req,res)=>res.json({...dashboard(),uploadEntity:db.prepare('SELECT entity FROM po_monitoring_entity_preferences WHERE user_email=? ORDER BY updated_at DESC LIMIT 1').get(req.user.email)?.entity||null}));
   app.get('/api/supplier-po-performance/imports',admin.requirePerm('tenders','view'),(req,res)=>{
     res.json({imports:db.prepare('SELECT id,imported_at,user_email,filename,sheet_name,summary_json FROM po_monitoring_imports ORDER BY rowid DESC').all().map(r=>({id:r.id,importedAt:r.imported_at,userEmail:r.user_email,filename:r.filename,sheetName:r.sheet_name,summary:JSON.parse(r.summary_json)}))});
   });
@@ -125,6 +129,7 @@ module.exports=function(app,db,admin){
           const exists=db.prepare('SELECT id FROM po_monitoring_formats WHERE id=?').get(format.id);
           if(!exists){db.prepare('INSERT INTO po_monitoring_formats VALUES (?,?,?,?,?)').run(format.id,format.signature,JSON.stringify(format.config),format.verified_by||req.user.email,format.verified_at||ts);admin.log(req.user,'tenders','import','Supplier PO monitoring format saved',{formatId:format.id,signature:format.signature,previousImportId:format.previousImportId||null});}
         }
+        if(automatic)rememberEntity(req,p.config,signature(p,p.config.headerRow));
         if(automatic&&p.contentHash){
           const duplicate=findDuplicate(p,p.config);
           if(duplicate)return {batchId:duplicate.id,summary:{added:0,updated:0,unchanged:p.plan.length},outcome:'duplicate'};
@@ -149,20 +154,26 @@ module.exports=function(app,db,admin){
         db.prepare('INSERT INTO po_monitoring_imports VALUES (?,?,?,?,?,?,?)').run(batchId,ts,req.user.email,p.filename,'PO Monitoring Report',JSON.stringify(summary),JSON.stringify({...p.config,rows:p.rows,date1904:p.date1904,formatId:p.formatId||null,contentHash:p.contentHash||null,automatic}));
         admin.log(req.user,'tenders','import','Supplier PO monitoring: '+added+' added, '+updated+' updated',{batchId,...summary});return {batchId,summary};
       })();
+      p.uploadEntity=p.config.entityColumn==null?p.config.entity:null;
       p.importId=result.batchId;p.summary=result.summary;delete p.rows;delete p.plan;delete p.config;
-      p.result={outcome:result.outcome||'imported',importId:p.importId,summary:p.summary};return {...p.result,...dashboard()};
+      p.result={outcome:result.outcome||'imported',importId:p.importId,summary:p.summary,uploadEntity:p.uploadEntity||null};return {...p.result,...dashboard()};
   }
   app.post('/api/supplier-po-performance/import',admin.requirePerm('tenders'),(req,res)=>{
     try{const b=req.body||{};if(b.confirm!==true)throw new Error('Confirm the reviewed preview before saving.');res.json(commit(req,owned(req,b.token)));}catch(e){fail(res,e);}
   });
 
   // Immutable, editor-verified rules belong exclusively to the monitoring module.
-  const aliases={supplierPo:['SUPPLIERPONO','PONO','SUPPLIERPO','PONUMBER'],supplier:['SUPPLIER','SUPPLIERNAME'],customer:['CUSTOMER','CUSTOMERNAME'],pic:['PROCUREMENTPIC'],poDate:['PODATE'],expectedDate:['EXPECTEDDELIVERYDATE','EXPECTEDDATE'],deliveryState:['DELIVERYSTATE','DELIVERYSTATUS'],entity:['ENTITY','COMPANY','SOURCEENTITY']};
+  const aliases={supplierPo:['SUPPLIERPONO','SUPPLIERPONUMBER','PONO','SUPPLIERPO','PONUMBER'],supplier:['SUPPLIER','SUPPLIERNAME'],customer:['CUSTOMER','CUSTOMERNAME'],pic:['PROCUREMENTPIC'],poDate:['PODATE','SUPPLIERPODATE'],expectedDate:['EXPECTEDDELIVERYDATE','EXPECTEDDATE'],deliveryState:['DELIVERYSTATE','DELIVERYSTATUS'],entity:['ENTITY','COMPANY','SOURCEENTITY']};
   const label=v=>model.norm(v).replace(/[^A-Z0-9]/g,'');
   const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;
   const trimmed=row=>{const r=row.map(v=>model.norm(v));while(r.length&&!r.at(-1))r.pop();return r;};
   const signature=(p,headerRow)=>hash(p.rows.slice(0,headerRow).map(trimmed));
+  function rememberEntity(req,config,sig){
+    if(config.entityColumn!=null||!['lsb','lsk','sp'].includes(config.entity))return;
+    db.prepare('INSERT INTO po_monitoring_entity_preferences VALUES (?,?,?,?) ON CONFLICT(signature,user_email) DO UPDATE SET entity=excluded.entity,updated_at=excluded.updated_at')
+      .run(sig,req.user.email,config.entity,new Date().toISOString());
+  }
   const rules=config=>({...Object.fromEntries(['entity','entityColumn','entityMapping','headerRow','mapping','dateFormat','statusMapping'].map(k=>[k,config[k]??null])),expectedDatesVerified:config.expectedDatesVerified!==false});
   function historicalFormats(p){
     const found=new Map();
@@ -271,10 +282,27 @@ module.exports=function(app,db,admin){
   }
   app.post('/api/supplier-po-performance/upload',admin.requirePerm('tenders'),express.raw({type:'application/octet-stream',limit:'10mb'}),async(req,res)=>{
     try{
-      const inspected=await inspect(req),p=owned(req,inspected.token),formats=db.prepare('SELECT * FROM po_monitoring_formats ORDER BY rowid DESC').all();
-      let matches=formats.map(f=>({...f,config:JSON.parse(f.config_json)})).filter(f=>f.signature===signature(p,f.config.headerRow));
+      const supplied=req.get('X-Monitoring-Entity');if(supplied!=null&&!['lsb','lsk','sp'].includes(supplied))throw new Error('Choose LSB, LSK or SP for this monitoring upload.');
+      const inspected=await inspect(req),p=owned(req,inspected.token),formats=db.prepare('SELECT * FROM po_monitoring_formats ORDER BY rowid DESC').all().map(f=>({...f,config:JSON.parse(f.config_json)})),proposed=suggestions(p);
+      const sig=signature(p,proposed.headerRow),remembered=db.prepare('SELECT entity FROM po_monitoring_entity_preferences WHERE signature=? AND user_email=?').get(sig,req.user.email)?.entity;
+      const selected=req.get('X-Monitoring-Entity-Explicit')==='false'?remembered||supplied:supplied||remembered;
+      if(proposed.entityColumn==null&&selected){proposed.entity=selected;p.uploadEntity=selected;}
+      let matches=formats.filter(f=>f.signature===signature(p,f.config.headerRow));
       if(!matches.length)matches=historicalFormats(p);
-      if(!matches.length)return res.json(recognize(req,p,inspected.token));
+      if(!matches.length&&fields.every(([,k])=>['poDate','expectedDate'].includes(k)||proposed.mapping[k]>=0)){
+        const shape=cols=>JSON.stringify(cols.map(v=>fields.find(([,key])=>aliases[key].includes(label(v)))?.[1]||label(v)).sort());
+        matches=formats.filter(f=>Array.isArray(f.config.headers)&&shape(f.config.headers)===shape(p.rows[proposed.headerRow-1])).map(f=>({...f,adapted:true,config:{...f.config,mapping:proposed.mapping,headerRow:proposed.headerRow,entityColumn:proposed.entityColumn}}));
+      }
+      if(selected&&proposed.entityColumn==null){
+        const exact=matches.filter(f=>f.config.entityColumn==null&&f.config.entity===selected);if(exact.length)matches=exact;
+        matches=matches.filter(f=>f.config.entityColumn==null).map(f=>({...f,adapted:f.adapted||f.config.entity!==selected,config:{...f.config,entity:selected}}));
+      }
+      matches=matches.map(f=>{
+        const mapping={...f.config.mapping};let upgraded=false;
+        for(const key of ['poDate','expectedDate'])if(mapping[key]<0&&proposed.mapping[key]>=0){mapping[key]=proposed.mapping[key];upgraded=true;}
+        return upgraded?{...f,adapted:true,config:{...f.config,mapping,dateFormat:proposed.dateFormat}}:f;
+      });
+      if(!matches.length)return res.json(recognize(req,p,inspected.token,proposed));
       if(new Set(matches.filter(f=>f.config.entityColumn==null).map(f=>f.config.entity)).size>1)return res.json(review(p,inspected.token,'Which entity does this workbook belong to?',conflictingRules(matches)));
       const candidates=[];
       for(const f of matches){try{const plan=buildPlan(p,trusted(f.config,inspected.token));if(!plan.summary.blocked)candidates.push({format:f,plan});}catch{}}
@@ -283,7 +311,8 @@ module.exports=function(app,db,admin){
       }
       const effects=new Set(candidates.map(c=>JSON.stringify(c.plan.rows.map(r=>[r.entity,r.supplierPo,r.monitoring]))));
       if(effects.size!==1)return res.json(review(p,inspected.token,'Saved rules disagree. Clarify only the differing items below.',conflictingRules(candidates.map(c=>c.format))));
-      const chosen=candidates[0].format,duplicate=knownDuplicate(p,chosen.config);if(duplicate)return res.json(duplicate);
+      const chosen=candidates[0].format,chosenSignature=signature(p,chosen.config.headerRow),duplicate=knownDuplicate(p,chosen.config);if(duplicate){rememberEntity(req,chosen.config,chosenSignature);return res.json({...duplicate,uploadEntity:chosen.config.entityColumn==null?chosen.config.entity:null});}
+      if(chosen.adapted)return res.json(saveFormat(req,p,chosen.config,inspected.token,'saved_rules_with_selected_entity'));
       buildPlan(p,trusted(chosen.config,inspected.token));p.formatId=chosen.id;
       res.json(commit(req,p,{format:chosen.previousImportId?chosen:null,automatic:true}));
     }catch(e){fail(res,e);}
@@ -293,6 +322,7 @@ module.exports=function(app,db,admin){
       const b=req.body||{},p=owned(req,b.token);if(p.result)return res.json({...p.result,...dashboard()});
       if(b.confirmFormat!==true)throw new Error('Confirm the workbook rules before importing.');
       const config={...b.config,expectedDatesVerified:b.config?.expectedDatesVerified===true,evidence:'Monitoring clarification supplied by '+req.user.email+' at '+new Date().toISOString()};
+      if(config.entityColumn==null&&['lsb','lsk','sp'].includes(config.entity))p.uploadEntity=config.entity;
       res.json(saveFormat(req,p,config,b.token,'clarified'));
     }catch(e){fail(res,e);}
   });

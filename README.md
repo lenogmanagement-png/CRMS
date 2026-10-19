@@ -417,8 +417,9 @@ monitoring dashboard, Excel upload workflow, APIs and reporting model.
 Only the Supplier PO Monitoring Excel masterlist populates this dashboard. Drop
 an .xlsx workbook (maximum 10 MB) containing the exact `PO Monitoring Report`
 worksheet, with up to 10,000 data rows and 100 columns. Clear standard headers,
-explicit delivery states, dates and source entity values are recognized on the
-first drop. Valid records import and refresh the existing KPI cards, donut,
+explicit delivery states and dates are recognized on the first drop. For the
+standard workbook without an entity column, select LSB, LSK or SP in the dropdown
+beside the upload box. Valid records import and refresh the existing KPI cards, donut,
 Procurement PIC chart and table immediately, without a mapping/verification form.
 Filters, search and pagination remain available.
 
@@ -427,7 +428,18 @@ headers/context, mappings, date format, status meanings and entity rules. Standa
 recognition is recorded separately from human clarification; recognizing a date
 column does not verify a delivery commitment. Earlier monitoring imports with
 saved verification evidence can still supply their already-confirmed rules.
-No rules are inferred from financial workbooks.
+No rules are inferred from financial workbooks. `Supplier PO Date` maps to PO
+Date and `Expected Date` maps to expected delivery date. Existing verified delivery
+meanings are reused across compatible standard header variants.
+
+Selected entities are saved per user and workbook format in
+`po_monitoring_entity_preferences`. Reloading restores the last choice; a format
+can recall its own entity even after another format was used. Explicitly changing
+the dropdown overrides that remembered choice for this upload. Selecting another
+entity reuses compatible mappings and creates or updates only that entity’s POs.
+Dropping a file before selecting an entity waits beside the upload control,
+without opening the rules form. Entity choices are saved only on successful
+imports or recognized duplicates.
 
 If an essential value is unclear, the uploader asks only for the unresolved item:
 for example, the source entity, the meaning of one unfamiliar status, an ambiguous
@@ -504,11 +516,11 @@ Current validation includes first-drop automatic recognition, targeted-only
 clarifications, rule reuse, optional date columns, unavailable overdue aggregates
 and preservation of previously verified dates. The complete drag/drop-to-dashboard
 workflow is exercised in Chromium; live CRM records are never used for test imports.
-Final verification passed: all 108 automated tests and the complete isolated
-Chromium upload-to-dashboard script. The development backend was safely reloaded.
-A public-page diagnostic upload recognized its columns and requested only its
-missing entity; it was cancelled without saving. All existing rows across 21
-database tables and all financial uploader/margin code remained unchanged.
+Verification covers the actual seven header labels, verified status reuse,
+per-format/per-user entity choices, entity switching, optional-date mapping
+upgrades, duplicate prevention and full dashboard refresh in Chromium. The development backend was safely reloaded.
+All regression imports use isolated databases; live CRM records and financial
+uploader/margin code are preserved.
 
 Production workbook acceptance remains pending: the actual
 `Supplier PO_monitoring_20261019094339.xlsx` is still absent from the accessible

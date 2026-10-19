@@ -1,4 +1,5 @@
 #v-supplier-po-performance{--spp-green:#03715a;--spp-blue:#3d7da5;--spp-amber:#d79a29;--spp-red:#bf4944;--spp-gray:#a6b1b8}
+#spp-upload .spp-upload-choice{display:flex;align-items:center;gap:16px;margin:16px 0}#spp-upload .spp-upload-choice>label{display:flex;flex-direction:column;gap:8px;min-width:140px;font-size:12px}#spp-upload .spp-upload-choice .spp-drop{flex:1;min-width:0;margin:0}@media(max-width:600px){#spp-upload .spp-upload-choice{flex-direction:column;align-items:stretch}}
 #spp-review{border-top:1px solid var(--c-border-secondary);padding-top:16px}#spp-review h4{margin:0 0 8px}#spp-review p,#spp-issues{margin:10px 0;line-height:1.6}#spp-review>.spp-tools label{display:flex;flex-direction:column;gap:6px;font-size:12px}#spp-column-details{margin:12px 0}#spp-column-details summary{cursor:pointer;font-size:12px;margin-bottom:12px}#spp-review .spp-tools select{max-width:100%}
 /* Keep navigation reachable without squeezing monitoring controls on phones.
    These shell overrides apply only while Supplier PO Performance is open. */

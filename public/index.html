@@ -705,8 +705,10 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <section class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
         <section id="spp-upload" class="panel" style="padding:20px">
           <h3>Upload Supplier PO Monitoring Masterlist</h3>
-          <p class="spp-sub">Drop your workbook to update delivery performance. The <b>PO Monitoring Report</b> worksheet is recognized automatically. Recognizable formats import immediately. Only unclear values need clarification.</p>
+          <p class="spp-sub">Choose the LENOG entity and drop your <b>PO Monitoring Report</b> workbook. Saved column and delivery rules are applied automatically; your entity choice is remembered for this format.</p>
+          <div class="spp-upload-choice"><label for="spp-upload-entity">Upload entity <select id="spp-upload-entity" class="reg-sel"><option value="">Choose entity</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
           <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · saved rules applied automatically</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
+          </div>
           <p id="spp-upload-status" class="spp-sub" role="status" aria-live="polite">Ready for your monitoring workbook.</p>
           <div id="spp-review" class="spp-preview" hidden>
             <h4>Clarify this upload</h4><p id="spp-review-message" class="spp-sub"></p>

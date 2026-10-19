@@ -15,9 +15,12 @@ const root=path.resolve(__dirname,'..');
   const post=async(route,body)=>{const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'editor@e.com'},body:JSON.stringify(body)});const d=await r.json();assert.equal(r.status,200,JSON.stringify(d));return d;};
   const p=await post('/api/supplier-pos/preview',{rows:values,mapping:s.defaultMapping(headers),entity:'lsb',firstRow:2});await post('/api/supplier-pos/import',{token:p.token,choices:[1,2,3,4].map(n=>({rowNumber:n+1,action:'new'})),confirmUnverifiedRecords:true});
   const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','trading_po_margin_review_history'].map(name=>[name,db.prepare('SELECT * FROM '+name).all()]);const baseline=protectedData();
-  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('PO Monitoring Report');sheet.addRow(['Supplier PO No.','Supplier','Customer','Procurement PIC','PO Date','Expected Delivery Date','Delivery State']);
+  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('PO Monitoring Report');sheet.addRow(['Supplier PO No.','Supplier','Customer','Procurement PIC','Supplier PO Date','Expected Date','Delivery State']);
   ['Done','Awaiting','Partial','Awaiting'].forEach((state,i)=>sheet.addRow(['PO-'+(i+1),i===3?'Supplier B':'Supplier A',i===3?'Customer B':'Customer A',i<2?'Alex':'Bea','2026-01-01','2026-01-20',state]));
   const buffer=Buffer.from(await book.xlsx.writeBuffer());
+  // Represent an existing verified standard format in this isolated database.
+  const formatHeaders=sheet.getRow(1).values.slice(1),formatSignature=require('node:crypto').createHash('sha256').update(JSON.stringify([formatHeaders.map(v=>require('../public/supplier-po-performance-model').norm(v))])).digest('hex');
+  db.prepare('INSERT INTO po_monitoring_formats VALUES (?,?,?,?,?)').run('fixture-standard',formatSignature,JSON.stringify({entity:'lsb',entityColumn:null,entityMapping:null,headerRow:1,mapping:{supplierPo:0,supplier:1,customer:2,pic:3,poDate:4,expectedDate:5,deliveryState:6},dateFormat:'ISO',statusMapping:{Done:'Fully Delivered',Awaiting:'Outstanding',Partial:'Partially Delivered',Unknown:'Unknown'},expectedDatesVerified:false,evidence:'Previously verified browser fixture rules',headers:formatHeaders}),'editor@e.com','2026-01-01');
   const chart=await fetch('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js').then(r=>{assert.ok(r.ok);return r.text();});
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/repl/tools/bin/chromium',args:['--no-sandbox']});
   async function context(email){const ctx=await browser.newContext();await ctx.addInitScript(email=>localStorage.setItem('lenog_session_email',email),email);await ctx.route('**/*',route=>{const url=route.request().url();if(url.includes('chart.umd.min.js'))return route.fulfill({contentType:'application/javascript',body:chart});if(!url.startsWith(base))return route.abort();if(!['GET','HEAD'].includes(route.request().method())&&!url.includes('/api/supplier-po-performance')&&!url.includes('/api/auth/login'))return route.fulfill({contentType:'application/json',body:'{"ok":true}'});return route.continue();});return ctx;}
@@ -27,6 +30,7 @@ const root=path.resolve(__dirname,'..');
    const b=new ExcelJS.Workbook(),s=b.addWorksheet(sheetName);s.addRow([...sheet.getRow(1).values.slice(1),...(withEntity?['Entity']:[])]);rows.forEach(r=>s.addRow(r));return Buffer.from(await b.xlsx.writeBuffer());
   }
   async function choose(bytes,drop=false){
+   if(!await page.locator('#spp-upload-entity').inputValue())await page.locator('#spp-upload-entity').selectOption('lsb');
    const response=page.waitForResponse(r=>r.url().endsWith('/api/supplier-po-performance/upload')&&r.request().method()==='POST');
    if(drop){const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'Monitoring.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return dt;},[...bytes]);await page.locator('#spp-drop').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();}
    else await page.locator('#spp-file').setInputFiles({name:'Monitoring.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
@@ -39,13 +43,14 @@ const root=path.resolve(__dirname,'..');
    }
    const response=page.waitForResponse(r=>r.url().endsWith('/api/supplier-po-performance/review')&&r.request().method()==='POST');await page.locator('#spp-save-rules').click();const result=await(await response).json();await page.waitForFunction(()=>!document.getElementById('spp-file').disabled);return result;
   }
-  const first=await choose(buffer,true);assert.equal(first.outcome,'review');assert.equal(await page.locator('#spp-review').isVisible(),true);
-  assert.equal(await page.locator('#spp-mapping select').count(),7);assert.equal(await page.locator('#spp-column-details').getAttribute('open'),null);assert.equal(await page.locator('#spp-date-format').isVisible(),false);
-  await page.setViewportSize({width:390,height:844});await page.locator('#spp-save-rules').scrollIntoViewIfNeeded();
-  for(const id of ['import-entity','save-rules'])assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'Review control fits phone: '+id);
-  fs.mkdirSync('/tmp/spp-browser-artifacts',{recursive:true});await page.screenshot({path:'/tmp/spp-browser-artifacts/mobile-review.png'});await page.setViewportSize({width:1440,height:1000});
-  assert.deepEqual(protectedData(),baseline);assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_records').get().n,0);
-  assert.equal((await review()).outcome,'imported');assert.equal(await page.locator('#spp-review').isVisible(),false);assert.match(await page.locator('#spp-upload-status').innerText(),/Imported 4 new POs/);
+  assert.equal(await page.locator('#spp-upload-entity').isVisible(),true);
+  // Dropping before choosing an entity waits locally rather than opening rules.
+  const waiting=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'Monitoring.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return dt;},[...buffer]);await page.locator('#spp-drop').dispatchEvent('drop',{dataTransfer:waiting});await waiting.dispose();
+  await page.waitForFunction(()=>document.getElementById('spp-upload-status').textContent.includes('Choose LSB, LSK or SP'));assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_records').get().n,0);assert.equal(await page.locator('#spp-review').isVisible(),false);
+  const firstResponse=page.waitForResponse(r=>r.url().endsWith('/api/supplier-po-performance/upload')&&r.request().method()==='POST');await page.locator('#spp-upload-entity').selectOption('lsb');const first=await(await firstResponse).json();await page.waitForFunction(()=>!document.getElementById('spp-file').disabled);
+  assert.equal(first.outcome,'imported');assert.equal(first.uploadEntity,'lsb');assert.equal(await page.locator('#spp-review').isVisible(),false);
+  assert.deepEqual(protectedData(),baseline);assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_records').get().n,4);
+  assert.match(await page.locator('#spp-upload-status').innerText(),/Imported 4 new POs/);
   assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','1','2','1','Unavailable']);
   await page.locator('#spp-pic').selectOption('Alex');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['2','1','1','0','Unavailable']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Outstanding 1/);assert.equal(await page.locator('#spp-pic-chart .spp-pic-row').count(),1);
   await page.locator('#spp-reset').click();await page.locator('#spp-supplier').selectOption('Supplier B');assert.equal(await page.locator('#spp-records tr').count(),1);await page.locator('#spp-reset').click();await page.locator('#spp-customer').selectOption('Customer B');assert.equal(await page.locator('#spp-donut-total').innerText(),'1');
@@ -53,7 +58,7 @@ const root=path.resolve(__dirname,'..');
   await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('PO-3');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','0','1','Unavailable']);await page.locator('#spp-reset').click();
   await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-kpis').textContent.includes('Total Supplier POs')&&document.getElementById('spp-count').textContent==='(4)');assert.equal(await page.locator('#spp-kpis strong').last().innerText(),'Unavailable');
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#spp-refresh').isVisible(),true);assert.ok(await page.locator('#v-supplier-po-performance').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
-  for(const id of ['entity','pic','supplier','customer','state','from','to','search','file']){
+  for(const id of ['entity','pic','supplier','customer','state','from','to','search','file','upload-entity']){
    assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=100;}),'Mobile control must fit the viewport: '+id);
   }
   fs.mkdirSync('/tmp/spp-browser-artifacts',{recursive:true});await page.screenshot({path:'/tmp/spp-browser-artifacts/mobile.png',fullPage:true});
@@ -96,15 +101,21 @@ const root=path.resolve(__dirname,'..');
   await ctx.unroute('**/api/supplier-po-performance');await page.locator('#spp-refresh').click();await page.waitForFunction(()=>document.getElementById('spp-count').textContent==='(56)');
   // A clear, previously unseen standard export imports on the first drop.
   const standard=new ExcelJS.Workbook(),standardSheet=standard.addWorksheet('PO Monitoring Report');standardSheet.addRow(['Standard monitoring export']);
-  standardSheet.addRow([...sheet.getRow(1).values.slice(1),'Entity']);standardSheet.addRow(['AUTO-FIRST','Auto Supplier','Auto Customer','Auto PIC','2026-01-01','','Outstanding','LSK']);
+  standardSheet.addRow(sheet.getRow(1).values.slice(1));standardSheet.addRow(['AUTO-FIRST','Auto Supplier','Auto Customer','Auto PIC','2026-01-01','','Outstanding']);
+  await page.locator('#spp-upload-entity').selectOption('lsk');
   const standardBytes=Buffer.from(await standard.xlsx.writeBuffer()),beforeStandard=importCount();
   const automatic=await choose(standardBytes,true);assert.equal(automatic.outcome,'imported');assert.equal(automatic.summary.added,1);assert.equal(await page.locator('#spp-review').isVisible(),false);
   await page.locator('#spp-pic').selectOption('Auto PIC');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','1','0','Unavailable']);
   assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Outstanding 1/);assert.match(await page.locator('#spp-pic-chart').innerText(),/Overdue unavailable/);assert.match(await page.locator('#spp-records').innerText(),/AUTO-FIRST/);
-  assert.equal((await choose(standardBytes,true)).outcome,'duplicate');assert.equal(importCount(),beforeStandard+1);await page.locator('#spp-reset').click();
+  assert.equal((await choose(standardBytes,true)).outcome,'duplicate');assert.equal(importCount(),beforeStandard+1);
+  await page.locator('#spp-upload-entity').selectOption('sp');const otherEntity=await choose(standardBytes,true);assert.equal(otherEntity.outcome,'imported');assert.equal(otherEntity.summary.added,1);assert.equal(await page.locator('#spp-review').isVisible(),false);
+  assert.equal(db.prepare("SELECT count(*) n FROM po_monitoring_records WHERE po_key='AUTO-FIRST'").get().n,2);
+  await page.locator('#spp-upload-entity').selectOption('lsk');assert.equal((await choose(standardBytes,true)).outcome,'duplicate');assert.equal(importCount(),beforeStandard+2);await page.locator('#spp-reset').click();
+  await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-upload-entity').value==='lsk');
+  assert.equal((await choose(standardBytes,true)).outcome,'duplicate');assert.equal(await page.locator('#spp-review').isVisible(),false);assert.equal(importCount(),beforeStandard+2);
   const viewer=await context('viewer@e.com'),vp=await viewer.newPage();await vp.goto(base);await vp.locator('[data-v="supplier-po-performance"]').click();assert.equal(await vp.locator('#spp-upload').isVisible(),false);
   const denied=await context('denied@e.com'),dp=await denied.newPage();await dp.goto(base);assert.equal(await dp.locator('[data-v="supplier-po-performance"]').isVisible(),false);
   assert.deepEqual(protectedData(),baseline);assert.deepEqual(errors,[]);
-  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, targeted clarification, first-drop automatic recognition, unverified overdue availability, automatic drag/drop-to-dashboard, changed-format review, blocked imports, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
+  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, entity dropdown beside upload, verified seven-column mappings, saved per-format entity choice, targeted clarification, first-drop automatic recognition, unverified overdue availability, automatic drag/drop-to-dashboard, changed-format review, blocked imports, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
