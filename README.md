@@ -521,6 +521,13 @@ per-format/per-user entity choices, entity switching, optional-date mapping
 upgrades, duplicate prevention and full dashboard refresh in Chromium. The development backend was safely reloaded.
 All regression imports use isolated databases; live CRM records and financial
 uploader/margin code are preserved.
+The entity-dropdown update passed all 111 automated tests and the complete
+Chromium workflow, including verified seven-column imports without a rules form,
+entity switching, remembered choices after reload, duplicate prevention and
+dashboard refresh. The development backend was safely reloaded. Public-page
+checks confirmed the adjacent LSB/LSK/SP dropdown and local waiting behavior when
+no entity is selected. No diagnostic records were saved, and all existing rows
+across the 21 pre-existing tables remained unchanged. Nothing was published.
 
 Production workbook acceptance remains pending: the actual
 `Supplier PO_monitoring_20261019094339.xlsx` is still absent from the accessible
