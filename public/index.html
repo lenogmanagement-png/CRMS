@@ -659,9 +659,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="nav-gl">Equipment Management</div>
     <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment Rental Rate</span></div>
     <div class="nav-gl">Analytics</div>
-    <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading performance</div>
+    <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading Performance</div>
+    <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender Performance</div>
     <div class="ni" data-v="supplier-po-performance"><i class="ti ti-package"></i>Supplier PO Performance</div>
-    <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender performance</div>
     <div class="ni" data-v="reports"><i class="ti ti-chart-bar"></i>Reports</div>
     <div class="nav-gl adm-only">Admin</div>
     <div class="ni adm-only" data-v="admin-access"><i class="ti ti-shield-lock"></i>Access</div>
@@ -697,26 +697,34 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="spp-tools"><button class="ten-act-btn" id="spp-reset">Reset filters</button></div>
         </div>
         <div class="spp-kpis" id="spp-kpis" aria-live="polite"></div>
-        <div class="spp-note" id="spp-quality" role="status">Loading Supplier PO masterlist…</div>
+        <div class="spp-note" id="spp-quality" role="status">Loading Supplier PO Monitoring masterlist…</div>
         <div class="spp-charts">
           <section class="panel spp-chart"><h3>Delivery status</h3><p class="spp-sub">Distinct Supplier POs · current selection</p><div class="spp-donut-wrap"><div id="spp-donut" class="spp-donut" role="img"><div class="spp-donut-center"><b id="spp-donut-total">0</b>Supplier POs</div></div><div id="spp-legend" class="spp-legend"></div></div></section>
           <section class="panel spp-chart"><h3>Procurement PIC performance</h3><p class="spp-sub">Delivery states by PO count · overdue shown in row labels</p><div id="spp-pic-chart" class="spp-pic-scroll"></div><p class="spp-sub">Same delivery status colours as the donut. Unknown includes unverified records.</p></section>
         </div>
         <section class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
         <section id="spp-upload" class="panel" style="padding:20px">
-          <h3>Update delivery masterlist</h3><p class="spp-sub">Upload the <b>PO Monitoring Report</b> worksheet. Review column and status mappings before saving to the existing Supplier PO masterlist. New POs must first be added through Trading performance → Supplier PO Masterlist.</p>
-          <p class="spp-note">Confirm your workbook’s column meanings, whole-PO row scope and expected-date commitments before importing. Approval Date is never used as PO Date or an expected delivery date.</p>
-          <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · preview before import</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
-          <p id="spp-upload-status" class="spp-sub" role="status">No workbook selected. Nothing has been saved.</p>
-          <div id="spp-config" hidden>
-            <div class="spp-tools"><label>Source entity <select id="spp-import-entity" class="reg-sel"><option value="">Select entity</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label><label>Header row <input id="spp-header" type="number" min="1" value="1" class="reg-inp" style="width:75px"></label><label>Text date format <select id="spp-date-format" class="reg-sel"><option value="ISO">YYYY-MM-DD only</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label></div>
-            <div id="spp-mapping" class="spp-mapping"></div><h4 style="font-size:12px">Verify source delivery values</h4><div id="spp-status-mapping" class="spp-mapping"></div>
-            <label class="spp-check"><input type="checkbox" id="spp-map-check"> I verified the selected columns and delivery status meanings.</label><label class="spp-check"><input type="checkbox" id="spp-scope-check"> Each row represents one whole Supplier PO, with its current delivery state.</label><label class="spp-check"><input type="checkbox" id="spp-date-check"> Expected dates are verified commitments. Blank dates retain saved verified dates.</label>
-            <label class="spp-check">Date / mapping verification reference<input id="spp-evidence" class="reg-inp" maxlength="1000" placeholder="Source document or supplier confirmation reference" style="display:block;width:100%;margin-top:6px"></label>
-            <button id="spp-validate" class="ten-act-btn primary">Validate &amp; preview</button>
+          <h3>Upload Supplier PO Monitoring Masterlist</h3>
+          <p class="spp-sub">Drop your workbook to update delivery performance. The <b>PO Monitoring Report</b> worksheet is recognized automatically. Verified formats import immediately; new formats or unclear values need a brief review.</p>
+          <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · saved rules applied automatically</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
+          <p id="spp-upload-status" class="spp-sub" role="status" aria-live="polite">Ready for your monitoring workbook.</p>
+          <div id="spp-review" class="spp-preview" hidden>
+            <h4>Review workbook rules</h4><p id="spp-review-message" class="spp-sub"></p>
+            <div id="spp-issues" class="spp-error" role="alert"></div>
+            <div class="spp-tools">
+              <label>Entity rule <select id="spp-import-entity" class="reg-sel"><option value="">Choose entity rule</option><option value="column">Use workbook entity column</option><option value="lsb">All rows belong to LSB</option><option value="lsk">All rows belong to LSK</option><option value="sp">All rows belong to SP</option></select></label>
+              <label>Text dates <select id="spp-date-format" class="reg-sel"><option value="">Choose date format</option><option value="ISO">YYYY-MM-DD</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></select></label>
+            </div>
+            <div id="spp-entity-rules" hidden><label>Entity column <select id="spp-entity-column" class="reg-sel"></select></label><div id="spp-entity-mapping" class="spp-mapping"></div></div>
+            <div id="spp-status-mapping" class="spp-mapping"></div>
+            <details id="spp-column-details"><summary>Recognized columns and sample rows</summary>
+              <label>Header row <input id="spp-header" type="number" min="1" value="1" class="reg-inp" style="width:75px"></label>
+              <div id="spp-mapping" class="spp-mapping"></div><div id="spp-sample" class="spp-table-wrap"></div>
+            </details>
+            <p class="spp-sub">Save these rules for future workbooks with this structure. Confirm each row represents a whole PO, the delivery meanings are correct, and expected dates are delivery commitments. A fixed entity rule applies to every future workbook with this structure; use an entity column for mixed entities. Blank dates retain saved dates; omitted POs remain stored.</p>
+            <button id="spp-save-rules" class="ten-act-btn primary">Save rules &amp; import</button>
+            <button id="spp-cancel" class="ten-act-btn">Cancel</button>
           </div>
-          <div id="spp-preview" class="spp-preview" hidden><p id="spp-summary" class="spp-sub"></p><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Row / Supplier PO</th><th>PIC / Supplier / Customer</th><th>PO / Expected date</th><th>Delivery state</th><th>Action / Validation</th></tr></thead><tbody id="spp-preview-rows"></tbody></table></div><label class="spp-check"><input id="spp-confirm-check" type="checkbox"> I reviewed the proposed changes and confirm this import.</label><button id="spp-save" class="ten-act-btn primary" disabled>Save verified updates</button></div>
-          <button id="spp-cancel" class="ten-act-btn" hidden style="margin-top:12px">Cancel upload</button>
         </section>
       </div>
 
@@ -1260,7 +1268,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="rc" onclick="openMMR()"><div class="rico ris"><i class="ti ti-report"></i></div><div class="rn">Monthly management report ↗</div><div class="rd">Group + per-entity · May 2026</div></div>
           <div class="rc" onclick="showModal('Forecast revenue report by entity, month, client and probability for next 6 months.')"><div class="rico riw"><i class="ti ti-chart-line"></i></div><div class="rn">Forecast revenue report ↗</div><div class="rd">Probability-weighted · 6-month horizon</div></div>
           <div class="rc" onclick="openTSR()"><div class="rico rin"><i class="ti ti-clipboard-list"></i></div><div class="rn">Tender status report ↗</div><div class="rd">All entities · closing schedule</div></div>
-          <div class="rc" onclick="openTP()"><div class="rico rin"><i class="ti ti-chart-donut"></i></div><div class="rn">Tender performance ↗</div><div class="rd">By submission status · enquiries in progress</div></div>
+          <div class="rc" onclick="openTP()"><div class="rico rin"><i class="ti ti-chart-donut"></i></div><div class="rn">Tender Performance ↗</div><div class="rd">By submission status · enquiries in progress</div></div>
           <div class="rc" onclick="showModal('Lost opportunity analysis YTD 2026 — loss reasons, patterns, recommendations.')"><div class="rico rid"><i class="ti ti-trending-down"></i></div><div class="rn">Lost opportunity analysis ↗</div><div class="rd">Group + by entity · 2026 YTD</div></div>
           <div class="rc" onclick="showModal('Client visit register report — all visits, action items, follow-up status YTD 2026.')"><div class="rico"><i class="ti ti-map-pin"></i></div><div class="rn">Client visit report ↗</div><div class="rd">All reps · YTD 2026</div></div>
           <div class="rc" onclick="showModal('Salesperson performance report — pipeline, win rate, activities by owner.')"><div class="rico ris"><i class="ti ti-user-check"></i></div><div class="rn">Salesperson performance ↗</div><div class="rd">By entity &amp; BD owner · YTD 2026</div></div>
@@ -1399,7 +1407,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     </div>
     <div class="panel" id="t-po-directory" style="margin-top:16px;">
       <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
-      <div class="spo-tools"><label for="t-po-search">Search <input class="reg-inp" type="search" id="t-po-search" placeholder="Customer PO, job, quote or client"></label><button class="ten-act-btn" id="t-po-refresh">Refresh</button><span id="t-po-count" class="cpo-note" role="status" aria-live="polite">Open Trading performance to load Customer PO records.</span></div>
+      <div class="spo-tools"><label for="t-po-search">Search <input class="reg-inp" type="search" id="t-po-search" placeholder="Customer PO, job, quote or client"></label><button class="ten-act-btn" id="t-po-refresh">Refresh</button><span id="t-po-count" class="cpo-note" role="status" aria-live="polite">Open Trading Performance to load Customer PO records.</span></div>
       <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
     <div class="panel" id="t-spo-directory" style="margin-top:16px;">
@@ -4483,7 +4491,7 @@ function renderMMR(){
   const topCli=Object.entries(tCliMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const tradeRows=topCli.length?topCli.map(([cl,v],i)=>`<tr><td style="font-weight:600;color:var(--brand-dark);">${i+1}</td><td class="cm">${cl}</td><td style="font-weight:500;">RM ${(v*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}</td><td style="color:var(--brand-primary);font-weight:500;">${mTrades.filter(d=>d.client===cl&&d.status==='Won').length}</td></tr>`)
     .join(''):`<tr><td colspan="4" class="mmr-empty">No trading data for ${mFull} ${yr}.</td></tr>`;
-  const sec4=`<div class="mmr-sec"><div class="mmr-sec-hd"><span class="mmr-sec-title"><i class="ti ti-chart-bar" style="font-size:14px;"></i>Trading performance — ${mFull} ${yr}</span><span class="mmr-sec-meta">${tWon.length} won · ${tLost.length} lost · ${tWR}% win rate · RM ${(tVal).toLocaleString('en-MY',{maximumFractionDigits:0})} value</span></div>
+  const sec4=`<div class="mmr-sec"><div class="mmr-sec-hd"><span class="mmr-sec-title"><i class="ti ti-chart-bar" style="font-size:14px;"></i>Trading Performance — ${mFull} ${yr}</span><span class="mmr-sec-meta">${tWon.length} won · ${tLost.length} lost · ${tWR}% win rate · RM ${(tVal).toLocaleString('en-MY',{maximumFractionDigits:0})} value</span></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:1px solid var(--c-border-tertiary);">
       ${[['Won',tWon.length,'var(--brand-primary)'],['Lost',tLost.length,'#dc2626'],['Win rate',tWR+'%','var(--brand-dark)'],['Value','RM '+(tVal/1e6).toFixed(4)+'M','var(--brand-dark)']].map(([l,v,col])=>`<div style="padding:12px;text-align:center;border-right:1px solid var(--c-border-tertiary);"><div style="font-size:18px;font-weight:600;color:${col};">${v}</div><div style="font-size:10px;text-transform:uppercase;color:var(--c-text-secondary);margin-top:3px;">${l}</div></div>`).join('')}
     </div>
