@@ -12,18 +12,18 @@
     const from=el('from').value,to=el('to').value,invalid=from&&to&&from>to;
     const f=Object.fromEntries(['entity','pic','supplier','customer','state','from','to','search'].map(k=>[k,el(k).value]));
     const rows=invalid?[]:m.filter(data?.records||[],f),s=m.summarize(rows);
-    el('kpis').innerHTML=[['Total Supplier POs',s.total,'Distinct PO numbers'],['Fully Delivered',s.fully,'Delivery complete'],['Outstanding',s.outstanding,'Awaiting delivery'],['Partially Delivered',s.partial,'Delivery in progress'],['Overdue POs',s.overdue,'Subset of open POs']].map(([label,n,sub])=>'<div class="panel spp-kpi"><span>'+label+'</span><strong>'+(data?n.toLocaleString():'—')+'</strong><span>'+sub+'</span></div>').join('');
-    if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+'Overdue: verified expected date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Missing dates cannot establish overdue; PO Date filters exclude undated POs.';
+    el('kpis').innerHTML=[['Total Supplier POs',s.total,'Distinct PO numbers'],['Fully Delivered',s.fully,'Delivery complete'],['Outstanding',s.outstanding,'Awaiting delivery'],['Partially Delivered',s.partial,'Delivery in progress'],['Overdue POs',s.overdue,s.overdue==null?'Delivery dates or states unverified':'Subset of open POs']].map(([label,n,sub])=>'<div class="panel spp-kpi"><span>'+label+'</span><strong>'+(data?n==null?'Unavailable':n.toLocaleString():'—')+'</strong><span>'+sub+'</span></div>').join('');
+    if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+(s.overdue==null?'Overdue count unavailable: some delivery dates or states are unverified. ':'')+'Overdue: verified expected date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Missing dates cannot establish overdue; PO Date filters exclude undated POs.';
     const values=[s.fully,s.outstanding,s.partial,s.unknown];let offset=0;
     const stops=values.map((n,i)=>{const start=offset;offset+=s.total?n/s.total*100:0;return colors[i]+' '+start+'% '+offset+'%';});
     el('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf1ef';el('donut-total').textContent=data?s.total.toLocaleString():'—';
     el('donut').setAttribute('aria-label','Delivery status: '+m.states.map((label,i)=>label+' '+values[i]).join(', '));
     el('legend').innerHTML=m.states.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'<b>'+values[i]+'</b></span>').join('');
     const pics=[...new Set(rows.map(r=>r.pic))].map(pic=>({pic,rows:rows.filter(r=>r.pic===pic)})).sort((a,b)=>b.rows.length-a.rows.length||a.pic.localeCompare(b.pic)),max=Math.max(1,...pics.map(p=>p.rows.length));
-    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown],label=p.pic+': '+p.rows.length+' POs; '+m.states.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+v.overdue+' overdue';return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+v.overdue+' overdue</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
+    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown],label=p.pic+': '+p.rows.length+' POs; '+m.states.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue==null?'overdue unavailable':v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue==null?'Overdue unavailable':v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
     page=Math.min(page,Math.max(0,Math.ceil(rows.length/50)-1));const visible=rows.slice(page*50,page*50+50);
     el('count').textContent='('+rows.length+')';
-    el('records').innerHTML=visible.length?visible.map(r=>'<tr><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'Unknown')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+'</td><td><span class="spp-badge '+(r.deliveryState==='Fully Delivered'?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(r.deliveryState)+'</span></td><td>'+(r.overdue?'<span class="spp-badge overdue">Overdue</span>':!r.expectedDate||r.deliveryState==='Unknown'?'Unverified':'No')+'</td></tr>').join(''):'<tr><td colspan="8">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
+    el('records').innerHTML=visible.length?visible.map(r=>'<tr><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'Unknown')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(r.deliveryState==='Fully Delivered'?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(r.deliveryState)+'</span></td><td>'+(r.overdue?'<span class="spp-badge overdue">Overdue</span>':r.overdue==null?'Unavailable':'No')+'</td></tr>').join(''):'<tr><td colspan="8">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('page-label').textContent=rows.length?(page*50+1)+'–'+(page*50+visible.length)+' of '+rows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=rows.length;
   }
   async function load(){if(!canView())return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;data=d;options();render();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
@@ -35,8 +35,18 @@
   function meanings(id,values,choices,previous){
     el(id).innerHTML=values.map(v=>'<label>'+esc(v||'(blank)')+'<select class="reg-sel" data-source="'+esc(v)+'"><option value="">Choose meaning</option>'+choices.map(([key,label])=>'<option value="'+esc(key)+'"'+(Object.hasOwn(previous,v)&&previous[v]===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>').join('');
   }
-  function statusMapping(previous=selectedValues('status-mapping')){meanings('status-mapping',sourceValues(mapping().deliveryState),m.states.map(s=>[s,s]),previous);}
-  function entityMapping(previous=selectedValues('entity-mapping')){el('entity-rules').hidden=el('import-entity').value!=='column';meanings('entity-mapping',sourceValues(Number(el('entity-column').value)),[['lsb','LSB'],['lsk','LSK'],['sp','SP']],previous);}
+  function statusMapping(previous=selectedValues('status-mapping')){
+    const raw=sourceValues(mapping().deliveryState);for(const v of raw)if(!Object.hasOwn(previous,v)){const exact=m.states.find(s=>m.norm(s)===m.norm(v));if(exact)Object.defineProperty(previous,v,{value:exact,enumerable:true});}
+    meanings('status-mapping',raw,m.states.map(s=>[s,s]),previous);
+    el('status-mapping').querySelectorAll('label').forEach(label=>label.hidden=m.states.includes(previous[label.querySelector('select').dataset.source]));
+  }
+  function entityMapping(previous=selectedValues('entity-mapping')){
+    const column=Number(el('entity-column').value),raw=sourceValues(column);for(const v of raw)if(!Object.hasOwn(previous,v)&&['LSB','LSK','SP'].includes(m.norm(v)))Object.defineProperty(previous,v,{value:m.norm(v).toLowerCase(),enumerable:true});
+    meanings('entity-mapping',raw,[['lsb','LSB'],['lsk','LSK'],['sp','SP']],previous);
+    el('entity-mapping').querySelectorAll('label').forEach(label=>label.hidden=['lsb','lsk','sp'].includes(previous[label.querySelector('select').dataset.source]));
+    el('entity-column').closest('label').hidden=column>=0;
+    el('entity-rules').hidden=el('import-entity').value!=='column'||column>=0&&raw.every(v=>['lsb','lsk','sp'].includes(previous[v]));
+  }
   function columns(config={}){
     const header=Number(el('header').value),cols=upload.rows[header-1]||[];
     el('mapping').innerHTML=upload.fields.map(([label,key])=>'<label>'+esc(label)+'<select class="reg-sel" data-field="'+key+'"><option value="-1">Choose column</option>'+cols.map((name,i)=>'<option value="'+i+'"'+(config.mapping?.[key]===i?' selected':'')+'>'+(i+1)+': '+esc(name||'(blank)')+'</option>').join('')+'</select></label>').join('');
@@ -47,7 +57,12 @@
   function showReview(d){
     upload=d;el('review-message').textContent=d.message;el('issues').textContent=(d.issues||[]).map(r=>'Row '+r.rowNumber+' ('+r.supplierPo+'): '+r.errors.join(' ')).join(' ')+(d.blocked>d.issues.length?' More rows need correction.':'');
     el('header').value=d.config.headerRow;el('date-format').value=d.config.dateFormat;el('import-entity').value=d.config.entityColumn!=null?'column':d.config.entity;
-    columns(d.config);el('column-details').open=Object.values(d.config.mapping).some(i=>i<0);el('review').hidden=false;note('Review needed. Nothing has been imported.');
+    columns(d.config);const q=d.clarifications||{columns:[],entity:!d.config.entity,dateFormat:!d.config.dateFormat,statuses:[],entityValues:[]};
+    el('import-entity').closest('label').hidden=!q.entity;el('date-format').closest('label').hidden=!q.dateFormat;
+    el('mapping').querySelectorAll('label').forEach(label=>label.hidden=!q.columns.includes(label.querySelector('select').dataset.field));
+    el('header').closest('label').hidden=true;el('column-details').open=q.columns.length>0;
+    el('save-rules').hidden=!(q.columns.length||q.entity||q.dateFormat||q.statuses.length||q.entityValues.length);
+    el('review').hidden=false;note('Clarification needed. Nothing has been imported.');
   }
   async function finish(d){
     loadVersion++;data=d;options();render();await discard();
@@ -67,7 +82,7 @@
     if(busy||!upload||!canEdit())return;busy=true;lock();note('Validating workbook and saving rules…');
     try{
       const column=el('import-entity').value==='column';
-      const d=await post('/review',{token:upload.token,confirmFormat:true,config:{entity:column?null:el('import-entity').value,entityColumn:column?Number(el('entity-column').value):null,entityMapping:column?selectedValues('entity-mapping'):null,headerRow:Number(el('header').value),dateFormat:el('date-format').value,mapping:mapping(),statusMapping:selectedValues('status-mapping')}});
+      const d=await post('/review',{token:upload.token,confirmFormat:true,config:{expectedDatesVerified:upload.config.expectedDatesVerified,entity:column?null:el('import-entity').value,entityColumn:column?Number(el('entity-column').value):null,entityMapping:column?selectedValues('entity-mapping'):null,headerRow:Number(el('header').value),dateFormat:el('date-format').value,mapping:mapping(),statusMapping:selectedValues('status-mapping')}});
       if(d.outcome==='review')showReview(d);else await finish(d);
     }catch(e){note(e.message,true);}finally{busy=false;lock();}
   }

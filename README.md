@@ -416,36 +416,35 @@ monitoring dashboard, Excel upload workflow, APIs and reporting model.
 
 Only the Supplier PO Monitoring Excel masterlist populates this dashboard. Drop
 an .xlsx workbook (maximum 10 MB) containing the exact `PO Monitoring Report`
-worksheet, with up to 10,000 data rows and 100 columns. Verified formats validate,
-import and refresh the dashboard immediately. New formats receive a brief review:
-recognized columns are suggested, delivery meanings and text date format are
-confirmed, and an entity rule is selected. Column corrections and sample rows are
-available in a collapsed details section; there is no routine preview or series
-of verification checkboxes.
+worksheet, with up to 10,000 data rows and 100 columns. Clear standard headers,
+explicit delivery states, dates and source entity values are recognized on the
+first drop. Valid records import and refresh the existing KPI cards, donut,
+Procurement PIC chart and table immediately, without a mapping/verification form.
+Filters, search and pagination remain available.
 
-An editor confirms the rules once with **Save rules & import**. Rules persist in
-`po_monitoring_formats` with the reviewer, timestamp, original headers and context.
-They include column mappings, status meanings, date format, whole-PO scope and
-expected-date semantics, plus either a verified entity column/value map or an
-explicit fixed entity for this workbook structure. A fixed entity applies to all
-future uploads of that structure; use a source entity column for mixed entities.
-Compatible reviews retain previously verified status/entity meanings even when
-those values are absent from the latest upload. No unverified production format
-is seeded from test fixtures or financial workbooks.
-Earlier monitoring imports with saved verification evidence can supply their
-already-confirmed format rules; those imports and original reviewer attribution
-remain intact. The browser uses `/api/supplier-po-performance/upload` for automatic
-processing and `/api/supplier-po-performance/review` for one-time rule confirmation.
-The earlier inspect/preview/import APIs remain compatible.
+Reusable rules persist in `po_monitoring_formats`, including their source
+headers/context, mappings, date format, status meanings and entity rules. Standard
+recognition is recorded separately from human clarification; recognizing a date
+column does not verify a delivery commitment. Earlier monitoring imports with
+saved verification evidence can still supply their already-confirmed rules.
+No rules are inferred from financial workbooks.
 
-Changed columns/context, new status/entity values, conflicting saved rules,
-invalid dates, identity conflicts and repeated workbook PO identities require
-review or source correction before any rows are saved. Unknown meanings and
-ambiguous text dates are never inferred automatically. Supplier/customer identity
-changes remain blocked to prevent overwriting a different PO. New POs are added
-directly here; existing POs update by `(entity, normalized Supplier PO number)`.
-Blank dates retain saved verified dates, and omitted POs remain stored. Formula
-cells require verified pasted values.
+If an essential value is unclear, the uploader asks only for the unresolved item:
+for example, the source entity, the meaning of one unfamiliar status, an ambiguous
+text date format, or a missing required column. Known controls remain hidden and
+the answer is remembered. Invalid source values and identity conflicts must be
+corrected before any rows are saved. A fixed entity rule applies to every future
+workbook of that structure; use an entity column for mixed entities. Repeated PO
+identities in a workbook remain blocked. The browser uses
+`/api/supplier-po-performance/upload` and `/api/supplier-po-performance/review`;
+the earlier inspect/preview/import APIs remain compatible.
+
+Date columns may be absent: PO dates remain unknown and overdue stays unavailable.
+Blank dates retain saved values, and omitted POs remain stored. An automatically
+read expected date is marked unverified unless the same saved date already has
+verified evidence or the applicable saved rule has verified delivery semantics.
+An unverified newly supplied date cannot replace that evidence with an invented
+verification. Formula cells require verified pasted values.
 
 Repeated workbook contents are recognized through their source values and
 applicable rules. A repeated import does not append another import/history batch
@@ -469,8 +468,11 @@ records share Entity, Procurement PIC, Supplier, Customer, Delivery State and
 inclusive PO Date filters. Supplier fulfilment is shown through the Supplier
 filter, delivery counts and PO details. Overdue requires a verified expected date
 strictly before the current UTC date and an Outstanding or Partially Delivered
-state. Fully Delivered and Unknown states cannot be overdue. Approval Date is
-never used as PO Date or an expected date; PO Date filters exclude undated POs.
+state. Unknown states and open POs without verified expected dates have an
+unavailable overdue value; any selection/PIC containing these also shows overdue
+as unavailable rather than zero. Fully Delivered POs cannot be overdue. Approval
+Date is never used as PO Date or an expected date; PO Date filters exclude undated
+POs.
 
 Preview tokens expire after 15 minutes and belong to the uploader. Commit runs
 atomically, checks monitoring revisions, prevents duplicate identities through a
@@ -498,15 +500,20 @@ file selection, changed-format/status review, cancellation, duplicate detection,
 KPI/chart agreement, PIC and other filters, search, pagination, error recovery and
 phone layouts. All tests import into isolated databases. No live monitoring
 import or publication has been performed.
-Final verification: all 103 automated tests passed on a temporary workspace copy,
-and the expanded Chromium script passed the drag/drop-to-dashboard workflow.
-Live database/WAL/SHM files, financial uploaders, Trading PO Margin Analysis code
-and `server.js` remained unchanged. Restart the development server to load the
-new upload endpoints; no live server restart was performed during isolated tests.
+Current validation includes first-drop automatic recognition, targeted-only
+clarifications, rule reuse, optional date columns, unavailable overdue aggregates
+and preservation of previously verified dates. The complete drag/drop-to-dashboard
+workflow is exercised in Chromium; live CRM records are never used for test imports.
+Final verification passed: all 108 automated tests and the complete isolated
+Chromium upload-to-dashboard script. The development backend was safely reloaded.
+A public-page diagnostic upload recognized its columns and requested only its
+missing entity; it was cancelled without saving. All existing rows across 21
+database tables and all financial uploader/margin code remained unchanged.
 
 Production workbook acceptance remains pending: the actual
 `Supplier PO_monitoring_20261019094339.xlsx` is still absent from the accessible
 workspace. Its columns, PIC names, status vocabulary, expected-date evidence and
 entity mappings have not been pre-verified or inferred from financial workbooks.
-On its first upload, an editor must confirm its suggested rules once; subsequent
-valid uploads of the verified format import automatically.
+A clear standard workbook imports automatically on its first drop. Only essential
+ambiguities require clarification; the actual production workbook has not been
+pre-verified using synthetic fixtures.

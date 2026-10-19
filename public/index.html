@@ -705,11 +705,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <section class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
         <section id="spp-upload" class="panel" style="padding:20px">
           <h3>Upload Supplier PO Monitoring Masterlist</h3>
-          <p class="spp-sub">Drop your workbook to update delivery performance. The <b>PO Monitoring Report</b> worksheet is recognized automatically. Verified formats import immediately; new formats or unclear values need a brief review.</p>
+          <p class="spp-sub">Drop your workbook to update delivery performance. The <b>PO Monitoring Report</b> worksheet is recognized automatically. Recognizable formats import immediately. Only unclear values need clarification.</p>
           <div id="spp-drop" class="spp-drop"><b>Drop your Excel workbook here</b><div class="spp-sub">.xlsx · maximum 10 MB · saved rules applied automatically</div><input id="spp-file" type="file" accept=".xlsx" aria-label="Choose PO Monitoring Report workbook"></div>
           <p id="spp-upload-status" class="spp-sub" role="status" aria-live="polite">Ready for your monitoring workbook.</p>
           <div id="spp-review" class="spp-preview" hidden>
-            <h4>Review workbook rules</h4><p id="spp-review-message" class="spp-sub"></p>
+            <h4>Clarify this upload</h4><p id="spp-review-message" class="spp-sub"></p>
             <div id="spp-issues" class="spp-error" role="alert"></div>
             <div class="spp-tools">
               <label>Entity rule <select id="spp-import-entity" class="reg-sel"><option value="">Choose entity rule</option><option value="column">Use workbook entity column</option><option value="lsb">All rows belong to LSB</option><option value="lsk">All rows belong to LSK</option><option value="sp">All rows belong to SP</option></select></label>
@@ -721,8 +721,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
               <label>Header row <input id="spp-header" type="number" min="1" value="1" class="reg-inp" style="width:75px"></label>
               <div id="spp-mapping" class="spp-mapping"></div><div id="spp-sample" class="spp-table-wrap"></div>
             </details>
-            <p class="spp-sub">Save these rules for future workbooks with this structure. Confirm each row represents a whole PO, the delivery meanings are correct, and expected dates are delivery commitments. A fixed entity rule applies to every future workbook with this structure; use an entity column for mixed entities. Blank dates retain saved dates; omitted POs remain stored.</p>
-            <button id="spp-save-rules" class="ten-act-btn primary">Save rules &amp; import</button>
+            <p class="spp-sub">Your answers are remembered for future uploads. A fixed entity rule applies to every workbook of this structure; use an entity column for mixed entities. Unverified delivery dates do not establish overdue. Existing records and saved dates are retained.</p>
+            <button id="spp-save-rules" class="ten-act-btn primary">Import workbook</button>
             <button id="spp-cancel" class="ten-act-btn">Cancel</button>
           </div>
         </section>

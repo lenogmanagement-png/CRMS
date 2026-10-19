@@ -33,25 +33,25 @@ const root=path.resolve(__dirname,'..');
    const result=await(await response).json();await page.waitForFunction(()=>!document.getElementById('spp-file').disabled);return result;
   }
   async function review(entity='lsb'){
-   await page.locator('#spp-import-entity').selectOption(entity);
+   if(await page.locator('#spp-import-entity').isVisible())await page.locator('#spp-import-entity').selectOption(entity);
    for(const [source,state]of [['Done','Fully Delivered'],['Awaiting','Outstanding'],['Partial','Partially Delivered'],['Unknown','Unknown']]){
-    const select=page.locator('#spp-status-mapping select[data-source="'+source+'"]');if(await select.count())await select.selectOption(state);
+    const select=page.locator('#spp-status-mapping select[data-source="'+source+'"]');if(await select.isVisible())await select.selectOption(state);
    }
    const response=page.waitForResponse(r=>r.url().endsWith('/api/supplier-po-performance/review')&&r.request().method()==='POST');await page.locator('#spp-save-rules').click();const result=await(await response).json();await page.waitForFunction(()=>!document.getElementById('spp-file').disabled);return result;
   }
   const first=await choose(buffer,true);assert.equal(first.outcome,'review');assert.equal(await page.locator('#spp-review').isVisible(),true);
-  assert.equal(await page.locator('#spp-mapping select').count(),7);assert.equal(await page.locator('#spp-column-details').getAttribute('open'),null);
+  assert.equal(await page.locator('#spp-mapping select').count(),7);assert.equal(await page.locator('#spp-column-details').getAttribute('open'),null);assert.equal(await page.locator('#spp-date-format').isVisible(),false);
   await page.setViewportSize({width:390,height:844});await page.locator('#spp-save-rules').scrollIntoViewIfNeeded();
-  for(const id of ['import-entity','date-format','save-rules'])assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'Review control fits phone: '+id);
+  for(const id of ['import-entity','save-rules'])assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'Review control fits phone: '+id);
   fs.mkdirSync('/tmp/spp-browser-artifacts',{recursive:true});await page.screenshot({path:'/tmp/spp-browser-artifacts/mobile-review.png'});await page.setViewportSize({width:1440,height:1000});
   assert.deepEqual(protectedData(),baseline);assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_records').get().n,0);
   assert.equal((await review()).outcome,'imported');assert.equal(await page.locator('#spp-review').isVisible(),false);assert.match(await page.locator('#spp-upload-status').innerText(),/Imported 4 new POs/);
-  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','1','2','1','3']);
-  await page.locator('#spp-pic').selectOption('Alex');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['2','1','1','0','1']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Outstanding 1/);assert.equal(await page.locator('#spp-pic-chart .spp-pic-row').count(),1);
+  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','1','2','1','Unavailable']);
+  await page.locator('#spp-pic').selectOption('Alex');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['2','1','1','0','Unavailable']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Outstanding 1/);assert.equal(await page.locator('#spp-pic-chart .spp-pic-row').count(),1);
   await page.locator('#spp-reset').click();await page.locator('#spp-supplier').selectOption('Supplier B');assert.equal(await page.locator('#spp-records tr').count(),1);await page.locator('#spp-reset').click();await page.locator('#spp-customer').selectOption('Customer B');assert.equal(await page.locator('#spp-donut-total').innerText(),'1');
-  await page.locator('#spp-reset').click();await page.locator('#spp-state').selectOption('Overdue');assert.equal(await page.locator('#spp-donut-total').innerText(),'3');await page.locator('#spp-reset').click();await page.locator('#spp-from').fill('2026-02-01');assert.equal(await page.locator('#spp-donut-total').innerText(),'0');
-  await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('PO-3');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','0','1','1']);await page.locator('#spp-reset').click();
-  await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-kpis').textContent.includes('Total Supplier POs')&&document.getElementById('spp-count').textContent==='(4)');assert.equal(await page.locator('#spp-kpis strong').last().innerText(),'3');
+  await page.locator('#spp-reset').click();await page.locator('#spp-state').selectOption('Overdue');assert.equal(await page.locator('#spp-donut-total').innerText(),'0');await page.locator('#spp-reset').click();await page.locator('#spp-from').fill('2026-02-01');assert.equal(await page.locator('#spp-donut-total').innerText(),'0');
+  await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('PO-3');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','0','1','Unavailable']);await page.locator('#spp-reset').click();
+  await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-kpis').textContent.includes('Total Supplier POs')&&document.getElementById('spp-count').textContent==='(4)');assert.equal(await page.locator('#spp-kpis strong').last().innerText(),'Unavailable');
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#spp-refresh').isVisible(),true);assert.ok(await page.locator('#v-supplier-po-performance').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
   for(const id of ['entity','pic','supplier','customer','state','from','to','search','file']){
    assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=100;}),'Mobile control must fit the viewport: '+id);
@@ -69,15 +69,15 @@ const root=path.resolve(__dirname,'..');
   assert.equal(invalid.outcome,'review');assert.match(await page.locator('#spp-issues').innerText(),/Row 3.*invalid/);assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_records').get().n,4);assert.equal(importCount(),1);
   await page.locator('#spp-cancel').click();await page.waitForFunction(()=>document.getElementById('spp-review').hidden&&!document.getElementById('spp-file').disabled);assert.match(await page.locator('#spp-upload-status').innerText(),/cancelled/);
   const update=await choose(await monitoringFile([['PO-2','Supplier A','Customer A','Cara','','','Done']]),true);assert.equal(update.outcome,'imported');assert.equal(await page.locator('#spp-review').isVisible(),false);
-  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','2','1','1','2']);
+  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','2','1','1','Unavailable']);
   await page.locator('#spp-pic').selectOption('Cara');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','1','0','0','0']);
   assert.match(await page.locator('#spp-records').innerText(),/2026-01-01\s+2026-01-20/);assert.equal(db.prepare('SELECT count(*) n FROM po_monitoring_revisions').get().n,1);await page.locator('#spp-reset').click();
-  assert.equal((await choose(buffer,true)).outcome,'duplicate');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','2','1','1','2']);assert.equal(importCount(),2);
+  assert.equal((await choose(buffer,true)).outcome,'duplicate');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['4','2','1','1','Unavailable']);assert.equal(importCount(),2);
   const extra=[['PO-1','Supplier C','Customer C','Unassigned fixture','','','Unknown','SP'],...Array.from({length:51},(_,i)=>['PAGE-'+String(i+1).padStart(2,'0'),'Supplier C','Customer C','Dina','2026-01-01','2026-01-20','Awaiting','SP'])];
   const changedFormat=await choose(await monitoringFile(extra,'PO Monitoring Report',true));assert.equal(changedFormat.outcome,'review');assert.equal(await page.locator('#spp-import-entity').inputValue(),'column');assert.equal((await review('column')).summary.added,52);
-  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['56','2','52','1','53']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Unknown 1/);
+  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['56','2','52','1','Unavailable']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Unknown 1/);
   assert.equal(await page.locator('#spp-records tr').count(),50);await page.locator('#spp-next').click();assert.equal(await page.locator('#spp-records tr').count(),6);await page.locator('#spp-prev').click();assert.equal(await page.locator('#spp-records tr').count(),50);
-  await page.locator('#spp-entity').selectOption('sp');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['52','0','51','0','51']);
+  await page.locator('#spp-entity').selectOption('sp');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['52','0','51','0','Unavailable']);
   await page.locator('#spp-state').selectOption('Unknown');assert.equal(await page.locator('#spp-donut-total').innerText(),'1');assert.match(await page.locator('#spp-records').innerText(),/PO-1/);
   await page.locator('#spp-from').fill('2026-01-01');assert.equal(await page.locator('#spp-donut-total').innerText(),'0');
   await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('Dina');assert.equal(await page.locator('#spp-donut-total').innerText(),'51');assert.equal(await page.locator('#spp-pic-chart .spp-pic-row').count(),1);
@@ -90,13 +90,21 @@ const root=path.resolve(__dirname,'..');
   assert.match(await page.locator('#spp-issues').innerText(),/Shipped/);await page.locator('#spp-status-mapping select[data-source="Shipped"]').selectOption('Fully Delivered');assert.equal((await review('column')).summary.updated,1);
   const combined=await choose(await monitoringFile([['PAGE-03','Supplier C','Customer C','Frank','2026-01-01','2026-01-20','Awaiting','SP'],['PAGE-04','Supplier C','Customer C','Frank','2026-01-01','2026-01-20','Shipped','SP']],'PO Monitoring Report',true),true);
   assert.equal(combined.outcome,'imported');assert.equal(combined.summary.updated,2);assert.equal(await page.locator('#spp-review').isVisible(),false);await page.locator('#spp-pic').selectOption('Frank');
-  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['2','1','1','0','1']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Fully Delivered 1, Outstanding 1/);await page.locator('#spp-reset').click();
+  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['2','1','1','0','Unavailable']);assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Fully Delivered 1, Outstanding 1/);await page.locator('#spp-reset').click();
   await ctx.route('**/api/supplier-po-performance',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Temporary monitoring test failure"}'}));await page.locator('#spp-refresh').click();
   await page.waitForFunction(()=>document.getElementById('spp-quality').textContent.includes('Temporary monitoring test failure'));assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['—','—','—','—','—']);
   await ctx.unroute('**/api/supplier-po-performance');await page.locator('#spp-refresh').click();await page.waitForFunction(()=>document.getElementById('spp-count').textContent==='(56)');
+  // A clear, previously unseen standard export imports on the first drop.
+  const standard=new ExcelJS.Workbook(),standardSheet=standard.addWorksheet('PO Monitoring Report');standardSheet.addRow(['Standard monitoring export']);
+  standardSheet.addRow([...sheet.getRow(1).values.slice(1),'Entity']);standardSheet.addRow(['AUTO-FIRST','Auto Supplier','Auto Customer','Auto PIC','2026-01-01','','Outstanding','LSK']);
+  const standardBytes=Buffer.from(await standard.xlsx.writeBuffer()),beforeStandard=importCount();
+  const automatic=await choose(standardBytes,true);assert.equal(automatic.outcome,'imported');assert.equal(automatic.summary.added,1);assert.equal(await page.locator('#spp-review').isVisible(),false);
+  await page.locator('#spp-pic').selectOption('Auto PIC');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','1','0','Unavailable']);
+  assert.match(await page.locator('#spp-donut').getAttribute('aria-label'),/Outstanding 1/);assert.match(await page.locator('#spp-pic-chart').innerText(),/Overdue unavailable/);assert.match(await page.locator('#spp-records').innerText(),/AUTO-FIRST/);
+  assert.equal((await choose(standardBytes,true)).outcome,'duplicate');assert.equal(importCount(),beforeStandard+1);await page.locator('#spp-reset').click();
   const viewer=await context('viewer@e.com'),vp=await viewer.newPage();await vp.goto(base);await vp.locator('[data-v="supplier-po-performance"]').click();assert.equal(await vp.locator('#spp-upload').isVisible(),false);
   const denied=await context('denied@e.com'),dp=await denied.newPage();await dp.goto(base);assert.equal(await dp.locator('[data-v="supplier-po-performance"]').isVisible(),false);
   assert.deepEqual(protectedData(),baseline);assert.deepEqual(errors,[]);
-  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, one-time rules, automatic drag/drop-to-dashboard, changed-format review, blocked imports, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
+  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, targeted clarification, first-drop automatic recognition, unverified overdue availability, automatic drag/drop-to-dashboard, changed-format review, blocked imports, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -73,7 +73,7 @@ module.exports=function(app,db,admin){
       if(!Number.isInteger(b.headerRow)||b.headerRow<1||b.headerRow>=p.rows.length||p.rows.length-b.headerRow>10000)throw new Error('Choose a valid header row with up to 10,000 data rows.');
       if(!['ISO','DMY','MDY'].includes(b.dateFormat))throw new Error('Select the verified date format.');
       const width=p.rows[b.headerRow-1].length,indexes=[];
-      for(const [label,key]of fields){const i=b.mapping?.[key];if(!Number.isInteger(i)||i<0||i>=width)throw new Error('Map '+label+'.');indexes.push(i);}
+      for(const [label,key]of fields){const i=b.mapping?.[key];if(['poDate','expectedDate'].includes(key)&&i===-1)continue;if(!Number.isInteger(i)||i<0||i>=width)throw new Error('Map '+label+'.');indexes.push(i);}
       if(columnEntity){if(!Number.isInteger(b.entityColumn)||b.entityColumn<0||b.entityColumn>=width)throw new Error('Map the entity column.');indexes.push(b.entityColumn);}
       if(new Set(indexes).size!==indexes.length)throw new Error('Map each source column only once.');
       if(b.confirmMappings!==true||b.confirmWholePo!==true||b.confirmDates!==true||typeof b.evidence!=='string'||!b.evidence.trim()||b.evidence.length>1000)throw new Error('Confirm column meanings, one row per whole PO, expected-date verification and a verification reference before previewing.');
@@ -101,12 +101,13 @@ module.exports=function(app,db,admin){
         // Blank dates retain previously verified dates; never silently erase values.
         if(!String(d.poDate).trim())monitoring.poDate=previous?.poDate||null;
         if(!String(d.expectedDate).trim())monitoring.expectedDate=previous?.expectedDate||null;
+        monitoring.expectedDateVerified=!!monitoring.expectedDate&&(b.expectedDatesVerified!==false||monitoring.expectedDate===previous?.expectedDate&&previous?.verified===true&&previous?.expectedDateVerified!==false);
         if(monitoring.poDate&&monitoring.expectedDate&&monitoring.expectedDate<monitoring.poDate)errors.push('Retained dates conflict with the supplied dates.');
         const comparable=value=>JSON.stringify(Object.fromEntries(Object.keys(monitoring).map(k=>[k,value?.[k]??null])));
         return [{rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':comparable(previous)===comparable(monitoring)?'unchanged':'update',sourceCells:cells}];
       });
       if(!plan.length)throw new Error('No data rows found.');
-      p.plan=plan;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,evidence:b.evidence.trim()};
+      p.plan=plan;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,expectedDatesVerified:b.expectedDatesVerified!==false,evidence:b.evidence.trim()};
       return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length}};
   }
   app.post('/api/supplier-po-performance/preview',admin.requirePerm('tenders'),(req,res)=>{
@@ -162,7 +163,7 @@ module.exports=function(app,db,admin){
   const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;
   const trimmed=row=>{const r=row.map(v=>model.norm(v));while(r.length&&!r.at(-1))r.pop();return r;};
   const signature=(p,headerRow)=>hash(p.rows.slice(0,headerRow).map(trimmed));
-  const rules=config=>Object.fromEntries(['entity','entityColumn','entityMapping','headerRow','mapping','dateFormat','statusMapping'].map(k=>[k,config[k]??null]));
+  const rules=config=>({...Object.fromEntries(['entity','entityColumn','entityMapping','headerRow','mapping','dateFormat','statusMapping'].map(k=>[k,config[k]??null])),expectedDatesVerified:config.expectedDatesVerified!==false});
   function historicalFormats(p){
     const found=new Map();
     for(const prior of db.prepare('SELECT id,source_json,user_email,imported_at FROM po_monitoring_imports ORDER BY rowid DESC').all()){
@@ -215,19 +216,51 @@ module.exports=function(app,db,admin){
     for(const [,key]of fields){const indexes=columns.flatMap((v,i)=>aliases[key].includes(label(v))?[i]:[]);mapping[key]=indexes.length===1?indexes[0]:-1;}
     const entityIndexes=columns.flatMap((v,i)=>aliases.entity.includes(label(v))?[i]:[]);
     const entityColumn=config?.entityColumn??(entityIndexes.length===1?entityIndexes[0]:null);
-    const result={headerRow,mapping:config?.mapping||mapping,entity:config?.entity||'',entityColumn,entityMapping:config?.entityMapping||{},dateFormat:config?.dateFormat||'',statusMapping:config?.statusMapping||{}};
+    const result={headerRow,mapping:config?.mapping||mapping,entity:config?.entity||'',entityColumn,entityMapping:config?.entityMapping||{},dateFormat:config?.dateFormat||'',statusMapping:config?.statusMapping||{},expectedDatesVerified:config?config.expectedDatesVerified!==false:false};
     result.statusMapping={...result.statusMapping};result.entityMapping={...result.entityMapping};
     for(const raw of values(p,result.mapping.deliveryState,headerRow))if(!Object.hasOwn(result.statusMapping,raw)){const state=model.states.find(s=>model.norm(s)===model.norm(raw));if(state)Object.defineProperty(result.statusMapping,raw,{value:state,enumerable:true,writable:true});}
     if(entityColumn!=null)for(const raw of values(p,entityColumn,headerRow))if(!Object.hasOwn(result.entityMapping,raw)&&['LSB','LSK','SP'].includes(model.norm(raw)))Object.defineProperty(result.entityMapping,raw,{value:model.norm(raw).toLowerCase(),enumerable:true,writable:true});
     if(!result.dateFormat){
       const dates=p.rows.slice(headerRow).flatMap(r=>[r[result.mapping.poDate],r[result.mapping.expectedDate]]).filter(v=>v!=null&&String(v).trim());
-      if(dates.every(v=>model.date(v,'ISO',p.date1904)))result.dateFormat='ISO';
+      if(dates.every(v=>typeof v==='number'||/^\d{4}-\d{2}-\d{2}$/.test(String(v).trim())))result.dateFormat='ISO';
       else{const formats=['DMY','MDY'].filter(f=>dates.every(v=>model.date(v,f,p.date1904)));if(formats.length===1)result.dateFormat=formats[0];}
     }
     return result;
   }
   function review(p,token,message,config,plan){
-    return {outcome:'review',token,message,fields,rows:p.rows,config:suggestions(p,config),issues:(plan?.rows||[]).filter(r=>r.errors.length).slice(0,8).map(r=>({rowNumber:r.rowNumber,supplierPo:r.supplierPo,errors:r.errors})),blocked:plan?.summary.blocked||0};
+    const proposed=suggestions(p,config),clarifications={
+      columns:fields.filter(([,k])=>!['poDate','expectedDate'].includes(k)&&proposed.mapping[k]<0).map(([,k])=>k),
+      entity:proposed.entityColumn==null&&!['lsb','lsk','sp'].includes(proposed.entity),
+      entityValues:proposed.entityColumn!=null?values(p,proposed.entityColumn,proposed.headerRow).filter(v=>!['lsb','lsk','sp'].includes(proposed.entityMapping[v])):[],
+      statuses:values(p,proposed.mapping.deliveryState,proposed.headerRow).filter(v=>!model.states.includes(proposed.statusMapping[v])),
+      dateFormat:!proposed.dateFormat
+    };
+    return {outcome:'review',token,message,fields,rows:p.rows,config:proposed,clarifications,issues:(plan?.rows||[]).filter(r=>r.errors.length).slice(0,8).map(r=>({rowNumber:r.rowNumber,supplierPo:r.supplierPo,errors:r.errors})),blocked:plan?.summary.blocked||0};
+  }
+  function conflictingRules(matches){
+    const configs=matches.map(f=>f.config),config=JSON.parse(JSON.stringify(configs[0]));
+    const differs=read=>new Set(configs.map(c=>JSON.stringify(read(c)))).size>1;
+    if(differs(c=>[c.entity,c.entityColumn])){config.entity='';config.entityColumn=null;}
+    if(differs(c=>c.dateFormat))config.dateFormat='';
+    for(const [,key]of fields)if(differs(c=>c.mapping[key]))config.mapping[key]=-1;
+    for(const key of ['statusMapping','entityMapping'])for(const raw of new Set(configs.flatMap(c=>Object.keys(c[key]||{}))))if(differs(c=>c[key]?.[raw]))delete config[key]?.[raw];
+    return config;
+  }
+  function saveFormat(req,p,config,token,recognition){
+    const plan=buildPlan(p,trusted(config,token));
+    if(plan.summary.blocked)return review(p,token,'Correct only the flagged values, then try again. Nothing has been imported.',p.config,plan);
+    const sig=signature(p,p.config.headerRow),savedRules=retainVerifiedMeanings(sig,rules(p.config)),id=hash(stable({signature:sig,config:savedRules}));
+    p.config={...p.config,...savedRules};
+    const format={id,signature:sig,config:{...savedRules,evidence:config.evidence,recognition,headers:p.rows[savedRules.headerRow-1],context:p.rows.slice(0,savedRules.headerRow-1)}};
+    p.contentHash=contentHash(p,savedRules);p.formatId=id;
+    return commit(req,p,{format,automatic:true});
+  }
+  function recognize(req,p,token,previous){
+    const config={...suggestions(p,previous),evidence:previous?.evidence||'Standard monitoring headers and explicit values recognized automatically; delivery commitments unverified.'};
+    let plan;
+    try{plan=buildPlan(p,trusted(config,token));}catch{}
+    if(plan&&!plan.summary.blocked)return saveFormat(req,p,config,token,'standard_headers');
+    return review(p,token,'Please clarify only the items below. Nothing has been imported.',config,plan);
   }
   function knownDuplicate(p,config){
     p.contentHash=contentHash(p,config);
@@ -241,16 +274,15 @@ module.exports=function(app,db,admin){
       const inspected=await inspect(req),p=owned(req,inspected.token),formats=db.prepare('SELECT * FROM po_monitoring_formats ORDER BY rowid DESC').all();
       let matches=formats.map(f=>({...f,config:JSON.parse(f.config_json)})).filter(f=>f.signature===signature(p,f.config.headerRow));
       if(!matches.length)matches=historicalFormats(p);
-      if(!matches.length)return res.json(review(p,inspected.token,'New workbook format. Confirm these rules once to enable automatic imports.'));
-      if(new Set(matches.filter(f=>f.config.entityColumn==null).map(f=>f.config.entity)).size>1)return res.json(review(p,inspected.token,'More than one verified rule fits this workbook. Confirm the entity and meanings for this upload.'));
+      if(!matches.length)return res.json(recognize(req,p,inspected.token));
+      if(new Set(matches.filter(f=>f.config.entityColumn==null).map(f=>f.config.entity)).size>1)return res.json(review(p,inspected.token,'Which entity does this workbook belong to?',conflictingRules(matches)));
       const candidates=[];
       for(const f of matches){try{const plan=buildPlan(p,trusted(f.config,inspected.token));if(!plan.summary.blocked)candidates.push({format:f,plan});}catch{}}
       if(!candidates.length){
-        const config=matches[0].config;let plan;try{plan=buildPlan(p,trusted(config,inspected.token));}catch{}
-        return res.json(review(p,inspected.token,'Some values need review. Nothing has been imported.',config,plan));
+        return res.json(recognize(req,p,inspected.token,matches[0].config));
       }
       const effects=new Set(candidates.map(c=>JSON.stringify(c.plan.rows.map(r=>[r.entity,r.supplierPo,r.monitoring]))));
-      if(effects.size!==1)return res.json(review(p,inspected.token,'More than one verified rule fits this workbook. Confirm the entity and meanings for this upload.'));
+      if(effects.size!==1)return res.json(review(p,inspected.token,'Saved rules disagree. Clarify only the differing items below.',conflictingRules(candidates.map(c=>c.format))));
       const chosen=candidates[0].format,duplicate=knownDuplicate(p,chosen.config);if(duplicate)return res.json(duplicate);
       buildPlan(p,trusted(chosen.config,inspected.token));p.formatId=chosen.id;
       res.json(commit(req,p,{format:chosen.previousImportId?chosen:null,automatic:true}));
@@ -260,14 +292,8 @@ module.exports=function(app,db,admin){
     try{
       const b=req.body||{},p=owned(req,b.token);if(p.result)return res.json({...p.result,...dashboard()});
       if(b.confirmFormat!==true)throw new Error('Confirm the workbook rules before importing.');
-      const config={...b.config,evidence:'Workbook rules confirmed by '+req.user.email+' at '+new Date().toISOString()};
-      const plan=buildPlan(p,trusted(config,b.token));
-      if(plan.summary.blocked)return res.json(review(p,b.token,'Correct the flagged rows or rules, then try again. Nothing has been imported.',p.config,plan));
-      const sig=signature(p,p.config.headerRow),savedRules=retainVerifiedMeanings(sig,rules(p.config)),id=hash(stable({signature:sig,config:savedRules}));
-      p.config={...p.config,...savedRules};
-      const format={id,signature:sig,config:{...savedRules,evidence:config.evidence,headers:p.rows[savedRules.headerRow-1],context:p.rows.slice(0,savedRules.headerRow-1)}};
-      p.contentHash=contentHash(p,savedRules);p.formatId=id;
-      res.json(commit(req,p,{format,automatic:true}));
+      const config={...b.config,expectedDatesVerified:b.config?.expectedDatesVerified===true,evidence:'Monitoring clarification supplied by '+req.user.email+' at '+new Date().toISOString()};
+      res.json(saveFormat(req,p,config,b.token,'clarified'));
     }catch(e){fail(res,e);}
   });
 };

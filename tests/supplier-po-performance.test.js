@@ -168,7 +168,7 @@ test('conflicting saved entity rules prompt review and format verification is at
  assert.equal((await f.review(initial)).status,400);assert.equal(f.db.prepare('SELECT count(*) n FROM po_monitoring_formats').get().n,0);assert.equal((await f.req()).data.records.length,0);
  f.db.exec('DROP TRIGGER monitoring_format_audit_failure');assert.equal((await f.review(initial)).status,200);
  const second=(await f.req('/inspect',await workbook([row('OTHER')]))).data;assert.equal((await f.review(second,{entity:'lsk'})).status,200);
- const ambiguous=await f.upload([row('NEW')]);assert.equal(ambiguous.data.outcome,'review');assert.match(ambiguous.data.message,/More than one verified rule/);assert.equal((await f.req()).data.records.length,2);
+ const ambiguous=await f.upload([row('NEW')]);assert.equal(ambiguous.data.outcome,'review');assert.equal(ambiguous.data.clarifications.entity,true);assert.deepEqual(ambiguous.data.clarifications.statuses,[]);assert.equal((await f.req()).data.records.length,2);
 });
 test('previous manual imports are recognized without rewriting history or undoing subsequent deliveries',async t=>{
  const f=await fixture(t,undefined,true);const old=await f.save(await f.preview([row()]));await f.save(await f.preview([row('PO-1','Done')]));
@@ -184,4 +184,36 @@ test('new rule reviews retain previously verified meanings even when a workbook 
  await f.review((await f.upload([row('PO-2','In transit')])).data,{statusMapping:{'In transit':'Partially Delivered'}});
  const mixed=await f.upload([row('PO-3'),row('PO-4','In transit')]);assert.equal(mixed.data.outcome,'imported');assert.equal(mixed.data.summary.added,2);
  assert.equal((await f.upload([row()])).data.outcome,'duplicate');
+});
+test('a standard monitoring workbook imports on its first drop with no review and no invented overdue count',async t=>{
+ const f=await fixture(t,undefined,true),append=s=>{s.getCell('H1').value='Entity';s.getCell('H2').value='LSB';};
+ const initial=await f.upload([row('AUTO','Outstanding')],append);assert.equal(initial.status,200);assert.equal(initial.data.outcome,'imported');assert.equal(initial.data.summary.added,1);
+ const record=initial.data.records[0];assert.equal(record.expectedDate,'2026-01-20');assert.equal(record.expectedDateVerified,false);assert.equal(record.overdue,null);assert.equal(m.summarize(initial.data.records).overdue,null);
+ const format=JSON.parse(f.db.prepare('SELECT config_json FROM po_monitoring_formats').get().config_json);assert.equal(format.recognition,'standard_headers');assert.equal(format.expectedDatesVerified,false);
+ assert.equal((await f.upload([row('AUTO','Outstanding')],append)).data.outcome,'duplicate');
+ const changed=await f.upload([row('AUTO','Fully Delivered')],append);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.summary.updated,1);assert.equal(changed.data.records[0].overdue,false);
+ assert.equal((await f.req('/imports')).data.imports.length,2);
+});
+test('clarifications ask only for the unresolved entity, status or date format and remember the answer',async t=>{
+ const f=await fixture(t,undefined,true);const missingEntity=(await f.upload([row('NO-ENTITY','Outstanding')])).data;
+ assert.deepEqual(missingEntity.clarifications,{columns:[],entity:true,entityValues:[],statuses:[],dateFormat:false});
+ await f.review(missingEntity,{statusMapping:missingEntity.config.statusMapping});assert.equal((await f.upload([row('NEXT','Outstanding')])).data.outcome,'imported');
+ const newStatus=(await f.upload([row('NEXT','In transit')])).data;assert.deepEqual(newStatus.clarifications,{columns:[],entity:false,entityValues:[],statuses:['In transit'],dateFormat:false});
+ const columns=s=>{s.getCell('H1').value='Entity';s.getCell('H2').value='SP';};
+ const ambiguous=row('DATE','Outstanding');ambiguous[4]='01/02/2026';ambiguous[5]='03/04/2026';const dates=(await f.upload([ambiguous],columns)).data;
+ assert.deepEqual(dates.clarifications,{columns:[],entity:false,entityValues:[],statuses:[],dateFormat:true});assert.equal((await f.req()).data.records.length,2);
+});
+test('missing date columns do not prevent monitoring imports or turn unknown overdue into zero',async t=>{
+ const f=await fixture(t,undefined,true);const uploaded=await f.upload([row('UNDATED','Outstanding')],s=>{s.getCell('E1').value='Other reference';s.getCell('F1').value='Other note';s.getCell('E2').value='REF';s.getCell('F2').value='Pending';s.getCell('H1').value='Entity';s.getCell('H2').value='LSK';});
+ assert.equal(uploaded.data.outcome,'imported');assert.equal(uploaded.data.records[0].poDate,null);assert.equal(uploaded.data.records[0].expectedDate,null);assert.equal(uploaded.data.records[0].overdue,null);
+});
+test('overdue availability preserves existing verified evidence and reports mixed selections as unavailable',()=>{
+ const obs=[{id:'verified',entity:'lsb',data:{supplierPo:'VERIFIED',monitoring:{verified:true,expectedDate:'2026-01-20',deliveryState:'Outstanding'}}},{id:'unverified',entity:'lsb',data:{supplierPo:'UNVERIFIED',monitoring:{verified:true,expectedDate:'2026-01-20',expectedDateVerified:false,deliveryState:'Outstanding'}}}];
+ const rows=m.records(obs,'2026-10-19').records;assert.equal(rows[0].overdue,true);assert.equal(rows[1].overdue,null);assert.equal(m.summarize(rows).overdue,null);assert.equal(m.summarize(m.filter(rows,{search:'VERIFIED',state:'Overdue'})).overdue,1);
+});
+test('automatic uploads preserve unchanged verified dates but do not verify a newly supplied delivery date',async t=>{
+ const f=await fixture(t,undefined,true);await f.save(await f.preview([row()]));const entity=s=>{s.getCell('H1').value='Entity';s.getCell('H2').value='LSB';};
+ const same=await f.upload([row('PO-1','Outstanding')],entity);assert.equal(same.data.outcome,'duplicate');assert.equal(same.data.records[0].expectedDateVerified,true);assert.equal(same.data.records[0].overdue,true);
+ const changed=await f.upload([row('PO-1','Outstanding','2026-01-21')],entity);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.records[0].expectedDateVerified,false);assert.equal(changed.data.records[0].overdue,null);
+ const history=(await f.req('/records/'+changed.data.records[0].id+'/history')).data.versions;assert.equal(history[1].data.monitoring.expectedDate,'2026-01-20');assert.equal(history[1].data.monitoring.expectedDateVerified,true);
 });
