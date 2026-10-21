@@ -7,7 +7,7 @@ test('complete CRM restart preserves confirmed margin reviews, allocations and d
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'po-margin-runtime-'));let child;
   const stop=async()=>{if(!child||child.exitCode!==null||child.signalCode!==null)return;const exited=once(child,'exit');child.kill('SIGTERM');await exited;};
   t.after(async()=>{await stop();fs.rmSync(folder,{recursive:true,force:true});});
-  for(const name of ['server.js','admin.js','equipment.js','equipment-rates.js','equipment-rate-workbook.js','customer-po.js','supplier-po.js', 'supplier-po-performance.js','trading-po-margin.js','trading-po-margin-model.js'])fs.copyFileSync(path.join(root,name),path.join(folder,name));
+  for(const name of ['bapteec-bom.js','server.js','admin.js','equipment.js','equipment-rates.js','equipment-rate-workbook.js','customer-po.js','supplier-po.js', 'supplier-po-performance.js','trading-po-margin.js','trading-po-margin-model.js'])fs.copyFileSync(path.join(root,name),path.join(folder,name));
   fs.symlinkSync(path.join(root,'public'),path.join(folder,'public'),'dir');fs.symlinkSync(path.join(root,'node_modules'),path.join(folder,'node_modules'),'dir');
   const source=new Database(path.join(root,'crm.db'),{readonly:true});try{await source.backup(path.join(folder,'crm.db'));}finally{source.close();}
   let db=new Database(path.join(folder,'crm.db'));db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run('margin-runtime@example.com','Margin test',JSON.stringify({tenders:{view:true,edit:true},admin:{view:false,edit:false}}),1,'before','before');db.close();

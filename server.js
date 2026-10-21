@@ -124,6 +124,7 @@ require("./supplier-po")(app, db, admin);
 require("./supplier-po-performance")(app, db, admin);
 require("./trading-po-margin")(app, db, admin);
 require("./equipment")(app, admin, db);
+require("./bapteec-bom")(app, db, admin);
 
 // ---- Tenders ------------------------------------------------------------
 

@@ -17,7 +17,7 @@ const MODULES = [
   { id: "proposals", label: "Proposals" },
   { id: "tenders", label: "Tenders & Trading" },
   { id: "visits", label: "Client Visits" },
-  { id: "equipment", label: "Equipment Management" },
+  { id: "equipment", label: "Database Management" },
   { id: "admin", label: "Admin" },
 ];
 const MODULE_IDS = MODULES.map((m) => m.id);

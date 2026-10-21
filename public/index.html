@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>LENOG Group CRM</title>
 <link rel="stylesheet" href="/equipment.css">
+<link rel="stylesheet" href="/bapteec-bom.css">
 <link rel="stylesheet" href="/supplier-po.css">
 <link rel="stylesheet" href="/trading-po-margin.css">
 <link rel="stylesheet" href="/supplier-po-performance.css">
@@ -656,8 +657,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" data-v="visits"><i class="ti ti-map-pin"></i>Client Visits</div>
     <div class="nav-gl">Delivery</div>
     <div class="ni" data-v="projects"><i class="ti ti-briefcase"></i>Projects</div>
-    <div class="nav-gl">Equipment Management</div>
+    <div class="nav-gl">Database Management</div>
     <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment Rental Rate</span></div>
+    <div class="ni" data-v="bapteec-bom"><i class="ti ti-database"></i><span>BAPTEEC BOM Summary</span></div>
     <div class="nav-gl">Analytics</div>
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading Performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender Performance</div>
@@ -732,6 +734,22 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
 
 
+      <div id="v-bapteec-bom" class="view">
+        <div class="ph"><h2>BAPTEEC BOM Summary</h2><p>Shared component masterlist across all entities</p></div>
+        <section class="panel"><div id="bom-stats" class="bom-stats"></div></section>
+        <section class="panel"><h3>Component distribution by Part Name</h3><p>Counts reflect the current search and filters.</p><div id="bom-chart" aria-label="Component distribution chart"></div></section>
+        <section class="panel bom-edit"><h3>Import BOM masterlist</h3>
+          <p>Drop an .xlsx workbook with a BOM worksheet and headers on row 3. Blank TAG No. and Remark are allowed.</p>
+          <div id="bom-drop" class="equipment-drop"><label>Drop Excel here or choose a file <input id="bom-file" type="file" accept=".xlsx"></label></div>
+          <p>Matching: Serial + Drawing + Model + Part Name + Part No. (case and whitespace normalized). Identity changes add records; omitted records remain. All changes retain history.</p>
+          <div id="bom-preview" hidden><h3>Import review</h3><p id="bom-summary"></p><div id="bom-errors" role="alert"></div><div class="bom-scroll"><table class="reg-table"><thead><tr><th>Row</th><th>Action</th><th>Serial No.</th><th>Part Name</th><th>Part No.</th><th>Materials</th><th>TAG No.</th><th>Remark</th></tr></thead><tbody id="bom-preview-rows"></tbody></table></div><button id="bom-confirm" class="ten-act-btn primary">Confirm import</button> <button id="bom-cancel" class="ten-act-btn">Cancel</button></div>
+        </section>
+        <p id="bom-status" role="status" aria-live="polite"></p>
+        <section class="panel"><div class="bom-toolbar"><label>Search records <input id="bom-search" class="reg-inp" type="search" placeholder="Search all BOM fields"></label><button id="bom-refresh" class="ten-act-btn">Refresh</button><button id="bom-reset" class="ten-act-btn">Clear filters</button></div><div id="bom-filters" class="bom-filters"></div><p id="bom-count">Loading BOM…</p>
+        <div class="bom-scroll"><table class="reg-table" aria-label="BAPTEEC BOM records"><thead><tr><th>No.</th><th>Serial No.</th><th>Drawing No.</th><th>TAG No.</th><th>Model No.</th><th>Part Name</th><th>Part No.</th><th>Materials</th><th>Remark</th><th>History</th></tr></thead><tbody id="bom-rows"></tbody></table></div><div class="bom-toolbar"><button id="bom-prev" class="ten-act-btn">Previous</button><span id="bom-page"></span><button id="bom-next" class="ten-act-btn">Next</button></div></section>
+        <section class="panel"><h3>Import history</h3><div class="bom-scroll"><table class="reg-table"><thead><tr><th>Workbook</th><th>Imported</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="bom-imports"></tbody></table></div></section>
+        <dialog id="bom-history"><button id="bom-history-close" class="ten-act-btn">Close</button><h3>Component revision history</h3><div id="bom-history-content"></div></dialog>
+      </div>
       <div id="v-equipment-rates" class="view">
         <div class="ph"><div><h2>Machinery &amp; Equipment Rental Rate</h2><p>Shared supplier quotations across LSB, LSK and SP. RM0 is retained as unavailable; only positive rates enter lowest-price comparisons.</p></div></div>
         <section class="panel equipment-upload" aria-labelledby="equipment-rates-upload-title">
@@ -4837,9 +4855,9 @@ body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Equipment Management',admin:'Admin'};
+const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4906,7 +4924,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates']};
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -5104,6 +5122,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js"></script>
 <script src="/equipment-rates-ui.js"></script>
+<script src="/bapteec-bom-ui.js"></script>
 <script src="/supplier-po-performance-model.js"></script>
 <script src="/supplier-po-performance-ui.js"></script>
 </body>

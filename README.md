@@ -540,3 +540,20 @@ entity mappings have not been pre-verified or inferred from financial workbooks.
 A clear standard workbook imports automatically on its first drop. Only essential
 ambiguities require clarification; the actual production workbook has not been
 pre-verified using synthetic fixtures.
+
+## Database Management — BAPTEEC BOM Summary
+
+The sidebar and permission display name is now **Database Management**. Its stored permission key remains `equipment`; existing users retain exactly the same View/Edit access. Machinery & Equipment Rental Rate remains under this section with its existing routes and data unchanged. BOM records are shared across all entities and stored on the server, not in browser storage.
+
+Open **Database Management → BAPTEEC BOM Summary**, drop an `.xlsx` file (up to 10 MB), review validation and proposed changes, and choose **Confirm import**. The reference workbook is `bapteec-bom-reference/BOM Summary 13.08.26.xlsx`: worksheet `BOM`, headers on row 3, data from row 4. Its 936 records contain 55 unique serial numbers, 9 drawings, 18 materials, and 21 component names. Reference imports are tested on temporary database copies; the application does not automatically seed or replace your masterlist at startup.
+
+- Expected headers: No., Serial No., Drawing No., TAG No., Model No., Part Name, Part No., Materials, Remark.
+- Matching key: Serial No. + Drawing No. + Model No. + Part Name + Part No. Case and whitespace are normalized; punctuation is preserved. No. is a display value. TAG No. and Remark may be blank. Serial, Drawing, Model, Part Name, Part No., and Materials are required.
+- A matching record updates No., TAG, Materials, or Remark and retains prior versions. Blank optional values can clear those fields, with the previous values retained in revision history. An identity-field change creates a separate record; omitted records remain untouched.
+- Exact duplicate components within a workbook are skipped (ignoring No.); conflicting duplicates block the entire import. Reimporting unchanged records adds no component copies or revisions and retains an import-history entry.
+- Previews expire after 15 minutes, belong to their uploader, and cannot be confirmed if another import changed records in the meantime. Confirmations are transactional and retry-safe. Formula/error cells, missing headers, invalid required fields, oversized text, and sheets with more than 20,000 rows are rejected before saving.
+- Import history retains the uploader, timestamp, counts, and original workbook download. Each changed component has a revision history with its source import and row. The additive `bapteec_bom_records`, `bapteec_bom_imports`, and `bapteec_bom_revisions` tables do not modify rental or PO tables.
+
+The four dashboard metrics and component distribution chart follow the current search and filters. Records support all-field search, six quick filters (including blank TAG), and 50-row pagination. Active shared views refresh every 30 seconds and on window focus; **Refresh** is also available.
+
+Validation: `npm test` includes the real-workbook import/update/preservation tests. Optional browser workflow: `PLAYWRIGHT_MODULE=/path/to/playwright CHROMIUM_PATH=/path/to/chromium node scripts/test-bapteec-bom-browser.js`. This uses a temporary copy of the CRM database and never imports test rows into the working masterlist. No publishing step is part of this change.
