@@ -17,11 +17,11 @@ externalPort = 80
 
 
 [workflows]
-runButton = "Run"
+runButton = "Start CRM"
 
 
 [[workflows.workflow]]
-name = "Run"
+name = "Start CRM"
 author = "agent"
 
 [[workflows.workflow.tasks]]
