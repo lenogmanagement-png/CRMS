@@ -456,9 +456,9 @@ retain saved names where available. Unknown delivery meanings display `Unknown`
 without guessing. Invalid or ambiguous dates remain blank or retain saved dates,
 with the original source cells kept in history. Date columns may be absent.
 Conflicting uploads cannot overwrite verified PO or expected delivery dates:
-the saved date is retained and the row is flagged for review. Dates requiring
-review and unverified delivery commitments cannot establish overdue. An
-unavailable overdue total stays unavailable rather than displaying zero.
+the saved date is retained and the row is flagged for review. Overdue uses the
+valid Expected Date currently stored in the monitoring masterlist, regardless of
+its verification flags; original source cells and review flags remain unchanged.
 Automatically reading a date does not verify its delivery commitment. Formula
 cells still require verified pasted values before the workbook can be read.
 
@@ -482,11 +482,14 @@ calculations are unchanged. No financial records are copied into monitoring.
 KPIs, the delivery donut, Procurement PIC comparison and searchable, paginated
 records share Entity, Procurement PIC, Supplier, Customer, Delivery State and
 inclusive PO Date filters. Supplier fulfilment is shown through the Supplier
-filter, delivery counts and PO details. Overdue requires a verified expected date
-strictly before the current UTC date and an Outstanding or Partially Delivered
-state. Unknown states and open POs without verified expected dates have an
-unavailable overdue value; any selection/PIC containing these also shows overdue
-as unavailable rather than zero. Fully Delivered POs cannot be overdue. Approval
+filter, delivery counts and PO details. Overdue displays **Yes** when Expected Date
+is strictly before the current UTC date and Delivery State is Outstanding or
+Partially Delivered. A valid date with a known state otherwise displays **No**;
+a missing/invalid Expected Date or unknown Delivery State displays **Unknown**.
+The Overdue POs KPI counts distinct entity/PO identities marked Yes across the
+filtered selection, including all table pages. Unknown rows do not hide known
+overdue counts. Outstanding and Overdue remain separate calculations. Fully
+Delivered POs cannot be overdue. Approval
 Date is never used as PO Date or an expected date; PO Date filters exclude undated
 POs.
 
@@ -517,7 +520,7 @@ KPI/chart agreement, PIC and other filters, search, pagination, error recovery a
 phone layouts. All tests import into isolated databases. No live monitoring
 import or publication has been performed.
 Current validation includes first-drop automatic recognition, targeted-only
-clarifications, rule reuse, optional date columns, unavailable overdue aggregates
+clarifications, rule reuse, optional date columns, Yes/No/Unknown overdue values and filtered numeric overdue totals
 and preservation of previously verified dates. The complete drag/drop-to-dashboard
 workflow is exercised in Chromium; live CRM records are never used for test imports.
 Verification covers the actual seven header labels, verified status reuse,

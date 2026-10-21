@@ -34,7 +34,7 @@ module.exports=function(app,db,admin){
   const pending=new Map(),ttl=15*60*1000;
   const observations=()=>db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));
   const revision=()=>createHash('sha256').update(JSON.stringify(db.prepare('SELECT id,revision FROM po_monitoring_records ORDER BY id').all())).digest('hex');
-  const dashboard=()=>({asOf:new Date().toISOString().slice(0,10),...model.records(observations(),new Date().toISOString().slice(0,10))});
+  const dashboard=()=>{const asOf=new Date().toISOString().slice(0,10);return {asOf,...model.records(observations(),asOf)};};
   const cleanup=()=>{for(const [k,p] of pending)if(p.expires<Date.now())pending.delete(k);};
   function owned(req,token){const p=pending.get(token);if(!p||p.email!==req.user.email||p.expires<Date.now())throw Object.assign(new Error('Upload preview expired. Upload and preview again.'),{status:409});return p;}
   const fail=(res,e)=>res.status(e.status||400).json({error:e.message});

@@ -29,7 +29,7 @@ async function fixture(t,existingDb,monitoringOnly=false){
  const review=(p,extra={},email)=>req('/review',{token:p.token,confirmFormat:true,config:config(p.token,extra)},email);
  return {db,req,seed,inspect,config,preview,save,upload,uploadFor,review};
 }
-test('counts distinct POs and computes overdue only from verified dates and open delivery status',()=>{
+test('counts distinct POs and computes overdue from Expected Date and open delivery status',()=>{
  const obs=[['1','Outstanding','2026-10-18'],['2','Partially Delivered','2026-10-18'],['3','Fully Delivered','2026-10-18'],['4','Outstanding','2026-10-19'],['5','Unknown','2026-10-18'],['6','Outstanding','bad']].map(([po,state,date])=>({id:po,entity:'lsb',data:{supplierPo:po,monitoring:{verified:true,deliveryState:state,expectedDate:date,poDate:'2026-01-01',pic:'A'}}}));
  obs.push({id:'dup',entity:'lsb',data:{supplierPo:'1'}},{id:'missing',entity:'lsb',data:{}});
  const result=m.records(obs,'2026-10-19');assert.equal(result.missing,1);assert.equal(result.records.length,6);assert.equal(result.records[0].deliveryState,'Unknown');assert.equal(result.records[0].ambiguous,true);assert.equal(result.records.filter(r=>r.overdue).length,1);
@@ -182,10 +182,10 @@ test('new rule reviews retain previously verified meanings even when a workbook 
  const mixed=await f.upload([row('PO-3'),row('PO-4','In transit')]);assert.equal(mixed.data.outcome,'imported');assert.equal(mixed.data.summary.added,2);
  assert.equal((await f.upload([row()])).data.outcome,'duplicate');
 });
-test('a standard monitoring workbook imports on its first drop with no review and no invented overdue count',async t=>{
+test('a standard monitoring workbook imports unchanged and calculates overdue from its Expected Date',async t=>{
  const f=await fixture(t,undefined,true),append=s=>{s.getCell('H1').value='Entity';s.getCell('H2').value='LSB';};
  const initial=await f.upload([row('AUTO','Outstanding')],append);assert.equal(initial.status,200);assert.equal(initial.data.outcome,'imported');assert.equal(initial.data.summary.added,1);
- const record=initial.data.records[0];assert.equal(record.expectedDate,'2026-01-20');assert.equal(record.expectedDateVerified,false);assert.equal(record.overdue,null);assert.equal(m.summarize(initial.data.records).overdue,null);
+ const record=initial.data.records[0];assert.equal(record.expectedDate,'2026-01-20');assert.equal(record.expectedDateVerified,false);assert.equal(record.overdue,true);assert.equal(m.summarize(initial.data.records).overdue,1);
  const format=JSON.parse(f.db.prepare('SELECT config_json FROM po_monitoring_formats').get().config_json);assert.equal(format.recognition,'standard_headers');assert.equal(format.expectedDatesVerified,false);
  assert.equal((await f.upload([row('AUTO','Outstanding')],append)).data.outcome,'duplicate');
  const changed=await f.upload([row('AUTO','Fully Delivered')],append);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.summary.updated,1);assert.equal(changed.data.records[0].overdue,false);
@@ -199,18 +199,18 @@ test('clarifications ask only for the unresolved entity, status or date format a
  const ambiguous=row('DATE','Outstanding');ambiguous[4]='01/02/2026';ambiguous[5]='03/04/2026';const dates=(await f.uploadFor([ambiguous],'sp',standardHeaders)).data;
  assert.equal(dates.outcome,'imported');assert.equal(dates.records.find(r=>r.supplierPo==='DATE').poDate,null);
 });
-test('missing date columns do not prevent monitoring imports or turn unknown overdue into zero',async t=>{
+test('missing date columns preserve Unknown row status and contribute no Yes rows to the KPI',async t=>{
  const f=await fixture(t,undefined,true);const uploaded=await f.upload([row('UNDATED','Outstanding')],s=>{s.getCell('E1').value='Other reference';s.getCell('F1').value='Other note';s.getCell('E2').value='REF';s.getCell('F2').value='Pending';s.getCell('H1').value='Entity';s.getCell('H2').value='LSK';});
  assert.equal(uploaded.data.outcome,'imported');assert.equal(uploaded.data.records[0].poDate,null);assert.equal(uploaded.data.records[0].expectedDate,null);assert.equal(uploaded.data.records[0].overdue,null);
 });
-test('overdue availability preserves existing verified evidence and reports mixed selections as unavailable',()=>{
+test('overdue counts use valid Expected Dates regardless of verification flags',()=>{
  const obs=[{id:'verified',entity:'lsb',data:{supplierPo:'VERIFIED',monitoring:{verified:true,expectedDate:'2026-01-20',deliveryState:'Outstanding'}}},{id:'unverified',entity:'lsb',data:{supplierPo:'UNVERIFIED',monitoring:{verified:true,expectedDate:'2026-01-20',expectedDateVerified:false,deliveryState:'Outstanding'}}}];
- const rows=m.records(obs,'2026-10-19').records;assert.equal(rows[0].overdue,true);assert.equal(rows[1].overdue,null);assert.equal(m.summarize(rows).overdue,null);assert.equal(m.summarize(m.filter(rows,{search:'VERIFIED',state:'Overdue'})).overdue,1);
+ const rows=m.records(obs,'2026-10-19').records;assert.equal(rows[0].overdue,true);assert.equal(rows[1].overdue,true);assert.equal(m.summarize(rows).overdue,2);assert.equal(m.summarize(m.filter(rows,{search:'VERIFIED',state:'Overdue'})).overdue,2);
 });
-test('automatic uploads retain verified delivery dates and exclude conflicting dates from overdue',async t=>{
+test('automatic uploads retain their existing date handling while overdue uses valid stored Expected Dates',async t=>{
  const f=await fixture(t,undefined,true);await f.save(await f.preview([row()]));const entity=s=>{s.getCell('H1').value='Entity';s.getCell('H2').value='LSB';};
  const same=await f.upload([row('PO-1','Outstanding')],entity);assert.equal(same.data.outcome,'duplicate');assert.equal(same.data.records[0].expectedDateVerified,true);assert.equal(same.data.records[0].overdue,true);
- const changed=await f.upload([row('PO-1','Outstanding','2026-01-21')],entity);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.records[0].expectedDateVerified,false);assert.equal(changed.data.records[0].overdue,null);
+ const changed=await f.upload([row('PO-1','Outstanding','2026-01-21')],entity);assert.equal(changed.data.outcome,'imported');assert.equal(changed.data.records[0].expectedDateVerified,false);assert.equal(changed.data.records[0].overdue,true);
  const history=(await f.req('/records/'+changed.data.records[0].id+'/history')).data.versions;assert.equal(history[1].data.monitoring.expectedDate,'2026-01-20');assert.equal(history[1].data.monitoring.expectedDateVerified,true);
 });
 const standardHeaders=sheet=>{sheet.getCell('E1').value='Supplier PO Date';sheet.getCell('F1').value='Expected Date';};
@@ -241,12 +241,12 @@ test('previously unmapped Supplier PO Date columns are recognized without droppi
  const fixed=await f.uploadFor([row('EXISTING','Fully Delivered')],'lsb',standardHeaders);assert.equal(fixed.data.outcome,'imported');assert.equal(fixed.data.records[0].poDate,'2026-01-01');
  const history=(await f.req('/records/'+fixed.data.records[0].id+'/history')).data.versions;assert.equal(history.length,2);assert.equal(history[1].data.monitoring.poDate,null);
 });
-test('conflicting verified PO and expected dates survive import, remain auditable and never establish overdue',async t=>{
+test('conflicting source dates remain auditable while overdue uses the preserved masterlist Expected Date',async t=>{
  const f=await fixture(t,undefined,true);await f.save(await f.preview([row('VERIFIED')]));
  const conflict=row('VERIFIED','Partially Delivered','2026-02-20');conflict[4]='2026-02-01';
  const result=await f.uploadFor([conflict],'lsb',standardHeaders),r=result.data.records[0];
  assert.equal(result.data.outcome,'imported');assert.equal(result.data.summary.flagged,1);
- assert.equal(r.poDate,'2026-01-01');assert.equal(r.expectedDate,'2026-01-20');assert.equal(r.overdue,null);
+ assert.equal(r.poDate,'2026-01-01');assert.equal(r.expectedDate,'2026-01-20');assert.equal(r.overdue,true);
  assert.deepEqual(r.reviewFlags.map(f=>f.code),['conflicting_poDate','conflicting_expectedDate']);
  const history=(await f.req('/records/'+r.id+'/history')).data.versions;
  assert.equal(history.length,2);assert.equal(history[0].data.monitoring.expectedDateVerified,true);assert.equal(history[0].source.cells[5],'2026-02-20');assert.equal(history[1].data.monitoring.expectedDate,'2026-01-20');
@@ -265,4 +265,31 @@ test('corrected incomplete rows update in place and different unverified source 
 test('an unsafe numeric identifier corrected to explicit text is revalidated rather than skipped as a duplicate',async t=>{
  const f=await fixture(t,undefined,true);const first=await f.uploadFor([row('GOOD','Outstanding'),row(1.5,'Outstanding')],'lsb',standardHeaders);assert.equal(first.data.summary.blocked,1);
  const corrected=await f.uploadFor([row('GOOD','Outstanding'),row('1.5','Outstanding')],'lsb',standardHeaders);assert.equal(corrected.data.outcome,'imported');assert.equal(corrected.data.summary.added,1);assert.equal(corrected.data.records.length,2);
+});
+
+test('overdue Yes/No/Unknown boundaries are independent of verification and Outstanding totals',()=>{
+ const cases=[['past-open','Outstanding','2026-10-20',true],['past-partial','Partially Delivered','2026-10-20',true],['past-complete','Fully Delivered','2026-10-20',false],['today-open','Outstanding','2026-10-21',false],['future-open','Outstanding','2026-10-22',false],['unknown-state','Unknown','2026-10-20',null],['missing-date','Outstanding','',null],['invalid-date','Partially Delivered','2026-02-30',null],['complete-no-date','Fully Delivered','',null],['complete-bad-date','Fully Delivered','bad',null]];
+ const observations=cases.map(([id,deliveryState,expectedDate])=>({id,entity:'lsb',data:{supplierPo:id,monitoring:{verified:false,expectedDateVerified:false,dateReviewRequired:true,deliveryState,expectedDate}}}));
+ const rows=m.records(observations,'2026-10-21').records;
+ cases.forEach(([id,,,expected])=>assert.equal(rows.find(r=>r.id===id).overdue,expected,id));
+ assert.equal(m.summarize(rows).overdue,2);assert.equal(m.summarize(rows).outstanding,4);assert.equal(m.summarize(m.filter(rows,{state:'Overdue'})).overdue,2);assert.equal(m.summarize([]).overdue,0);
+ assert.equal(m.records(observations,'2026-10-20').records[0].overdue,false);assert.equal(m.records(observations,'2026-10-22').records[3].overdue,true);
+});
+
+test('existing imported monitoring records: filtered overdue KPI equals independently evaluated distinct Yes POs',()=>{
+ const db=new Database(require('node:path').join(__dirname,'../crm.db'),{readonly:true});
+ try{
+  const observations=db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));
+  const today=new Date().toISOString().slice(0,10),rows=m.records(observations,today).records;
+  assert.ok(rows.length>0,'exercise existing imported masterlist');
+  const sample=rows.find(r=>r.overdue===true)||rows[0];
+  const selections=[{},...['entity','pic','supplier','customer'].map(k=>({[k]:sample[k]})),{from:'2026-01-01',to:today},{entity:sample.entity,pic:sample.pic,supplier:sample.supplier,customer:sample.customer,from:'1900-01-01',to:today},{state:'Overdue'},{entity:'not-an-entity'}];
+  for(const selection of selections){
+   const filtered=m.filter(rows,selection),actual=new Set(filtered.filter(r=>r.overdue===true).map(r=>JSON.stringify([r.entity,m.norm(r.supplierPo)])));
+   // SQL evaluates the original stored ISO date and Delivery State independently of the JS overdue model.
+   const sqlYes=new Set(db.prepare(`SELECT entity,po_key FROM po_monitoring_records WHERE json_extract(data_json,'$.monitoring.deliveryState') IN ('Outstanding','Partially Delivered') AND json_extract(data_json,'$.monitoring.expectedDate') < ? AND length(json_extract(data_json,'$.monitoring.expectedDate'))=10`).all(today).map(r=>JSON.stringify([r.entity,r.po_key])));
+   const expected=new Set(filtered.filter(r=>sqlYes.has(JSON.stringify([r.entity,m.norm(r.supplierPo)]))).map(r=>JSON.stringify([r.entity,m.norm(r.supplierPo)])));
+   assert.deepEqual(actual,expected,JSON.stringify(selection));assert.equal(m.summarize(filtered).overdue,actual.size,JSON.stringify(selection));
+  }
+ }finally{db.close();}
 });

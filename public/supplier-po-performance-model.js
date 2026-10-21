@@ -17,18 +17,18 @@
     }
     const dt=new Date(Date.UTC(+y,+mo-1,+d));return +y>=1900&&+y<=9999&&dt.getUTCFullYear()===+y&&dt.getUTCMonth()+1===+mo&&dt.getUTCDate()===+d?dt.toISOString().slice(0,10):null;
   }
-  function records(observations,today){
+  function records(observations,today=new Date().toISOString().slice(0,10)){
     const groups=new Map();let missing=0;
     for(const row of observations){if(!norm(row.data.supplierPo)){missing++;continue;}const k=key(row.entity,row.data.supplierPo);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(row);}
     return {missing,records:[...groups.values()].map(group=>{
-      const row=group[0],p=group.length===1?row.data.monitoring||{}:{},state=p.verified===true&&states.includes(p.deliveryState)?p.deliveryState:'Unknown';
+      const row=group[0],p=group.length===1?row.data.monitoring||{}:{},state=states.includes(p.deliveryState)?p.deliveryState:'Unknown';
       const expected=date(p.expectedDate),expectedVerified=!!expected&&p.verified===true&&p.expectedDateVerified!==false&&!p.dateReviewRequired;
       return {id:row.id,entity:row.entity,supplierPo:String(row.data.supplierPo),supplier:String(row.data.supplier||p.supplier||'Unspecified'),customer:String(row.data.customer||p.customer||'Unspecified'),pic:p.pic||'Unassigned',poDate:date(p.poDate),expectedDate:expected,deliveryState:state,
-        expectedDateVerified:expectedVerified,overdue:state==='Fully Delivered'?false:state==='Unknown'||!expectedVerified?null:expected<today,ambiguous:group.length>1,observations:group.length,
+        expectedDateVerified:expectedVerified,overdue:!expected||state==='Unknown'?null:(state==='Outstanding'||state==='Partially Delivered')&&expected<today,ambiguous:group.length>1,observations:group.length,
         reviewFlags:p.reviewFlags||[],needsReview:!!p.reviewFlags?.length,verified:p.verified===true,updatedAt:p.verifiedAt||null};
     })};
   }
-  function filter(rows,f={}){return rows.filter(r=>(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.pic||r.pic===f.pic)&&(!f.supplier||r.supplier===f.supplier)&&(!f.customer||r.customer===f.customer)&&(!f.state||(f.state==='Overdue'?r.overdue:r.deliveryState===f.state))&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.supplierPo,r.supplier,r.customer,r.pic,r.entity,r.deliveryState,r.overdue?'Overdue':'',...(r.reviewFlags||[]).map(f=>f.message)].join(' ')).includes(norm(f.search))));}
-  function summarize(rows){return {total:rows.length,fully:rows.filter(r=>r.deliveryState==='Fully Delivered').length,outstanding:rows.filter(r=>r.deliveryState==='Outstanding').length,partial:rows.filter(r=>r.deliveryState==='Partially Delivered').length,overdue:rows.some(r=>r.overdue==null)?null:rows.filter(r=>r.overdue).length,unknown:rows.filter(r=>r.deliveryState==='Unknown').length};}
+  function filter(rows,f={}){return rows.filter(r=>(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.pic||r.pic===f.pic)&&(!f.supplier||r.supplier===f.supplier)&&(!f.customer||r.customer===f.customer)&&(!f.state||(f.state==='Overdue'?r.overdue===true:r.deliveryState===f.state))&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.supplierPo,r.supplier,r.customer,r.pic,r.entity,r.deliveryState,r.overdue?'Overdue':'',...(r.reviewFlags||[]).map(f=>f.message)].join(' ')).includes(norm(f.search))));}
+  function summarize(rows){return {total:rows.length,fully:rows.filter(r=>r.deliveryState==='Fully Delivered').length,outstanding:rows.filter(r=>r.deliveryState==='Outstanding').length,partial:rows.filter(r=>r.deliveryState==='Partially Delivered').length,overdue:rows.filter(r=>r.overdue===true).length,unknown:rows.filter(r=>r.deliveryState==='Unknown').length};}
   return {norm,key,date,records,filter,summarize,states};
 });
