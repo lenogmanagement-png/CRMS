@@ -17,6 +17,6 @@ For this single-server app, keep the Run button pointed directly at its server w
 
 Do not equate a failed workflow status with an application crash when the public preview still returns HTTP 200.
 
-**Why:** Workflow tracking has reported failure without a crash log while the server remained healthy and listening. A leftover listener can then block a new launch.
+**Why:** Workflow tracking has reported failure without a crash log while the server remained healthy and listening, including after recreating the registration under a different name. A leftover listener can then block a new launch.
 
-**How to apply:** Compare workflow status, the actual listener, and public HTTP responses before changing application code. Report a clean restart as recovery, not proof that the recurring tracking issue is permanently resolved.
+**How to apply:** Compare workflow status, the actual listener, and public HTTP responses before changing application code. Report a clean restart as recovery, not proof that the recurring tracking issue is permanently resolved. Renaming or recreating the workflow has not resolved this discrepancy; do not present those approaches as a confirmed fix.

@@ -11,7 +11,7 @@ async function fixture(t){
  for(const [name,view,edit]of [['editor',true,true],['viewer',true,false],['denied',false,false]])db.prepare('INSERT OR REPLACE INTO app_users VALUES (?,?,?,?,?,?)').run(name+'@bom.test',name,JSON.stringify({equipment:{view,edit},admin:{view:false,edit:false}}),1,'test','test');
  require('../bapteec-bom')(app,db,admin);db.exec('DELETE FROM bapteec_bom_revisions; DELETE FROM bapteec_bom_records; DELETE FROM bapteec_bom_imports;');const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  t.after(async()=>{await new Promise(r=>server.close(r));db.close();fs.rmSync(folder,{recursive:true,force:true});});
- const request=async(route='',body,who='editor')=>{const binary=Buffer.isBuffer(body);const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/bapteec-bom'+route,{method:body?'POST':'GET',headers:{'X-User-Email':who+'@bom.test','Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'BOM.xlsx'},body:binary?body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
+ const request=async(route='',body,who='editor',method)=>{const binary=Buffer.isBuffer(body);const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/bapteec-bom'+route,{method:method||(body?'POST':'GET'),headers:{'X-User-Email':who+'@bom.test','Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'BOM.xlsx'},body:binary?body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
  const preview=async(buffer=original)=>{const r=await request('/preview',buffer);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
  const save=async(p)=>{const r=await request('/import',{token:p.token,confirm:true});assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
  return {db,file,request,preview,save};
@@ -45,4 +45,49 @@ test('duplicate conflicts, invalid workbooks, identity changes, stale previews, 
  const p=await preview(),stale=await preview();assert.equal((await request('/import',{token:p.token,confirm:true},'viewer')).status,403);assert.equal((await request('/import',{token:p.token})).status,400);await save(p);
  assert.equal((await request('/import',{token:stale.token,confirm:true})).status,409);
  const identity=await preview(await workbook(s=>s.getRow(4).getCell(7).value='NEW-PART'));assert.equal(identity.summary.added,1);await save(identity);assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_records').get().n,937);
+});
+
+test('manual add/edit shares Excel records, validates duplicates and permissions, records actor history, and detects stale edits',{timeout:30000},async t=>{
+ const {db,request,preview,save}=await fixture(t);await save(await preview());
+ const before=db.prepare('SELECT * FROM bapteec_bom_records ORDER BY rowid').all();
+ const record={no:'937',serial:'MANUAL-001',drawing:'DRAW-M1',tag:'',model:'MODEL-M1',partName:'Manual Body',partNo:'PART-M1',materials:'Manual steel',remark:''};
+ for(const who of ['viewer','denied','unknown'])assert.equal((await request('/records',record,who)).status,who==='unknown'?401:403);
+ assert.equal((await request('/records',{...record,serial:''})).status,400);
+ assert.equal((await request('/records',{...record,remark:{bad:true}})).status,400);
+ const added=await request('/records',record);assert.equal(added.status,200);assert.equal(added.data.version,1);
+ assert.deepEqual(db.prepare('SELECT * FROM bapteec_bom_records ORDER BY rowid LIMIT 936').all(),before);
+ const duplicate=await request('/records',{...record,serial:' manual-001 ',partName:'MANUAL   BODY'});assert.equal(duplicate.status,409);
+ const id=added.data.id;
+ assert.equal((await request('/records/'+id,{...record,version:1},'viewer','PUT')).status,403);
+ const changed={...record,materials:'Manual alloy',remark:'Changed by editor',version:1};
+ const edited=await request('/records/'+id,changed,'editor','PUT');assert.equal(edited.status,200);assert.equal(edited.data.version,2);
+ assert.equal((await request('/records/'+id,changed,'editor','PUT')).status,409);
+ const noop=await request('/records/'+id,{...changed,version:2},'editor','PUT');assert.equal(noop.data.changed,false);
+ const first=(await request()).data.records[0];const collision=await request('/records/'+id,{...first,version:2},'editor','PUT');assert.equal(collision.status,409);
+ const identity=await request('/records/'+id,{...changed,partNo:'PART-M2',version:2},'editor','PUT');assert.equal(identity.data.version,3);
+ const history=(await request('/records/'+id+'/history')).data.history;assert.equal(history.length,3);assert.ok(history.every(h=>h.source_type==='manual'&&h.user_email==='editor@bom.test'&&h.imported_at));assert.equal(history[2].data.materials,'Manual steel');
+ assert.equal((await request('/imports')).data.imports.length,1,'manual changes do not masquerade as Excel workbook imports');
+ assert.equal((await request()).data.records.length,937);
+ assert.equal(db.prepare("SELECT count(*) n FROM activity_log WHERE summary LIKE 'BAPTEEC BOM added:%' OR summary LIKE 'BAPTEEC BOM edited:%'").get().n,3);
+});
+
+test('Excel conflicts require explicit per-record choices; keep, overwrite and stale-preview protection retain revision history',{timeout:30000},async t=>{
+ const {db,request,preview,save}=await fixture(t);await save(await preview());
+ const first=(await request()).data.records[0],id=first.id;
+ const edit=await request('/records/'+id,{...first,materials:'Protected manual material'},'editor','PUT');assert.equal(edit.status,200);
+ const conflict=await preview();assert.equal(conflict.conflicts.length,1);assert.deepEqual(conflict.conflicts[0].fields,['materials']);assert.equal(conflict.conflicts[0].changedBy,'editor@bom.test');assert.equal(conflict.conflicts[0].current.materials,'Protected manual material');
+ const count=db.prepare('SELECT count(*) n FROM bapteec_bom_imports').get().n;
+ assert.equal((await request('/import',{token:conflict.token,confirm:true})).status,409);
+ assert.equal((await request('/import',{token:conflict.token,confirm:true,conflictChoices:[{id:'wrong',action:'overwrite'}]})).status,409);
+ assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_imports').get().n,count);
+ const keep=await request('/import',{token:conflict.token,confirm:true,conflictChoices:[{id,action:'keep'}]});assert.equal(keep.status,200);assert.equal(keep.data.summary.retained,1);assert.equal(keep.data.summary.updated,0);assert.equal(keep.data.summary.skipped,936);
+ assert.equal((await request()).data.records.find(r=>r.id===id).materials,'Protected manual material');
+ const stale=await preview();await request('/records/'+id,{...first,materials:'Newer manual material',version:2},'editor','PUT');
+ assert.equal((await request('/import',{token:stale.token,confirm:true,conflictChoices:[{id,action:'overwrite'}]})).status,409);
+ const overwrite=await preview();const applied=await request('/import',{token:overwrite.token,confirm:true,conflictChoices:[{id,action:'overwrite'}]});assert.equal(applied.status,200);assert.equal(applied.data.summary.updated,1);
+ const history=(await request('/records/'+id+'/history')).data.history;assert.equal(history.length,4);assert.equal(history[0].source_type,'excel');assert.equal(history[1].data.materials,'Newer manual material');assert.equal(history[2].data.materials,'Protected manual material');assert.equal(history[0].data.materials,first.materials);
+ // A manually created item matching a workbook row receives the same protection.
+ const extra={no:'999',serial:'MANUAL-IMPORT',drawing:'D',tag:'',model:'M',partName:'Body',partNo:'P',materials:'Manual steel',remark:''};const created=await request('/records',extra);
+ const incoming=await workbook(s=>s.addRow(['999','MANUAL-IMPORT','D','','M','Body','P','Excel steel','']));const manualConflict=await preview(incoming);assert.equal(manualConflict.conflicts.length,1);assert.equal(manualConflict.conflicts[0].id,created.data.id);
+ assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_records').get().n,937);
 });
