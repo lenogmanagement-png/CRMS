@@ -9,7 +9,7 @@ async function fixture(t){
  const db=new Database(file);db.pragma('foreign_keys=ON');const app=express();app.use(express.json());
  const admin=require('../admin')(app,db);
  for(const [name,view,edit]of [['editor',true,true],['viewer',true,false],['denied',false,false]])db.prepare('INSERT OR REPLACE INTO app_users VALUES (?,?,?,?,?,?)').run(name+'@bom.test',name,JSON.stringify({equipment:{view,edit},admin:{view:false,edit:false}}),1,'test','test');
- require('../bapteec-bom')(app,db,admin);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ require('../bapteec-bom')(app,db,admin);db.exec('DELETE FROM bapteec_bom_revisions; DELETE FROM bapteec_bom_records; DELETE FROM bapteec_bom_imports;');const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  t.after(async()=>{await new Promise(r=>server.close(r));db.close();fs.rmSync(folder,{recursive:true,force:true});});
  const request=async(route='',body,who='editor')=>{const binary=Buffer.isBuffer(body);const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/bapteec-bom'+route,{method:body?'POST':'GET',headers:{'X-User-Email':who+'@bom.test','Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'BOM.xlsx'},body:binary?body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
  const preview=async(buffer=original)=>{const r=await request('/preview',buffer);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
@@ -19,11 +19,11 @@ async function fixture(t){
 test('real BOM workbook import, repeat/update history, optional blanks, preservation, and durable records',{timeout:30000},async t=>{
  const {db,file,request,preview,save}=await fixture(t);
  const snapshot=()=>db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'bapteec_bom_%' AND name NOT IN ('activity_log','sqlite_sequence') ORDER BY name").all().map(({name})=>[name,db.prepare('SELECT * FROM "'+name+'" ORDER BY rowid').all()]);
- const baseline=snapshot();const p=await preview();assert.deepEqual(p.summary,{added:936,updated:0,unchanged:0,duplicates:0,invalid:0});assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_records').get().n,0);
+ const baseline=snapshot();const p=await preview();assert.deepEqual(p.summary,{added:936,updated:0,unchanged:0,duplicates:0,invalid:0,skipped:0,rejected:0});assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_records').get().n,0);
  const first=await save(p);assert.deepEqual(await save(p),first);
  let data=(await request()).data.records;assert.equal(data.length,936);for(const [f,n]of [['serial',55],['drawing',9],['materials',18]])assert.equal(new Set(data.map(r=>r[f])).size,n);
  assert.equal(data.filter(r=>!r.tag).length,630);assert.equal(data.filter(r=>!r.remark).length,826);
- const repeated=await preview();assert.equal(repeated.summary.unchanged,936);await save(repeated);assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_revisions').get().n,936);
+ const repeated=await preview();assert.equal(repeated.summary.unchanged,936);assert.equal(repeated.summary.skipped,936);assert.equal(repeated.summary.rejected,0);await save(repeated);assert.equal(db.prepare('SELECT count(*) n FROM bapteec_bom_revisions').get().n,936);
  const changed=await workbook(s=>{s.getRow(4).getCell(8).value='Updated material';s.getRow(4).getCell(4).value='';s.getRow(4).getCell(9).value='Updated remark';});
  const update=await preview(changed);assert.equal(update.summary.updated,1);await save(update);
  data=(await request()).data.records;const record=data.find(r=>r.no==='1');assert.equal(record.materials,'Updated material');assert.equal(record.tag,'');assert.equal(record.version,2);
@@ -35,7 +35,7 @@ test('real BOM workbook import, repeat/update history, optional blanks, preserva
 test('duplicate conflicts, invalid workbooks, identity changes, stale previews, and permissions',{timeout:30000},async t=>{
  const {db,request,preview,save}=await fixture(t);
  const duplicate=await workbook(s=>s.addRow(s.getRow(4).values));assert.equal((await preview(duplicate)).summary.duplicates,1);
- const conflict=await workbook(s=>{const r=s.addRow(s.getRow(4).values);r.getCell(8).value='Conflicting material';});const invalid=await preview(conflict);assert.equal(invalid.token,null);assert.match(invalid.errors[0].message,/Conflicting duplicate/);
+ const conflict=await workbook(s=>{const r=s.addRow(s.getRow(4).values);r.getCell(8).value='Conflicting material';});const invalid=await preview(conflict);assert.equal(invalid.token,null);assert.equal(invalid.summary.rejected,1);assert.match(invalid.errors[0].message,/Conflicting duplicate/);
  const missing=await preview(await workbook(s=>s.getRow(4).getCell(7).value=''));assert.equal(missing.token,null);
  const wrong=await request('/preview',await workbook((s,w)=>{s.name='Wrong';}));assert.equal(wrong.status,400);
  const header=await request('/preview',await workbook(s=>s.getRow(3).getCell(1).value='Wrong'));assert.equal(header.status,400);

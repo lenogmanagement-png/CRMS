@@ -11,7 +11,7 @@
     const r=await fetch('/api/bapteec-bom'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});
     const data=await r.json();if(!r.ok)throw new Error(data.error||'BOM request failed.');return data;
   }
-  const summary=s=>`${s.added} added · ${s.updated} updated · ${s.unchanged} unchanged · ${s.duplicates} duplicate rows skipped · ${s.invalid} invalid`;
+  const summary=s=>`${s.added} added · ${s.updated} updated · ${s.skipped ?? ((s.unchanged || 0) + (s.duplicates || 0))} skipped (${s.unchanged || 0} unchanged, ${s.duplicates || 0} duplicate rows) · ${s.rejected ?? s.invalid ?? 0} rejected`;
   function lock(){el('file').disabled=busy||!editable();el('confirm').disabled=busy||!editable()||!preview?.token;el('cancel').disabled=busy;}
   function options(){
     for(const [f,label]of filters){const select=el('filter-'+f),old=select.value;const values=[...new Set(records.map(r=>r[f]))].sort();select.innerHTML='<option value="">All '+esc(label)+'</option>'+values.map(v=>'<option value="'+esc(v||'__blank__')+'">'+esc(v||'(Blank)')+'</option>').join('');select.value=old;}
@@ -30,11 +30,11 @@
     el('page').textContent='Page '+(page+1)+' of '+pages;el('prev').disabled=page===0;el('next').disabled=page===pages-1;
   }
   async function load(){
-    if(!window.lenogCanView('equipment'))return;
+    if(!window.lenogCanView('equipment'))return false;
     const id=++loadId;
     try{const [data,history]=await Promise.all([api(),api('/imports')]);if(id!==loadId)return;records=data.records;options();render();
-      el('imports').innerHTML=history.imports.map(i=>'<tr><td>'+esc(i.filename)+'</td><td>'+esc(new Date(i.imported_at).toLocaleString())+'</td><td>'+esc(i.user_email)+'</td><td>'+summary(i.summary)+'</td><td><button class="ten-act-btn" data-bom-download="'+i.id+'">Download</button></td></tr>').join('')||'<tr><td colspan="5">No imports yet.</td></tr>';
-    }catch(e){status(e.message,true);el('count').textContent='BOM unavailable. Use Refresh to retry.';}
+      el('imports').innerHTML=history.imports.map(i=>'<tr><td>'+esc(i.filename)+'</td><td>'+esc(new Date(i.imported_at).toLocaleString())+'</td><td>'+esc(i.user_email)+'</td><td>'+summary(i.summary)+'</td><td><button class="ten-act-btn" data-bom-download="'+i.id+'">Download</button></td></tr>').join('')||'<tr><td colspan="5">No imports yet.</td></tr>';return true;
+    }catch(e){status(e.message,true);el('count').textContent='BOM unavailable. Use Refresh to retry.';return false;}
   }
   async function discard(){const old=preview;preview=null;el('preview').hidden=true;lock();if(old?.token)await api('/preview/'+old.token,{method:'DELETE'}).catch(()=>{});}
   async function upload(file){
@@ -47,13 +47,21 @@
       el('summary').textContent=summary(preview.summary);
       el('errors').innerHTML=preview.errors.map(e=>'<p>Row '+e.row+': '+esc(e.message)+'</p>').join('');
       el('preview-rows').innerHTML=preview.rows.map(r=>'<tr><td>'+r.rowNumber+'</td><td>'+r.action+'</td>'+['serial','partName','partNo','materials','tag','remark'].map(f=>'<td>'+esc(r.record[f]||'—')+'</td>').join('')+'</tr>').join('');
-      el('preview').hidden=false;status(preview.token?'Validation passed. Review changes and confirm import.':'Correct the listed errors and upload again.',!preview.token);
-    }catch(e){status(e.message,true);}finally{busy=false;el('file').value='';lock();}
+      el('preview').hidden=false;
+      if(preview.token)await savePreview();
+      else status('Import rejected; no changes saved. Correct the listed rows and upload again. Validation: '+summary(preview.summary),true);
+    }catch(e){status(e.message+(preview?.token?' Use Retry import to retry this upload.':''),true);}finally{busy=false;el('file').value='';lock();}
+  }
+  async function savePreview(){
+    status('Validation passed. Importing BOM…');
+    const r=await api('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:preview.token,confirm:true})});
+    preview=null;el('preview').hidden=true;
+    const refreshed=await load();
+    status('Import saved: '+summary(r.summary)+(refreshed?'':'. Dashboard refresh failed; use Refresh to reload saved records.'),!refreshed);
   }
   el('confirm').onclick=async()=>{
     if(busy||!preview?.token||!editable())return;busy=true;lock();
-    try{const r=await api('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:preview.token,confirm:true})});preview=null;el('preview').hidden=true;await load();status('Import saved: '+summary(r.summary));}
-    catch(e){status(e.message,true);}finally{busy=false;lock();}
+    try{await savePreview();}catch(e){status(e.message+' Use Retry import to retry this upload.',true);}finally{busy=false;lock();}
   };
   el('cancel').onclick=()=>{if(!busy){discard();status('Import cancelled. Nothing saved.');}};
   for(const [f,label]of filters){const wrapper=document.createElement('label');wrapper.innerHTML=esc(label)+'<select class="reg-inp" id="bom-filter-'+f+'"><option value="">All '+esc(label)+'</option></select>';el('filters').appendChild(wrapper);el('filter-'+f).onchange=()=>{page=0;render();};}

@@ -53,6 +53,8 @@ module.exports = function install(app, db, admin) {
     const current = new Map(records().map(r => [r.record_key,r]));
     const summary = {added:0,updated:0,unchanged:0,duplicates:parsed.duplicates,invalid:parsed.errors.length};
     const rows = parsed.rows.map(r => {const old = current.get(r.key); const action = !old ? 'added' : old.data_json === JSON.stringify(r.record) ? 'unchanged' : 'updated'; summary[action]++; return {...r,action,old};});
+    summary.skipped = summary.unchanged + summary.duplicates;
+    summary.rejected = summary.invalid;
     return {rows,summary};
   }
   const view = admin.requirePerm('equipment','view'), edit = admin.requirePerm('equipment');
