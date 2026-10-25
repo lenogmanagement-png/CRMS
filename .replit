@@ -7,10 +7,6 @@ PORT = "5000"
 ADMIN_EMAILS = "faiq@lenog.com.my"
 
 [[ports]]
-localPort = 3401
-externalPort = 3000
-
-[[ports]]
 localPort = 5000
 externalPort = 80
 
