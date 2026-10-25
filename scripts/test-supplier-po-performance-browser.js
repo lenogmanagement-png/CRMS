@@ -58,7 +58,7 @@ const root=path.resolve(__dirname,'..');
   await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('PO-3');assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['1','0','0','1','1']);await page.locator('#spp-reset').click();
   await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-kpis').textContent.includes('Total Supplier POs')&&document.getElementById('spp-count').textContent==='(4)');assert.equal(await page.locator('#spp-kpis strong').last().innerText(),'3');
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#spp-refresh').isVisible(),true);assert.ok(await page.locator('#v-supplier-po-performance').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
-  for(const id of ['entity','pic','supplier','customer','state','from','to','search','file','upload-entity']){
+  for(const id of ['year','entity','pic','supplier','customer','state','from','to','search','file','upload-entity']){
    assert.ok(await page.locator('#spp-'+id).evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=100;}),'Mobile control must fit the viewport: '+id);
   }
   fs.mkdirSync('/tmp/spp-browser-artifacts',{recursive:true});await page.screenshot({path:'/tmp/spp-browser-artifacts/mobile.png',fullPage:true});
@@ -123,9 +123,120 @@ const root=path.resolve(__dirname,'..');
   assert.equal((await choose(mixedBytes,true)).outcome,'duplicate');assert.equal(importCount(),beforeMixed+1);assert.match(await page.locator('#spp-import-issues').innerText(),/was not imported/);
   await page.locator('#spp-reset').click();await page.locator('#spp-search').fill('invalid or its format');assert.equal(await page.locator('#spp-donut-total').innerText(),'1');assert.match(await page.locator('#spp-records').innerText(),/INVALID-DATE/);
   await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-pic').textContent.includes('Unassigned'));await page.locator('#spp-pic').selectOption('Unassigned');assert.match(await page.locator('#spp-records').innerText(),/Review required/);
+  // Import multiple PO years, invalid/blank PO dates and different expected-date years.
+  await page.locator('#spp-reset').click();
+  assert.equal(await page.locator('#spp-year').inputValue(),'all');
+  assert.deepEqual(await page.locator('.spp-filters select').evaluateAll(nodes=>nodes.slice(0,2).map(n=>n.id)),['spp-year','spp-entity']);
+  const yearRows=[
+   ['YEAR-DONE','Year Supplier','Year Customer','Year Alex','2024-01-01','2026-01-20','Fully Delivered','LSB'],
+   ['YEAR-OPEN','Year Supplier','Year Customer','Year Alex','2024-12-31','2026-01-20','Outstanding','LSB'],
+   ['YEAR-PART','Year Supplier B','Year Customer B','Year Bea','2024-02-29','2026-01-20','Partially Delivered','LSB'],
+   ['YEAR-UNKNOWN','Year Supplier','Year Customer','Year Alex','2024-06-01','','Unknown','LSK'],
+   ['YEAR-NEXT','Year Supplier','Year Customer','Year Alex','2025-01-01','2026-01-20','Outstanding','LSB'],
+   ['YEAR-BLANK','Year Supplier','Year Customer','Year Alex','','','Outstanding','LSB'],
+   ['YEAR-INVALID','Year Supplier','Year Customer','Year Alex','2024-02-30','','Outstanding','LSB'],
+  ];
+  const yearsImport=await choose(await monitoringFile(yearRows,'PO Monitoring Report',true),true);
+  assert.equal(yearsImport.outcome,'imported');assert.equal(yearsImport.summary.added,7);
+  assert.deepEqual(await page.locator('#spp-year option').allTextContents(),['All Years','2026','2025','2024']);
+  const monitoringData=()=>['po_monitoring_records','po_monitoring_imports','po_monitoring_revisions','po_monitoring_formats'].map(name=>[name,db.prepare('SELECT * FROM '+name).all()]);
+  const beforeYearFilters=monitoringData();
+  async function yearDashboard(expected,poNumbers,picLabels){
+   assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),expected.map(String));
+   assert.equal(await page.locator('#spp-donut-total').innerText(),String(expected[0]));
+   const unknown=expected[0]-expected[1]-expected[2]-expected[3];
+   assert.equal(await page.locator('#spp-donut').getAttribute('aria-label'),'Delivery status: Fully Delivered '+expected[1]+', Outstanding '+expected[2]+', Partially Delivered '+expected[3]+', Unknown '+unknown);
+   assert.deepEqual(await page.locator('#spp-legend b').allTextContents(),[expected[1],expected[2],expected[3],unknown].map(String));
+   const picRows=await page.locator('#spp-pic-chart .spp-stack').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).sort());
+   assert.deepEqual(picRows,picLabels.sort());
+   assert.deepEqual((await page.locator('#spp-records tr td:first-child b').allTextContents()).sort(),poNumbers.sort());
+   assert.equal(await page.locator('#spp-count').innerText(),'('+expected[0]+')');
+  }
+  await page.locator('#spp-year').selectOption('2024');
+  await yearDashboard([4,1,1,1,2],['YEAR-DONE','YEAR-OPEN','YEAR-PART','YEAR-UNKNOWN'],[
+   'Year Alex: 3 POs; Fully Delivered 1, Outstanding 1, Partially Delivered 0, Unknown 1; 1 overdue',
+   'Year Bea: 1 POs; Fully Delivered 0, Outstanding 0, Partially Delivered 1, Unknown 0; 1 overdue']);
+  // Keep all available years even when another filter narrows the records.
+  for(const [id,value]of Object.entries({entity:'lsb',pic:'Year Alex',supplier:'Year Supplier',customer:'Year Customer',state:'Outstanding'}))await page.locator('#spp-'+id).selectOption(value);
+  await page.locator('#spp-from').fill('2024-12-01');await page.locator('#spp-to').fill('2024-12-31');
+  await yearDashboard([1,0,1,0,1],['YEAR-OPEN'],['Year Alex: 1 POs; Fully Delivered 0, Outstanding 1, Partially Delivered 0, Unknown 0; 1 overdue']);
+  assert.deepEqual(await page.locator('#spp-year option').allTextContents(),['All Years','2026','2025','2024']);
+  await page.locator('#spp-year').selectOption('2025');await yearDashboard([0,0,0,0,0],[],[]);
+  await page.locator('#spp-reset').click();assert.equal(await page.locator('#spp-year').inputValue(),'all');
+  await page.locator('#spp-search').fill('YEAR-');
+  assert.deepEqual(await page.locator('#spp-kpis strong').allTextContents(),['7','1','4','1','3']);
+  assert.equal(await page.locator('#spp-records tr').count(),7);
+  await page.locator('#spp-year').selectOption('2025');
+  await yearDashboard([1,0,1,0,1],['YEAR-NEXT'],['Year Alex: 1 POs; Fully Delivered 0, Outstanding 1, Partially Delivered 0, Unknown 0; 1 overdue']);
+  await page.locator('#spp-refresh').click();await page.waitForFunction(()=>document.getElementById('spp-year').options.length===4&&document.getElementById('spp-count').textContent==='(1)');
+  assert.equal(await page.locator('#spp-year').inputValue(),'2025');assert.deepEqual(monitoringData(),beforeYearFilters);
+  // A subsequent Excel upload adds a year without clearing the current selection.
+  const earlier=await choose(await monitoringFile([['YEAR-EARLIER','Year Supplier','Year Customer','Year Alex','2023-12-31','2026-01-20','Outstanding','LSB']],'PO Monitoring Report',true),true);
+  assert.equal(earlier.outcome,'imported');assert.equal(await page.locator('#spp-year').inputValue(),'2025');
+  assert.deepEqual(await page.locator('#spp-year option').allTextContents(),['All Years','2026','2025','2024','2023']);
+  await page.locator('#spp-year').selectOption('2023');await yearDashboard([1,0,1,0,1],['YEAR-EARLIER'],['Year Alex: 1 POs; Fully Delivered 0, Outstanding 1, Partially Delivered 0, Unknown 0; 1 overdue']);
+  await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('spp-year').options.length===5);
+  assert.equal(await page.locator('#spp-year').inputValue(),'all');
+  // KPI drill-down leaves charts and dashboard filters intact, and narrows only table rows.
+  await page.locator('#spp-year').selectOption('2024');
+  const chartSnapshot=async()=>({kpis:await page.locator('#spp-kpis strong').allTextContents(),donut:await page.locator('#spp-donut').getAttribute('aria-label'),pics:await page.locator('#spp-pic-chart').innerHTML()});
+  const baseCharts=await chartSnapshot(),beforeDrilldown=monitoringData();
+  await page.evaluate(()=>{const original=Element.prototype.scrollIntoView;window.kpiScrolls=[];Element.prototype.scrollIntoView=function(options){if(this.id==='spp-records-panel')window.kpiScrolls.push(options);return original.call(this,options);};});
+  for(const [key,label,expected,poNumbers]of [
+   ['fully','Fully Delivered',1,['YEAR-DONE']],
+   ['outstanding','Outstanding',1,['YEAR-OPEN']],
+   ['partial','Partially Delivered',1,['YEAR-PART']],
+   ['overdue','Overdue POs',2,['YEAR-OPEN','YEAR-PART']],
+   ['total','Total Supplier POs',4,['YEAR-DONE','YEAR-OPEN','YEAR-PART','YEAR-UNKNOWN']],
+  ]){
+   await page.locator('[data-kpi="'+key+'"]').click();
+   assert.equal(await page.locator('#spp-count').innerText(),'('+expected+')');
+   assert.deepEqual((await page.locator('#spp-records td:first-child b').allTextContents()).sort(),poNumbers.sort());
+   assert.equal(await page.locator('#spp-page-label').innerText(),'1–'+expected+' of '+expected);
+   assert.equal(await page.locator('.spp-kpi.selected').count(),1);assert.equal(await page.locator('[data-kpi="'+key+'"]').getAttribute('aria-pressed'),'true');
+   assert.match(await page.locator('#spp-active-filter').innerText(),new RegExp(label));assert.equal(await page.locator('#spp-clear-drilldown').isVisible(),true);
+   assert.deepEqual(await chartSnapshot(),baseCharts);assert.equal(await page.locator('#spp-year').inputValue(),'2024');
+   if(key==='overdue')assert.deepEqual(await page.locator('#spp-records td:last-child').allTextContents(),['Yes','Yes']);
+  }
+  assert.deepEqual(await page.evaluate(()=>window.kpiScrolls),Array.from({length:5},()=>({behavior:'smooth',block:'start'})));
+  await page.waitForFunction(()=>{const r=document.getElementById('spp-records-panel').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;});
+  await page.locator('#spp-clear-drilldown').click();assert.equal(await page.locator('#spp-drilldown').isVisible(),false);assert.equal(await page.locator('.spp-kpi.selected').count(),0);assert.equal(await page.locator('#spp-count').innerText(),'(4)');
+  // Intersect drill-down with every dashboard filter, date range and search.
+  for(const [id,value]of Object.entries({entity:'lsb',pic:'Year Alex',supplier:'Year Supplier',customer:'Year Customer',state:'Outstanding'}))await page.locator('#spp-'+id).selectOption(value);
+  await page.locator('#spp-from').fill('2024-12-01');await page.locator('#spp-to').fill('2024-12-31');await page.locator('#spp-search').fill('YEAR-OPEN');
+  await page.locator('[data-kpi="overdue"]').click();assert.equal(await page.locator('#spp-count').innerText(),'(1)');assert.equal(await page.locator('#spp-kpis strong').last().innerText(),'1');
+  await page.locator('[data-kpi="fully"]').click();assert.equal(await page.locator('#spp-count').innerText(),'(0)');assert.equal(await page.locator('#spp-page-label').innerText(),'0 records');assert.match(await page.locator('#spp-records').innerText(),/No Supplier POs match/);
+  await page.locator('#spp-clear-drilldown').click();assert.equal(await page.locator('#spp-count').innerText(),'(1)');assert.equal(await page.locator('#spp-state').inputValue(),'Outstanding');assert.equal(await page.locator('#spp-search').inputValue(),'YEAR-OPEN');
+  await page.locator('[data-kpi="outstanding"]').click();await page.locator('#spp-year').selectOption('2025');assert.equal(await page.locator('#spp-count').innerText(),'(0)');assert.equal(await page.locator('[data-kpi="outstanding"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#spp-reset').click();assert.equal(await page.locator('#spp-year').inputValue(),'all');assert.equal(await page.locator('#spp-drilldown').isVisible(),false);
+  // Walk every drill-down page and verify distinct entity/PO count equals its KPI.
+  const allCharts=await chartSnapshot();
+  for(const key of ['total','outstanding','overdue']){
+   const expected=Number((await page.locator('[data-kpi="'+key+'"] strong').innerText()).replace(/,/g,''));
+   await page.locator('[data-kpi="'+key+'"]').click();assert.equal(await page.locator('#spp-count').innerText(),'('+expected+')');
+   assert.equal(await page.locator('#spp-prev').isDisabled(),true);
+   const identities=[];
+   for(;;){
+    identities.push(...await page.locator('#spp-records tr').evaluateAll(rows=>rows.map(r=>[r.cells[0].querySelector('span').textContent.split(' · ')[0],r.cells[0].querySelector('b').textContent].join(':'))));
+    if(key==='overdue')assert.ok((await page.locator('#spp-records td:last-child').allTextContents()).every(v=>v==='Yes'));
+    if(await page.locator('#spp-next').isDisabled())break;
+    await page.locator('#spp-next').click();
+   }
+   assert.equal(identities.length,expected);assert.equal(new Set(identities).size,expected);assert.deepEqual(await chartSnapshot(),allCharts);
+  }
+  // A new selection resets pagination; native buttons support keyboard activation.
+  await page.locator('[data-kpi="fully"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('#spp-prev').isDisabled(),true);assert.equal(await page.locator('[data-kpi="fully"]').getAttribute('aria-pressed'),'true');
+  await page.locator('[data-kpi="partial"]').focus();await page.keyboard.press('Space');assert.equal(await page.locator('[data-kpi="partial"]').getAttribute('aria-pressed'),'true');
+  const partialCount=await page.locator('#spp-count').innerText();
+  await page.locator('#spp-refresh').click();await page.waitForFunction(()=>document.querySelector('[data-kpi="partial"][aria-pressed="true"]'));
+  assert.equal(await page.locator('#spp-count').innerText(),partialCount);
+  assert.equal((await choose(await monitoringFile(yearRows,'PO Monitoring Report',true),true)).outcome,'duplicate');
+  assert.equal(await page.locator('[data-kpi="partial"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#spp-count').innerText(),partialCount);
+  assert.deepEqual(monitoringData(),beforeDrilldown);
+  await page.locator('#spp-reset').click();
   const viewer=await context('viewer@e.com'),vp=await viewer.newPage();await vp.goto(base);await vp.locator('[data-v="supplier-po-performance"]').click();assert.equal(await vp.locator('#spp-upload').isVisible(),false);
   const denied=await context('denied@e.com'),dp=await denied.newPage();await dp.goto(base);assert.equal(await dp.locator('[data-v="supplier-po-performance"]').isVisible(),false);
   assert.deepEqual(protectedData(),baseline);assert.deepEqual(errors,[]);
-  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, entity dropdown beside upload, verified seven-column mappings, saved per-format entity choice, targeted clarification, first-drop automatic recognition, overdue from Expected Date with Unknown missing dates, automatic drag/drop-to-dashboard, critical-row review, mixed-batch imports, Unassigned PICs, blank PO dates, searchable review flags, rejected-row audit, duplicate replay, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
+  console.log('Supplier PO Performance browser checks passed: navigation, drag/drop and file chooser, entity dropdown beside upload, verified seven-column mappings, saved per-format entity choice, targeted clarification, first-drop automatic recognition, overdue from Expected Date with Unknown missing dates, automatic drag/drop-to-dashboard, critical-row review, mixed-batch imports, Unassigned PICs, blank PO dates, searchable review flags, rejected-row audit, duplicate replay, cancellation, duplicate uploads, updates and retained dates, all entities and delivery states, KPI and chart totals, dynamic PO year choices, all-year and specific-year results across KPIs/charts/table, combined filters, reset, refresh and imported year additions, all five KPI drill-downs, selected states, clear/reset, smooth table scrolling, keyboard activation, distinct counts across drill-down pagination, unchanged charts and preserved imports, filters, search, pagination, reload, error recovery, mobile control bounds, permissions and unchanged financial observations.');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

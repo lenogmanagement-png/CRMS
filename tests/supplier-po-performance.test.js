@@ -293,3 +293,24 @@ test('existing imported monitoring records: filtered overdue KPI equals independ
   }
  }finally{db.close();}
 });
+
+test('PO years use valid dates and combine with every existing dashboard filter',()=>{
+ const observations=[
+  ['old','2024-12-31','lsb','Alex','Supplier A','Customer A','Outstanding'],
+  ['leap','2024-02-29','lsk','Bea','Supplier B','Customer B','Fully Delivered'],
+  ['new','2025-01-01','lsb','Alex','Supplier A','Customer A','Partially Delivered'],
+  ['missing',null,'lsb','Alex','Supplier A','Customer A','Outstanding'],
+  ['invalid','2024-02-30','lsb','Alex','Supplier A','Customer A','Outstanding'],
+ ].map(([id,poDate,entity,pic,supplier,customer,deliveryState])=>({id,entity,data:{supplierPo:id,supplier,customer,monitoring:{poDate,pic,deliveryState,expectedDate:'2025-01-02'}}}));
+ const rows=m.records(observations,'2026-01-01').records,before=JSON.stringify(rows);
+ assert.deepEqual(m.years(rows),['2025','2024']);assert.deepEqual(m.years([]),[]);
+ assert.equal(m.filter(rows).length,5);assert.equal(m.filter(rows,{year:'all'}).length,5);
+ assert.deepEqual(m.filter(rows,{year:'2024'}).map(r=>r.supplierPo),['old','leap']);
+ assert.deepEqual(m.summarize(m.filter(rows,{year:'2024'})),{total:2,fully:1,outstanding:1,partial:0,overdue:1,unknown:0});
+ const combined={year:'2024',entity:'lsb',pic:'Alex',supplier:'Supplier A',customer:'Customer A',state:'Overdue',from:'2024-12-31',to:'2024-12-31',search:'old'};
+ assert.deepEqual(m.filter(rows,combined).map(r=>r.supplierPo),['old']);
+ for(const [field,value]of Object.entries({year:'2025',entity:'sp',pic:'Bea',supplier:'Supplier B',customer:'Customer B',state:'Fully Delivered',from:'2025-01-01',to:'2024-12-30',search:'absent'}))assert.equal(m.filter(rows,{...combined,[field]:value}).length,0,field);
+ assert.equal(m.filter(rows,{year:'2023'}).length,0);
+ assert.deepEqual(m.years([{poDate:'2023-12-31'},{poDate:'2023-02-30'},{poDate:'bad'},{poDate:null}]),['2023']);
+ assert.equal(JSON.stringify(rows),before);
+});

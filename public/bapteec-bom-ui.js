@@ -113,7 +113,7 @@
     const b=e.target.closest('[data-bom-download]');if(!b)return;
     try{const r=await fetch('/api/bapteec-bom/imports/'+b.dataset.bomDownload+'/workbook',{headers:{'X-User-Email':window.__LENOG_USER__.email}});if(!r.ok)throw new Error('Download failed.');const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=decodeURIComponent(r.headers.get('Content-Disposition').split("UTF-8''")[1]);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){status(e.message,true);}
   };
-  SHARED.push('bapteec-bom');curEntity['bapteec-bom']='all';TITLES['bapteec-bom']='BAPTEEC BOM Summary';RENDERERS['bapteec-bom']=load;
+  SHARED.push('bapteec-bom');curEntity['bapteec-bom']='all';TITLES['bapteec-bom']='BAPTEEC BOM';RENDERERS['bapteec-bom']=load;
   function sync(){if(!document.hidden&&document.getElementById('v-bapteec-bom').classList.contains('active')&&!busy&&!el('editor').open)load();}
   window.addEventListener('focus',sync);setInterval(sync,30000);lock();
 })();

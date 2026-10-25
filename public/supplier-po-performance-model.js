@@ -28,7 +28,9 @@
         reviewFlags:p.reviewFlags||[],needsReview:!!p.reviewFlags?.length,verified:p.verified===true,updatedAt:p.verifiedAt||null};
     })};
   }
-  function filter(rows,f={}){return rows.filter(r=>(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.pic||r.pic===f.pic)&&(!f.supplier||r.supplier===f.supplier)&&(!f.customer||r.customer===f.customer)&&(!f.state||(f.state==='Overdue'?r.overdue===true:r.deliveryState===f.state))&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.supplierPo,r.supplier,r.customer,r.pic,r.entity,r.deliveryState,r.overdue?'Overdue':'',...(r.reviewFlags||[]).map(f=>f.message)].join(' ')).includes(norm(f.search))));}
+  const poYear=row=>date(row.poDate)?.slice(0,4)||null;
+  const years=rows=>[...new Set(rows.map(poYear).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+  function filter(rows,f={}){return rows.filter(r=>(!f.year||f.year==='all'||poYear(r)===String(f.year))&&(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.pic||r.pic===f.pic)&&(!f.supplier||r.supplier===f.supplier)&&(!f.customer||r.customer===f.customer)&&(!f.state||(f.state==='Overdue'?r.overdue===true:r.deliveryState===f.state))&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.supplierPo,r.supplier,r.customer,r.pic,r.entity,r.deliveryState,r.overdue?'Overdue':'',...(r.reviewFlags||[]).map(f=>f.message)].join(' ')).includes(norm(f.search))));}
   function summarize(rows){return {total:rows.length,fully:rows.filter(r=>r.deliveryState==='Fully Delivered').length,outstanding:rows.filter(r=>r.deliveryState==='Outstanding').length,partial:rows.filter(r=>r.deliveryState==='Partially Delivered').length,overdue:rows.filter(r=>r.overdue===true).length,unknown:rows.filter(r=>r.deliveryState==='Unknown').length};}
-  return {norm,key,date,records,filter,summarize,states};
+  return {norm,key,date,records,years,filter,summarize,states};
 });

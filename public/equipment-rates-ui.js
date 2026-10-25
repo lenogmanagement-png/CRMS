@@ -148,7 +148,7 @@
     } catch (error) { status(error.message, true); }
   }
   SHARED.push('equipment-rates'); curEntity['equipment-rates'] = 'all';
-  TITLES['equipment-rates'] = 'Machinery & Equipment Rental Rate'; RENDERERS['equipment-rates'] = load;
+  TITLES['equipment-rates'] = 'Machinery & Equipment'; RENDERERS['equipment-rates'] = load;
   el('search').addEventListener('input', render); el('refresh').addEventListener('click', load);
   ['supplier', 'charge', 'availability'].forEach(id => el(id).addEventListener('change', render));
   el('file').addEventListener('change', event => { readFile(event.target.files[0]); event.target.value = ''; });

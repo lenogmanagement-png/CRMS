@@ -14,7 +14,7 @@
 .equipment-drop i{display:block;font-size:26px;color:var(--brand-primary);margin-bottom:8px}
 .equipment-drop p{margin:8px 0 12px;font-size:12px;line-height:1.5}
 body.ro-equipment .equipment-upload{display:none}
-/* Machinery & Equipment Rental Rate. */
+/* Machinery & Equipment. */
 .equipment-rate-drop{cursor:default}
 .equipment-rate-drop.dragging{border-color:var(--brand-primary);background:var(--brand-muted)}
 .equipment-file-label{position:relative;display:inline-flex;cursor:pointer}
