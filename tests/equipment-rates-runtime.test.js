@@ -21,7 +21,7 @@ test('full CRM process restart preserves rate revisions, unrelated data and perm
     const exited = once(processHandle, 'exit'); processHandle.kill('SIGTERM'); await exited;
   };
   t.after(async () => {await stop(); fs.rmSync(folder, {recursive: true, force: true});});
-  for (const name of ['bapteec-bom.js','server.js', 'admin.js', 'equipment.js', 'equipment-rates.js', 'equipment-rate-workbook.js', 'customer-po.js', 'supplier-po.js', 'supplier-po-performance.js', 'trading-po-margin.js', 'trading-po-margin-model.js']) fs.copyFileSync(path.join(root, name), path.join(folder, name));
+  for (const name of ['bapteec-inquiry.js','bapteec-bom.js','server.js', 'admin.js', 'equipment.js', 'equipment-rates.js', 'equipment-rate-workbook.js', 'customer-po.js', 'supplier-po.js', 'supplier-po-performance.js', 'trading-po-margin.js', 'trading-po-margin-model.js']) fs.copyFileSync(path.join(root, name), path.join(folder, name));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(folder, 'node_modules'), 'dir');
   fs.symlinkSync(path.join(root, 'public'), path.join(folder, 'public'), 'dir');
   const source = new Database(path.join(root, 'crm.db'), {readonly: true});

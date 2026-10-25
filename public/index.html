@@ -5,6 +5,7 @@
 <title>LENOG Group CRM</title>
 <link rel="stylesheet" href="/equipment.css">
 <link rel="stylesheet" href="/bapteec-bom.css">
+<link rel="stylesheet" href="/bapteec-inquiry.css">
 <link rel="stylesheet" href="/supplier-po.css">
 <link rel="stylesheet" href="/trading-po-margin.css">
 <link rel="stylesheet" href="/supplier-po-performance.css">
@@ -658,6 +659,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="nav-gl">Database Management</div>
     <div class="ni" data-v="equipment-rates"><i class="ti ti-tool"></i><span class="equipment-nav-label">Machinery &amp; Equipment</span></div>
     <div class="ni" data-v="bapteec-bom"><i class="ti ti-database"></i><span>BAPTEEC BOM</span></div>
+    <div class="ni" data-v="bapteec-inquiry"><i class="ti ti-file-invoice"></i><span>BAPTEEC Inquiry</span></div>
     <div class="nav-gl">Analytics</div>
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading Performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender Performance</div>
@@ -733,6 +735,31 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
 
 
+      <div id="v-bapteec-inquiry" class="view">
+        <div class="ph"><div><h2>BAPTEEC Inquiry</h2><p>Enquiry items and submitted pricing · shared across all entities</p></div><button id="inq-add" class="ten-act-btn primary inq-edit" type="button">+ Add Inquiry</button></div>
+        <section class="panel"><div id="inq-stats" class="inq-stats" aria-live="polite"></div><p>Items with Pricing counts items with both Cost and Price Submitted, including zero. Figures reflect current search and filters.</p></section>
+        <section class="panel"><h3>Cost vs Submitted Price</h3><p id="inq-finance-note">Confirm currency and amount basis to enable financial comparisons.</p><div id="inq-chart" role="region" aria-label="Cost vs Submitted Price chart"></div>
+          <details class="inq-edit" id="inq-finance-details"><summary>Confirm financial basis</summary><form id="inq-finance-form" class="inq-finance-form">
+            <p>Confirm that both amounts use the same currency and tax basis across all saved items. No currency conversion is applied. Reconfirm after item data changes.</p>
+            <div class="inq-form-fields"><label>Currency<select id="inq-currency" class="reg-inp" required><option value="">Select currency</option><option value="MYR">MYR (RM)</option><option value="USD">USD</option><option value="CNY">CNY</option><option value="EUR">EUR</option><option value="SGD">SGD</option><option value="GBP">GBP</option></select></label>
+            <label>Amount basis<select id="inq-basis" class="reg-inp" required><option value="">Select amount basis</option><option value="line-total">Whole enquiry-item line totals</option><option value="per-unit">Per-unit prices</option></select></label>
+            <label>Tax basis for both amounts<select id="inq-tax" class="reg-inp" required><option value="">Select tax basis</option><option value="net">Both exclude tax</option><option value="gross">Both include tax on the same basis</option></select></label></div>
+            <label class="inq-check"><input id="inq-finance-confirm" type="checkbox" required> I confirm this basis applies to Cost and Price Submitted for all saved enquiry items.</label><button id="inq-finance-save" type="submit" class="ten-act-btn primary">Confirm basis</button>
+          </form></details>
+        </section>
+        <section class="panel inq-edit"><h3>Upload enquiry masterlist</h3><p>Drop an .xlsx workbook with the BAPTEEC Listing worksheet and headers on row 9. Only the eight selected fields are imported. Valid uploads refresh the dashboard automatically; competing prices and manual changes require review.</p>
+          <div id="inq-drop" class="inq-drop"><label>Drop Excel here or choose a file<input id="inq-file" type="file" accept=".xlsx" aria-label="Choose BAPTEEC Inquiry Excel workbook"></label></div>
+          <p>Items match by Enquiry Number, Material No, Item Name, Item Part / Name, Model Number and Part Number. Exact duplicates are skipped. Multiple items may share an enquiry. Omitted items remain saved. Changes to item identity in Excel add an item; use Edit to correct a saved identity.</p>
+          <div id="inq-preview" hidden><h3>Import review</h3><p id="inq-summary"></p><div id="inq-errors" class="inq-error" role="alert"></div><div id="inq-conflicts"></div><div class="inq-scroll"><table aria-label="Inquiry import preview"><thead><tr><th>Source rows</th><th>Enquiry Number</th><th>Item Name</th><th>Saved item</th></tr></thead><tbody id="inq-preview-rows"></tbody></table></div><div class="inq-toolbar"><button id="inq-confirm" type="button" class="ten-act-btn primary">Import with selected choices</button><button id="inq-cancel" type="button" class="ten-act-btn">Cancel</button></div></div>
+        </section>
+        <p id="inq-status" role="status" aria-live="polite"></p>
+        <section class="panel"><div class="inq-toolbar"><label>Search records<input id="inq-search" class="reg-inp" type="search" placeholder="Search all eight fields"></label><button id="inq-reset" class="ten-act-btn" type="button">Clear filters</button><button id="inq-refresh" class="ten-act-btn" type="button">Refresh</button></div><div id="inq-filters" class="inq-filters"></div><p id="inq-count" aria-live="polite">Loading inquiries…</p>
+          <div class="inq-scroll"><table aria-label="BAPTEEC Inquiry records"><thead><tr><th>Enquiry Number</th><th>Material No</th><th>Item Name</th><th>Item Part / Name</th><th>Model Number</th><th>Part Number</th><th>Cost</th><th>Price Submitted</th><th>Actions</th></tr></thead><tbody id="inq-rows"></tbody></table></div><div class="inq-toolbar"><button id="inq-prev" class="ten-act-btn" type="button">Previous</button><span id="inq-page"></span><button id="inq-next" class="ten-act-btn" type="button">Next</button></div>
+        </section>
+        <section class="panel"><h3>Import history</h3><div class="inq-scroll"><table><thead><tr><th>Workbook</th><th>Imported (UTC)</th><th>Imported by</th><th>Result</th></tr></thead><tbody id="inq-imports"></tbody></table></div></section>
+        <dialog id="inq-editor" aria-labelledby="inq-editor-title"><form id="inq-form"><h3 id="inq-editor-title">Add Inquiry</h3><p>Enquiry Number and Item Name are required. Leave unknown pricing blank; zero is retained. Enter amounts without a currency symbol.</p><div id="inq-form-fields" class="inq-form-fields"></div><p id="inq-editor-error" class="inq-error" role="alert"></p><div class="inq-toolbar"><button id="inq-save" class="ten-act-btn primary" type="submit">Save</button><button id="inq-editor-cancel" class="ten-act-btn" type="button">Cancel</button></div></form></dialog>
+        <dialog id="inq-history" aria-labelledby="inq-history-title"><button id="inq-history-close" class="ten-act-btn" type="button">Close</button><h3 id="inq-history-title">Inquiry item revision history</h3><div id="inq-history-content"></div></dialog>
+      </div>
       <div id="v-bapteec-bom" class="view">
         <div class="ph"><h2>BAPTEEC BOM</h2><p>Shared component masterlist across all entities</p></div>
         <section class="panel"><div id="bom-stats" class="bom-stats"></div></section>
@@ -4842,7 +4869,7 @@ const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
 const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','bapteec-inquiry':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4909,7 +4936,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom']};
+const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom','bapteec-inquiry']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -5108,6 +5135,8 @@ window.__LENOG_READY__=true;
 <script src="/trading-po-margin-ui.js"></script>
 <script src="/equipment-rates-ui.js"></script>
 <script src="/bapteec-bom-ui.js"></script>
+<script src="/bapteec-inquiry-model.js"></script>
+<script src="/bapteec-inquiry-ui.js"></script>
 <script src="/supplier-po-performance-model.js"></script>
 <script src="/supplier-po-performance-ui.js"></script>
 </body>

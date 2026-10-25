@@ -1,0 +1,35 @@
+#v-bapteec-inquiry .panel{padding:20px;margin-bottom:16px;min-width:0}
+#v-bapteec-inquiry p{font-size:12px;color:var(--c-text-secondary);margin:10px 0;line-height:1.6}
+#v-bapteec-inquiry h3{font-size:15px;margin-bottom:12px}
+#v-bapteec-inquiry [hidden]{display:none!important}
+.inq-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.inq-stats>div{border-left:3px solid var(--brand-primary);padding:8px 16px;min-width:0}
+.inq-stats strong{display:block;font-size:26px;overflow-wrap:anywhere}.inq-stats span{font-size:12px;color:var(--c-text-secondary)}
+.inq-toolbar,.inq-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0}
+.inq-filters label,.inq-toolbar label,.inq-form-fields label{display:grid;gap:6px;font-size:12px}
+.inq-filters select{min-width:130px;max-width:230px}
+.inq-scroll{overflow:auto;max-height:520px}
+#v-bapteec-inquiry table{width:100%;font-size:12px;border-collapse:collapse}
+#v-bapteec-inquiry th,#v-bapteec-inquiry td{padding:10px;text-align:left;border-bottom:1px solid var(--c-border-tertiary);overflow-wrap:anywhere;max-width:380px}
+#v-bapteec-inquiry th{position:sticky;top:0;background:var(--c-bg-secondary);white-space:nowrap}
+.inq-drop{border:1px dashed #91b1a4;border-radius:8px;padding:24px;background:var(--brand-pale);text-align:center}.inq-drop label{display:grid;gap:12px;justify-items:center;font-size:13px}.inq-drop input{max-width:100%}.inq-drop.dragging{background:#d9eee4;border-color:var(--brand-primary)}
+.inq-error,#v-bapteec-inquiry p.inq-error{color:#b91c1c}.ro-equipment .inq-edit{display:none!important}
+#inq-editor,#inq-history{margin:auto;max-width:850px;width:90%;max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:24px}
+#inq-editor::backdrop,#inq-history::backdrop{background:#0f172a70}
+.inq-form-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.inq-form-fields input,.inq-form-fields select{width:100%}
+.inq-conflict{padding:16px;margin:12px 0;border:1px solid #dfc788;border-radius:8px;background:#fffaf0}.inq-conflict label{display:grid;gap:8px;margin-top:12px;font-size:12px}
+#inq-history dl{display:grid;grid-template-columns:150px 1fr;gap:8px;font-size:12px;overflow-wrap:anywhere}#inq-history section{border-bottom:1px solid #cbd5e1;padding:12px 0}
+#inq-chart{max-height:400px;overflow:auto}.inq-chart-row{display:grid;grid-template-columns:180px 1fr;gap:14px;padding:12px 0;border-bottom:1px solid var(--c-border-tertiary);font-size:12px}.inq-chart-row>span{overflow-wrap:anywhere}.inq-chart-bars>div{display:flex;gap:8px;align-items:center;margin:4px 0}.inq-chart-bars i{display:block;height:12px;min-width:1px;border-radius:3px}.inq-cost{background:#3d7da5}.inq-price{background:#03715a}.inq-check{display:flex;gap:10px;font-size:12px;margin:12px 0;align-items:start}#inq-finance-details summary{cursor:pointer;font-size:12px}
+@media(max-width:900px){.inq-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.inq-form-fields{grid-template-columns:1fr}.inq-filters label,.inq-filters select,.inq-toolbar label{width:100%;max-width:none}.inq-chart-row{grid-template-columns:110px minmax(0,1fr)}.inq-chart-bars>div{flex-wrap:wrap}.inq-stats>div{padding:8px}.inq-stats strong{font-size:20px}#inq-history dl{grid-template-columns:1fr}.inq-form-fields input{min-width:0}}
+/* Use the available phone width while this submodule is open. */
+@media(max-width:600px){
+  .crm:has(#v-bapteec-inquiry.active){flex-direction:column}
+  .crm:has(#v-bapteec-inquiry.active)>.sidebar{width:100%;height:48px;flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden}
+  .crm:has(#v-bapteec-inquiry.active)>.sidebar .ni{flex-shrink:0;white-space:nowrap}
+  .crm:has(#v-bapteec-inquiry.active)>.sidebar :is(.sb-brand,.sb-foot,.nav-gl,.shared-tag){display:none}
+  .crm:has(#v-bapteec-inquiry.active)>.main{min-height:0}
+  .crm:has(#v-bapteec-inquiry.active)>.main>.ca{padding:12px}
+  .crm:has(#v-bapteec-inquiry.active)>.main>.topbar{padding:0 12px}
+  .crm:has(#v-bapteec-inquiry.active)>.main>.topbar :is(.tb-date,.tb-r,#shared-sel-wrap){display:none!important}
+}

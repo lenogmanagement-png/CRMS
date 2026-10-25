@@ -568,3 +568,55 @@ Users with Database Management Edit permission can choose **+ Add BOM Item** abo
 Manual records and workbook records share the existing database and five-field matching key. Adding a duplicate or editing an identity into another item's key is rejected. Editing identity fields updates that item's identity and preserves the prior version; a later workbook using the old identity is a separate item under the matching rules. Omitted records remain preserved. Save checks the form's original version to reject stale edits, records the author and timestamp in revision/activity history, and refreshes the KPI cards, chart, filter options, and searched records. The saved row is revealed on its table page when it matches the active search and filters. Cancel creates no data changes. Manual change events have no workbook attachment and appear in component revision history; Excel import history retains its original workbook-only meaning.
 
 Manual revisions continue to trigger conflict review for differing future Excel values, even after a prior conflict has been explicitly resolved. Import previews also become stale if a record changes during review. Normal conflict-free Excel uploads still import automatically. Manual browser checks run in the disposable database used by `scripts/test-bapteec-bom-browser.js`, covering Add/Edit/Cancel, duplicates, author history, View permissions, dashboard/filter updates, and Excel conflict Cancel/Keep/Replace paths.
+
+### BAPTEEC Inquiry (Database Management)
+
+**BAPTEEC Inquiry**, below BAPTEEC BOM, uses the existing Database Management
+View/Edit permissions. Excel and manual Add/Edit share the dedicated
+`bapteec_inquiry_*` tables; no other module's data or permission definition is
+changed. Restart the local backend after installing the new route registration.
+
+Drop an `.xlsx` file of at most 10 MB with the **BAPTEEC Listing** worksheet and
+headers on **row 9**. The importer recognizes these eight columns by header,
+regardless of order or yellow formatting: Enquiry Number, Material No, Item Name,
+Item Part / Name, Model Number, Part Number, Cost, Price Submitted. Other columns
+and worksheets are ignored. Enquiry Number and Item Name are required. Other
+fields may be blank, including unknown pricing; zero remains a known amount.
+Prices must be nonnegative plain values with at most two decimal places. Selected
+formula/error cells are rejected. Invalid rows prevent the batch from saving.
+
+Items match by the six text fields, normalized for case and whitespace. Different
+parts under the same enquiry remain separate items. Exact duplicate rows are
+skipped; competing values for the same identity require an explicit source-row
+choice. The reference has 182 populated rows, 169 item identities, nine exact
+repeats and four identities with competing prices. It is used in isolated tests;
+those four source choices are never silently inferred. Excel identity changes add
+items; use Edit to correct a saved identity. Previous manual identities remain
+aliases so older workbooks cannot bypass manual-change protection.
+
+Safe imports update automatically. Any differing manually maintained item opens
+a comparison with **Keep saved values** as the default; replacement requires an
+explicit choice. Omitted items remain saved. All item versions retain the author,
+time, eight values and Excel row or manual source. Import history retains the
+selected eight-field source snapshots and choices. Preview ownership, expiry,
+optimistic concurrency and transactional audit logging protect writes.
+
+Search, the five field filters, KPI counts, chart and paginated records update
+together. Items with Pricing means both amounts are present, including zero.
+Financial comparisons remain unavailable until an editor confirms one currency,
+amount basis and matching tax basis for all current records. RM workbook
+formatting alone is not confirmation. With whole item-line totals, Estimated
+Price–Cost Spread sums submitted price minus cost only for fully priced items;
+incomplete items are reported as excluded. This is an estimate, not realized
+profit. Per-unit prices can be charted individually but are never summed into
+financial totals without quantities. The chart shows up to 50 fully priced items
+from the current filters. Any changed item requires basis confirmation again;
+duplicate uploads and no-change saves retain it. Confirmations are audited.
+
+Implementation: `bapteec-inquiry.js`, `public/bapteec-inquiry-model.js`,
+`public/bapteec-inquiry-ui.js`, `public/bapteec-inquiry.css`. `npm test` covers the
+reference workbook, imports, Add/Edit, duplicate prevention, history, conflicts,
+permissions, rollback, amount precision and financial gating. For the browser
+workflow, run `PLAYWRIGHT_MODULE=/path/to/playwright-core node
+scripts/test-bapteec-inquiry-browser.js`; `CHROMIUM_PATH` can select a browser.
+All browser writes and financial confirmations use an isolated in-memory database.
