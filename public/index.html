@@ -638,6 +638,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 .mom-card-sub{font-size:10px;color:var(--c-text-secondary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mom-card-badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-top:3px;width:fit-content}
 </style>
+<link rel="stylesheet" href="/tender-import.css">
 </head>
 <body>
 
@@ -747,16 +748,16 @@ input,select,button,textarea{font-family:var(--font-sans)}
             <label class="inq-check"><input id="inq-finance-confirm" type="checkbox" required> I confirm this basis applies to Cost and Price Submitted for all saved enquiry items.</label><button id="inq-finance-save" type="submit" class="ten-act-btn primary">Confirm basis</button>
           </form></details>
         </section>
-        <section class="panel inq-edit"><h3>Upload enquiry masterlist</h3><p>Drop an .xlsx workbook with the BAPTEEC Listing worksheet and headers on row 9. Only the eight selected fields are imported. Valid uploads refresh the dashboard automatically; competing prices and manual changes require review.</p>
-          <div id="inq-drop" class="inq-drop"><label>Drop Excel here or choose a file<input id="inq-file" type="file" accept=".xlsx" aria-label="Choose BAPTEEC Inquiry Excel workbook"></label></div>
-          <p>Items match by Enquiry Number, Material No, Item Name, Item Part / Name, Model Number and Part Number. Exact duplicates are skipped. Multiple items may share an enquiry. Omitted items remain saved. Changes to item identity in Excel add an item; use Edit to correct a saved identity.</p>
-          <div id="inq-preview" hidden><h3>Import review</h3><p id="inq-summary"></p><div id="inq-errors" class="inq-error" role="alert"></div><div id="inq-conflicts"></div><div class="inq-scroll"><table aria-label="Inquiry import preview"><thead><tr><th>Source rows</th><th>Enquiry Number</th><th>Item Name</th><th>Saved item</th></tr></thead><tbody id="inq-preview-rows"></tbody></table></div><div class="inq-toolbar"><button id="inq-confirm" type="button" class="ten-act-btn primary">Import with selected choices</button><button id="inq-cancel" type="button" class="ten-act-btn">Cancel</button></div></div>
-        </section>
         <p id="inq-status" role="status" aria-live="polite"></p>
         <section class="panel"><div class="inq-toolbar"><label>Search records<input id="inq-search" class="reg-inp" type="search" placeholder="Search all eight fields"></label><button id="inq-reset" class="ten-act-btn" type="button">Clear filters</button><button id="inq-refresh" class="ten-act-btn" type="button">Refresh</button></div><div id="inq-filters" class="inq-filters"></div><p id="inq-count" aria-live="polite">Loading inquiries…</p>
           <div class="inq-scroll"><table aria-label="BAPTEEC Inquiry records"><thead><tr><th>Enquiry Number</th><th>Material No</th><th>Item Name</th><th>Item Part / Name</th><th>Model Number</th><th>Part Number</th><th>Cost</th><th>Price Submitted</th><th>Actions</th></tr></thead><tbody id="inq-rows"></tbody></table></div><div class="inq-toolbar"><button id="inq-prev" class="ten-act-btn" type="button">Previous</button><span id="inq-page"></span><button id="inq-next" class="ten-act-btn" type="button">Next</button></div>
         </section>
         <section class="panel"><h3>Import history</h3><div class="inq-scroll"><table><thead><tr><th>Workbook</th><th>Imported (UTC)</th><th>Imported by</th><th>Result</th></tr></thead><tbody id="inq-imports"></tbody></table></div></section>
+        <section class="panel inq-edit"><h3>Upload enquiry masterlist</h3><p>Drop an .xlsx workbook with the BAPTEEC Listing worksheet and headers on row 9. Only the eight selected fields are imported. Valid uploads refresh the dashboard automatically; competing prices and manual changes require review.</p>
+          <div id="inq-drop" class="inq-drop"><label>Drop Excel here or choose a file<input id="inq-file" type="file" accept=".xlsx" aria-label="Choose BAPTEEC Inquiry Excel workbook"></label></div>
+          <p>Items match by Enquiry Number, Material No, Item Name, Item Part / Name, Model Number and Part Number. Exact duplicates are skipped. Multiple items may share an enquiry. Omitted items remain saved. Changes to item identity in Excel add an item; use Edit to correct a saved identity.</p>
+          <div id="inq-preview" hidden><h3>Import review</h3><p id="inq-summary"></p><div id="inq-errors" class="inq-error" role="alert"></div><div id="inq-conflicts"></div><div class="inq-scroll"><table aria-label="Inquiry import preview"><thead><tr><th>Source rows</th><th>Enquiry Number</th><th>Item Name</th><th>Saved item</th></tr></thead><tbody id="inq-preview-rows"></tbody></table></div><div class="inq-toolbar"><button id="inq-confirm" type="button" class="ten-act-btn primary">Import with selected choices</button><button id="inq-cancel" type="button" class="ten-act-btn">Cancel</button></div></div>
+        </section>
         <dialog id="inq-editor" aria-labelledby="inq-editor-title"><form id="inq-form"><h3 id="inq-editor-title">Add Inquiry</h3><p>Enquiry Number and Item Name are required. Leave unknown pricing blank; zero is retained. Enter amounts without a currency symbol.</p><div id="inq-form-fields" class="inq-form-fields"></div><p id="inq-editor-error" class="inq-error" role="alert"></p><div class="inq-toolbar"><button id="inq-save" class="ten-act-btn primary" type="submit">Save</button><button id="inq-editor-cancel" class="ten-act-btn" type="button">Cancel</button></div></form></dialog>
         <dialog id="inq-history" aria-labelledby="inq-history-title"><button id="inq-history-close" class="ten-act-btn" type="button">Close</button><h3 id="inq-history-title">Inquiry item revision history</h3><div id="inq-history-content"></div></dialog>
       </div>
@@ -764,16 +765,16 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div class="ph"><h2>BAPTEEC BOM</h2><p>Shared component masterlist across all entities</p></div>
         <section class="panel"><div id="bom-stats" class="bom-stats"></div></section>
         <section class="panel"><h3>Component distribution by Part Name</h3><p>Counts reflect the current search and filters.</p><div id="bom-chart" aria-label="Component distribution chart"></div></section>
+        <p id="bom-status" role="status" aria-live="polite"></p>
+        <section class="panel"><div class="bom-toolbar"><label>Search records <input id="bom-search" class="reg-inp" type="search" placeholder="Search all BOM fields"></label><button id="bom-refresh" class="ten-act-btn">Refresh</button><button id="bom-reset" class="ten-act-btn">Clear filters</button><button id="bom-add" class="ten-act-btn primary bom-edit" type="button">+ Add BOM Item</button></div><div id="bom-filters" class="bom-filters"></div><p id="bom-count">Loading BOM…</p>
+        <div class="bom-scroll"><table class="reg-table" aria-label="BAPTEEC BOM records"><thead><tr><th>No.</th><th>Serial No.</th><th>Drawing No.</th><th>TAG No.</th><th>Model No.</th><th>Part Name</th><th>Part No.</th><th>Materials</th><th>Remark</th><th>Actions</th></tr></thead><tbody id="bom-rows"></tbody></table></div><div class="bom-toolbar"><button id="bom-prev" class="ten-act-btn">Previous</button><span id="bom-page"></span><button id="bom-next" class="ten-act-btn">Next</button></div></section>
+        <section class="panel"><h3>Import history</h3><div class="bom-scroll"><table class="reg-table"><thead><tr><th>Workbook</th><th>Imported</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="bom-imports"></tbody></table></div></section>
         <section class="panel bom-edit"><h3>Import BOM masterlist</h3>
           <p>Drop an .xlsx workbook with a BOM worksheet and headers on row 3. Valid workbooks import automatically after validation. Changes to manually maintained items require conflict review. Blank TAG No. and Remark are allowed.</p>
           <div id="bom-drop" class="equipment-drop"><label>Drop Excel here or choose a file <input id="bom-file" type="file" accept=".xlsx"></label></div>
           <p>Matching: Serial + Drawing + Model + Part Name + Part No. (case and whitespace normalized). Identity changes add records; omitted records remain. All changes retain history.</p>
           <div id="bom-preview" hidden><h3>Import review</h3><p id="bom-summary"></p><div id="bom-errors" role="alert"></div><div id="bom-conflicts"></div><div class="bom-scroll"><table class="reg-table"><thead><tr><th>Row</th><th>Action</th><th>Serial No.</th><th>Part Name</th><th>Part No.</th><th>Materials</th><th>TAG No.</th><th>Remark</th></tr></thead><tbody id="bom-preview-rows"></tbody></table></div><button id="bom-confirm" class="ten-act-btn primary">Retry import</button> <button id="bom-cancel" class="ten-act-btn">Cancel</button></div>
         </section>
-        <p id="bom-status" role="status" aria-live="polite"></p>
-        <section class="panel"><div class="bom-toolbar"><label>Search records <input id="bom-search" class="reg-inp" type="search" placeholder="Search all BOM fields"></label><button id="bom-refresh" class="ten-act-btn">Refresh</button><button id="bom-reset" class="ten-act-btn">Clear filters</button><button id="bom-add" class="ten-act-btn primary bom-edit" type="button">+ Add BOM Item</button></div><div id="bom-filters" class="bom-filters"></div><p id="bom-count">Loading BOM…</p>
-        <div class="bom-scroll"><table class="reg-table" aria-label="BAPTEEC BOM records"><thead><tr><th>No.</th><th>Serial No.</th><th>Drawing No.</th><th>TAG No.</th><th>Model No.</th><th>Part Name</th><th>Part No.</th><th>Materials</th><th>Remark</th><th>Actions</th></tr></thead><tbody id="bom-rows"></tbody></table></div><div class="bom-toolbar"><button id="bom-prev" class="ten-act-btn">Previous</button><span id="bom-page"></span><button id="bom-next" class="ten-act-btn">Next</button></div></section>
-        <section class="panel"><h3>Import history</h3><div class="bom-scroll"><table class="reg-table"><thead><tr><th>Workbook</th><th>Imported</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="bom-imports"></tbody></table></div></section>
         <dialog id="bom-editor" aria-labelledby="bom-editor-title">
           <form id="bom-form"><h3 id="bom-editor-title">Add BOM Item</h3>
           <p>Serial No., Drawing No., Model No., Part Name, Part No. and Materials are required. TAG No., Remark and No. may be blank.</p>
@@ -784,24 +785,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
       <div id="v-equipment-rates" class="view">
         <div class="ph"><div><h2>Machinery &amp; Equipment</h2><p>Shared supplier quotations across LSB, LSK and SP. RM0 is retained as unavailable; only positive rates enter lowest-price comparisons.</p></div></div>
-        <section class="panel equipment-upload" aria-labelledby="equipment-rates-upload-title">
-          <h3 id="equipment-rates-upload-title">Upload equipment schedule of rates</h3>
-          <div id="equipment-rates-drop" class="equipment-drop equipment-rate-drop" aria-describedby="equipment-rates-upload-note">
-            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
-            <strong>Drag and drop your updated Excel workbook here</strong>
-            <p id="equipment-rates-upload-note">Fill in Equipment Rental Cost Header with one row per supplier, equipment and UOM. The original Equipment worksheet with five Cost / Supplier pairs is also supported. Upload one .xlsx workbook, up to 10 MB. Preview before saving.</p>
-            <label class="ten-act-btn equipment-file-label">Select Excel workbook<input type="file" id="equipment-rates-file" accept=".xlsx" aria-label="Select equipment rates Excel workbook"></label>
-          </div>
-          <p id="equipment-rates-status" class="equipment-rate-status" role="status" aria-live="polite"></p>
-          <div id="equipment-rates-preview" hidden>
-            <h3>Import preview</h3>
-            <p id="equipment-rates-preview-summary"></p>
-            <p id="equipment-rates-preview-date" class="cpo-note"></p>
-            <div id="equipment-rates-preview-warnings" class="cpo-note"></div>
-            <div class="equipment-scroll"><table><thead><tr><th>Excel row</th><th>Equipment</th><th>Charge type / UOM</th><th>Supplier quotations</th><th>Lowest positive (RM)</th><th>Validation</th></tr></thead><tbody id="equipment-rates-preview-rows"></tbody></table></div>
-            <div class="equipment-rate-actions"><button class="ten-act-btn" id="equipment-rates-cancel" type="button">Cancel preview</button><button class="ten-act-btn primary" id="equipment-rates-confirm" type="button" disabled>Confirm rate import</button></div>
-          </div>
-        </section>
         <section class="panel" aria-label="Machinery &amp; Equipment directory">
           <div class="equipment-toolbar">
             <label class="equipment-search" for="equipment-rates-search">Search <input class="reg-inp" type="search" id="equipment-rates-search" placeholder="Equipment, supplier, charge type or price"></label>
@@ -822,6 +805,24 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <section class="panel equipment-rate-import-history" aria-label="Equipment rate import history">
           <div class="equipment-toolbar"><strong>Import history</strong><span class="cpo-note">Effective dates follow the upload date (UTC). Original workbooks are retained.</span></div>
           <div class="equipment-scroll"><table><thead><tr><th>Workbook</th><th>Uploaded (UTC)</th><th>Effective date</th><th>Imported by</th><th>Result</th><th>Original file</th></tr></thead><tbody id="equipment-rates-imports"><tr><td class="equipment-empty" colspan="6">No imports yet.</td></tr></tbody></table></div>
+        </section>
+        <section class="panel equipment-upload" aria-labelledby="equipment-rates-upload-title">
+          <h3 id="equipment-rates-upload-title">Upload equipment schedule of rates</h3>
+          <div id="equipment-rates-drop" class="equipment-drop equipment-rate-drop" aria-describedby="equipment-rates-upload-note">
+            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+            <strong>Drag and drop your updated Excel workbook here</strong>
+            <p id="equipment-rates-upload-note">Fill in Equipment Rental Cost Header with one row per supplier, equipment and UOM. The original Equipment worksheet with five Cost / Supplier pairs is also supported. Upload one .xlsx workbook, up to 10 MB. Preview before saving.</p>
+            <label class="ten-act-btn equipment-file-label">Select Excel workbook<input type="file" id="equipment-rates-file" accept=".xlsx" aria-label="Select equipment rates Excel workbook"></label>
+          </div>
+          <p id="equipment-rates-status" class="equipment-rate-status" role="status" aria-live="polite"></p>
+          <div id="equipment-rates-preview" hidden>
+            <h3>Import preview</h3>
+            <p id="equipment-rates-preview-summary"></p>
+            <p id="equipment-rates-preview-date" class="cpo-note"></p>
+            <div id="equipment-rates-preview-warnings" class="cpo-note"></div>
+            <div class="equipment-scroll"><table><thead><tr><th>Excel row</th><th>Equipment</th><th>Charge type / UOM</th><th>Supplier quotations</th><th>Lowest positive (RM)</th><th>Validation</th></tr></thead><tbody id="equipment-rates-preview-rows"></tbody></table></div>
+            <div class="equipment-rate-actions"><button class="ten-act-btn" id="equipment-rates-cancel" type="button">Cancel preview</button><button class="ten-act-btn primary" id="equipment-rates-confirm" type="button" disabled>Confirm rate import</button></div>
+          </div>
         </section>
         <dialog id="equipment-rates-editor" class="equipment-rate-dialog" aria-labelledby="equipment-rates-editor-title">
           <form id="equipment-rates-form" class="equipment-rate-form">
@@ -1154,8 +1155,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div><h2>Tender management</h2><p id="ten-ph-sub">Loading…</p></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="ten-act-btn" onclick="exportTendersExcel()"><i class="ti ti-table-export" style="font-size:13px;"></i>Export Excel</button>
-            <button class="ten-act-btn" onclick="document.getElementById('ten-import-input').click()"><i class="ti ti-table-import" style="font-size:13px;"></i>Import Excel</button>
-            <input type="file" id="ten-import-input" accept=".xlsx,.xls" style="display:none;" onchange="handleTenderImport(this.files[0]);this.value='';">
             <button class="ten-act-btn" onclick="clearAllTenders()" style="color:var(--c-text-danger);border-color:var(--c-border-danger);"><i class="ti ti-trash" style="font-size:13px;"></i>Clear all</button>
             <button class="ten-act-btn primary" onclick="openRegisterTender()"><i class="ti ti-plus" style="font-size:13px;"></i>Register tender</button>
           </div>
@@ -1165,13 +1164,32 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div class="panel" style="margin-bottom:12px;"><div class="ten-fbar">
           <i class="ti ti-filter" style="font-size:14px;color:var(--c-text-tertiary);"></i>
           <select id="ten-f-client" onchange="tFilt.client=this.value;renderTenders();" style="min-width:160px;"><option value="">All end users</option></select>
-          <select id="ten-f-sub" onchange="tFilt.subStatus=this.value;renderTenders();"><option value="">All submission status</option><option>Submitted</option><option>In preparation</option><option>Not yet</option></select>
-          <select id="ten-f-itb" onchange="tFilt.itbStatus=this.value;renderTenders();"><option value="">All ITB status</option><option>Active</option><option>Evaluation</option><option>Awarded</option><option>Closed</option></select>
+          <select id="ten-f-sub" onchange="tFilt.subStatus=this.value;renderTenders();"><option value="">All submission status</option><option>Submitted</option><option>In preparation</option><option>Not yet</option><option>Withdrawn</option></select>
+          <select id="ten-f-itb" onchange="tFilt.itbStatus=this.value;renderTenders();"><option value="">All ITB status</option><option>Active</option><option>Evaluation</option><option>Awarded</option><option>Closed</option><option>Cancelled</option></select>
           <select id="ten-f-owner" onchange="tFilt.owner=this.value;renderTenders();" style="min-width:130px;"><option value="">All owners</option></select>
           <button class="ten-clear-btn" onclick="tFilt={client:'',subStatus:'',itbStatus:'',owner:''};renderTenders();"><i class="ti ti-x" style="font-size:11px;"></i> Clear</button>
         </div></div>
         <div class="panel" style="overflow-x:auto;"><table class="dt"><thead><tr><th style="width:36px;text-align:center;">No.</th><th>BB Ref</th><th>Entity</th><th>ITB Name</th><th>End User</th><th>Deadline</th><th>Clarif. Status</th><th>Bid</th><th>Owner</th><th>Submission</th><th>ITB Status</th></tr></thead><tbody id="ten-tbody"></tbody></table></div>
-        <div class="t-upload-status" id="ten-import-status" style="margin-bottom:8px;"></div>
+        <section class="panel tender-import-panel" aria-labelledby="ten-import-history-title">
+          <h3 id="ten-import-history-title">Import history</h3>
+          <div class="tender-import-scroll"><table class="dt"><thead><tr><th>Workbook</th><th>Entity</th><th>Imported (UTC)</th><th>Imported by</th><th>Result</th></tr></thead><tbody id="ten-import-history"><tr><td colspan="5">Loading import history…</td></tr></tbody></table></div>
+        </section>
+        <section class="panel tender-import-panel tender-import-edit" aria-labelledby="ten-import-title">
+          <h3 id="ten-import-title">Upload Tender Masterlist</h3>
+          <p>Choose LSB or LSK, then drop an .xlsx masterlist (up to 10 MB). All 16 columns are read automatically. Review the preview before saving.</p>
+          <label class="tender-import-entity">Entity <select id="ten-import-entity" class="reg-sel"><option value="lsb">LSB — Lenog Sdn Bhd</option><option value="lsk">LSK — Lenog Sarawak Sdn Bhd</option></select></label>
+          <div id="ten-import-drop" class="equipment-drop" aria-label="Upload Tender Masterlist">
+            <label>Drop Excel here or choose a file <input id="ten-import-input" type="file" accept=".xlsx" aria-label="Choose Tender Masterlist Excel workbook"></label>
+          </div>
+          <p>Matches use Entity + BB Reference where unique. Existing values and blank Excel cells are preserved unless you approve the displayed changes. Omitted tenders remain saved. Unclear identities must be corrected before import.</p>
+          <p id="ten-import-status" role="status" aria-live="polite"></p>
+          <div id="ten-import-preview" hidden>
+            <h3>Import review</h3><p id="ten-import-summary"></p>
+            <details><summary>View the 16 field mappings</summary><div id="ten-import-mapping"></div></details>
+            <div class="tender-import-scroll"><table class="dt"><thead><tr><th>Excel row</th><th>BB Reference / Tender</th><th>Validation and changes</th><th>Action</th></tr></thead><tbody id="ten-import-review-rows"></tbody></table></div>
+            <div class="tender-import-actions"><button id="ten-import-confirm" class="ten-act-btn primary" type="button">Confirm selected imports</button><button id="ten-import-cancel" class="ten-act-btn" type="button">Cancel</button></div>
+          </div>
+        </section>
         <!-- TENDER DRAWER -->
         <div class="ten-drawer" id="ten-drawer">
           <div class="ten-dh"><div style="flex:1;min-width:0;"><div class="ten-dh-bbref" id="td-bbref">—</div><div class="ten-dh-name" id="td-name">—</div><div class="ten-dh-badges" id="td-hdr-badges"></div></div><button class="ten-dh-close" onclick="closeTenderDetail()">×</button></div>
@@ -1803,6 +1821,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
   var MSET={}; MANAGED.forEach(function(k){MSET[k]=true;});
   var rawSet=localStorage.setItem.bind(localStorage);
   var rawRemove=localStorage.removeItem.bind(localStorage);
+  window.__LENOG_ACCEPT_TENDERS__=function(records,counters){
+    rawSet('lenog_crm_tenders',JSON.stringify(records));
+    rawSet('lenog_crm_bb_counters',JSON.stringify(counters));
+    rawSet('lenog_tenders_v20260824','1');
+  };
   window.__SRV_EMPTY__={};
   window.__LENOG_SYNC__={ok:false};
   window.__LENOG_USER__=null;
@@ -1843,7 +1866,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       MANAGED.forEach(function(k){
         if(!window.lenogCanView(KEY_MODULE[k]))return;
         var v=data[k];
-        if(typeof v==='string'&&v.length>0&&v!=='[]'&&v!=='{}'){ rawSet(k,v); }
+        if(typeof v==='string'&&v.length>0&&(v!=='[]'||k==='lenog_crm_tenders')&&v!=='{}'){ rawSet(k,v); }
         else { window.__SRV_EMPTY__[k]=true; }
       });
       window.__LENOG_SYNC__.ok=true;
@@ -2028,7 +2051,7 @@ function renderDashboard(){
     ['Tender win rate',twWinRate+'%',twSub,'','tender'],
     ['Trading win rate',twTotals.winrate+'%',tradingCmp,'','trading'],
     ['Forecast (May)',rm(d.forecast),'Probability-weighted','',''],
-    ['Active tenders',d.tenders,e==='all'?'1 closing in 7 days':'','',''],
+    ['Active tenders',TENDERS.filter(t=>(e==='all'||t.eid===e)&&t.itbStatus==='Active').length,'Current tender register','',''],
     ['Overdue follow-ups',d.overdue,d.overdue>0?'Immediate action required':'All clear',d.overdue>0?'var(--c-text-danger)':'var(--brand-primary)','']
   ];
   document.getElementById('dash-kpis').innerHTML=kRows.map(([l,v,s,col,typ])=>{
@@ -2649,14 +2672,14 @@ function renderActivities(){
       ${overdue.map(e=>`<div class="ali ov2">
         <i class="ti ti-file-alert" style="font-size:14px;color:var(--c-text-danger);flex-shrink:0;"></i>
         <div class="alm"><div class="alt">${e.label}</div>
-          <div class="als">${e.tRef} · ${e.client} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
+          <div class="als">${escT(e.tRef)} · ${escT(e.client)} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
         </div>
         <div style="text-align:right;flex-shrink:0;"><div style="font-size:11px;">${fmtD(e.dueDate)}</div><div>${diffLabel(e.diff)}</div></div>
       </div>`).join('')}
       ${upcoming.map(e=>`<div class="ali tod">
         <i class="ti ti-file-time" style="font-size:14px;color:var(--c-text-warning);flex-shrink:0;"></i>
         <div class="alm"><div class="alt">${e.label}</div>
-          <div class="als">${e.tRef} · ${e.client} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
+          <div class="als">${escT(e.tRef)} · ${escT(e.client)} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
         </div>
         <div style="text-align:right;flex-shrink:0;"><div style="font-size:11px;">${fmtD(e.dueDate)}</div><div>${diffLabel(e.diff)}</div></div>
       </div>`).join('')}
@@ -2682,7 +2705,7 @@ const LS_TENDERS_VER='lenog_tenders_v20260824';
 function loadTenders(){
   try{
     const ver=localStorage.getItem(LS_TENDERS_VER);
-    if(!ver){
+    if(!ver && localStorage.getItem(LS_TENDERS)===null){
       // First load with this version — old localStorage cleared, pre-populated data used
       localStorage.removeItem(LS_TENDERS);
       localStorage.removeItem(LS_COUNTERS);
@@ -2694,7 +2717,7 @@ function loadTenders(){
     // Version exists — load user's saved data (may include edits)
     const t=localStorage.getItem(LS_TENDERS);
     const b=localStorage.getItem(LS_COUNTERS);
-    if(t){const arr=JSON.parse(t);if(arr&&arr.length>0)TENDERS=arr;}
+    if(t){const arr=JSON.parse(t);if(Array.isArray(arr))TENDERS=arr;}
     if(b){const bc=JSON.parse(b);BB_COUNTERS.lsb=bc.lsb||33;BB_COUNTERS.lsk=bc.lsk||0;BB_COUNTERS.sp=bc.sp||0;}
   }catch(e){}
 }
@@ -2707,8 +2730,8 @@ function renderTenders(){
   const clients=[...new Set(allT.map(t=>t.client))].sort();
   const ALL_OWNERS=['Mars Tan','Cheok Jia Jun','Dwayne Marshall Labangka','Jason Ng','Eric Sao','Martin Prashant'];
   const cf=document.getElementById('ten-f-client');const of=document.getElementById('ten-f-owner');
-  if(cf&&cf.options.length<=1)clients.forEach(cl=>{const o=document.createElement('option');o.value=cl;o.textContent=cl;cf.appendChild(o);});
-  if(of&&of.options.length<=1)ALL_OWNERS.forEach(ow=>{const o=document.createElement('option');o.value=ow;o.textContent=ow;of.appendChild(o);});
+  if(cf){cf.replaceChildren(new Option('All end users',''));clients.forEach(cl=>cf.add(new Option(cl,cl)));}
+  if(of){of.replaceChildren(new Option('All owners',''));[...new Set([...ALL_OWNERS,...allT.map(t=>t.own).filter(Boolean)])].sort().forEach(ow=>of.add(new Option(ow,ow)));}
   if(cf)cf.value=tFilt.client;if(of)of.value=tFilt.owner;
   let tens=e==='all'?TENDERS:TENDERS.filter(t=>t.eid===e);
   if(tFilt.client)tens=tens.filter(t=>t.client===tFilt.client);
@@ -2717,7 +2740,7 @@ function renderTenders(){
   if(tFilt.owner)tens=tens.filter(t=>t.own===tFilt.owner);
   const ph=document.getElementById('ten-ph-sub');
   if(ph)ph.textContent=tens.length+' tender'+(tens.length!==1?'s':'')+' shown · auto-numbered by registered company';
-  document.getElementById('ten-tbody').innerHTML=tens.length?tens.map((t,i)=>{const idx=TENDERS.indexOf(t);return `<tr class="ten-row" onclick="openTenderDetail(${idx})"><td style="font-weight:600;font-size:11px;color:var(--c-text-tertiary);text-align:center;">${i+1}</td><td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);white-space:nowrap;">${t.bbRef}</span></td><td>${pill(t.eid)}</td><td><div class="cm" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${t.itbName}">${t.itbName}</div><div class="cs">${t.ref}</div></td><td style="white-space:nowrap;font-size:12px;">${t.client}</td><td style="${t.closeW?'color:var(--c-text-danger);font-weight:600;':''}white-space:nowrap;font-size:12px;">${t.close}</td><td>${tsb(t.clarifStatus,CLAR_SC)}</td><td>${tsb(t.bid,BID_SC)}</td><td style="font-size:12px;">${t.own}</td><td>${tsb(t.submissionStatus,SUB_SC)}</td><td>${tsb(t.itbStatus,ITB_SC)}</td></tr>`}).join(''):`<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--c-text-tertiary);">No tenders registered yet. Click <strong>Register tender</strong> to add the first one.</td></tr>`;
+  document.getElementById('ten-tbody').innerHTML=tens.length?tens.map((t,i)=>{const idx=TENDERS.indexOf(t);return `<tr class="ten-row" onclick="openTenderDetail(${idx})"><td style="font-weight:600;font-size:11px;color:var(--c-text-tertiary);text-align:center;">${i+1}</td><td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);white-space:nowrap;">${escT(t.bbRef)}</span></td><td>${pill(t.eid)}</td><td><div class="cm" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escT(t.itbName)}">${escT(t.itbName)}</div><div class="cs">${escT(t.ref)}</div></td><td style="white-space:nowrap;font-size:12px;">${escT(t.client)}</td><td style="${t.closeW?'color:var(--c-text-danger);font-weight:600;':''}white-space:nowrap;font-size:12px;">${escT(t.close)}</td><td>${tsb(t.clarifStatus,CLAR_SC)}</td><td>${tsb(t.bid,BID_SC)}</td><td style="font-size:12px;">${escT(t.own)}</td><td>${tsb(t.submissionStatus,SUB_SC)}</td><td>${tsb(t.itbStatus,ITB_SC)}</td></tr>`}).join(''):`<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--c-text-tertiary);">No tenders registered yet. Click <strong>Register tender</strong> to add the first one.</td></tr>`;
 }
 function openTenderDetail(idx){
   curTenderIdx=idx;const t=TENDERS[idx];if(!t)return;
@@ -2731,7 +2754,7 @@ function openTenderDetail(idx){
   const itnEl=document.getElementById('td-itbname-f');if(itnEl)itnEl.value=t.itbName||'';
   const entEl=document.getElementById('td-entity-f');if(entEl)entEl.value=t.eid||'lsb';
   const cliEl=document.getElementById('td-client-f');if(cliEl)cliEl.value=t.client||'';
-  const ownEl=document.getElementById('td-owner-f');if(ownEl)ownEl.value=t.own||'Mars Tan';
+  const ownEl=document.getElementById('td-owner-f');if(ownEl){if(t.own&&![...ownEl.options].some(o=>o.value===t.own))ownEl.add(new Option(t.own,t.own));ownEl.value=t.own||'Mars Tan';}
   const scpEl=document.getElementById('td-scope-f');if(scpEl)scpEl.value=t.scope||'';
   document.getElementById('td-close-f').textContent=t.close||'—';
   document.getElementById('td-clarif-dl-f').textContent=t.clarif||'—';
@@ -2825,32 +2848,8 @@ function exportTendersExcel(){
   const d=new Date();XLSX.writeFile(wb,`LENOG_Tender_Summary_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.xlsx`);
 }
 function handleTenderImport(file){
-  if(!file)return;const ext=file.name.split('.').pop().toLowerCase();
-  if(ext!=='xlsx'&&ext!=='xls'){showTenImportStatus('err','Invalid file type — please upload .xlsx or .xls');return;}
-  const reader=new FileReader();
-  reader.onload=function(ev){
-    try{
-      const wb=XLSX.read(ev.target.result,{type:'binary'});const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1});
-      const hRow=rows.findIndex(r=>r.some(c=>typeof c==='string'&&/itb.?name|tender.?name/i.test(c)));
-      if(hRow<0){showTenImportStatus('err','Column "ITB Name" not found. Please use the exported template.');return;}
-      const hdrs=rows[hRow].map(c=>String(c||'').toLowerCase().trim());
-      const col=k=>hdrs.findIndex(h=>new RegExp(k,'i').test(h));
-      const iItb=col('itb.?name|tender.?name');const iClient=col('end.?user|client');const iComp=col('registered.?company|entity|company');const iDeadl=col('deadline|closing');const iSub=col('submission.?status');const iItbS=col('itb.?status');const iClarif=col('clarif.*deadline');const iClarifS=col('clarif.*status');const iBid=col('bid.*decision|bid.*no');const iOwner=col('owner');const iScope=col('scope');const iNotes=col('notes');
-      if(iItb<0||iClient<0){showTenImportStatus('err','Missing required columns: ITB Name, End User / Client');return;}
-      let added=0,dupes=0;
-      rows.slice(hRow+1).filter(r=>r[iItb]).forEach(r=>{
-        const itbName=String(r[iItb]||'').trim();const client=iClient>=0?String(r[iClient]||'').trim():'';const deadline=iDeadl>=0?String(r[iDeadl]||'').trim():'';const rawComp=iComp>=0?String(r[iComp]||'').toLowerCase():'';
-        const eid=rawComp.includes('sarawak')||rawComp.includes('lsk')?'lsk':rawComp.includes('pengerang')||rawComp.includes('sp')?'sp':'lsb';
-        const isDup=TENDERS.some(t=>t.itbName.toLowerCase()===itbName.toLowerCase()&&t.client.toLowerCase()===client.toLowerCase()&&t.eid===eid&&t.close===deadline);
-        if(isDup){dupes++;return;}
-        TENDERS.push({bbRef:getNextBBRef(eid),ref:itbName.substring(0,12).toUpperCase().replace(/\s+/g,'-'),eid,itbName,client,close:deadline,closeDate:'',closeW:false,clarif:iClarif>=0?String(r[iClarif]||'').trim():'—',clarifDate:'',clarifStatus:iClarifS>=0?String(r[iClarifS]||'').trim():'Not submitted',bid:iBid>=0?String(r[iBid]||'').trim():'Evaluating',own:iOwner>=0?String(r[iOwner]||'').trim():'—',submissionStatus:iSub>=0?String(r[iSub]||'').trim():'Not yet',itbStatus:iItbS>=0?String(r[iItbS]||'').trim():'Active',scope:iScope>=0?String(r[iScope]||'').trim():'',source:'Imported',siteVisit:'TBC',approvalStatus:'Pending',notes:iNotes>=0?String(r[iNotes]||'').trim():''});added++;
-      });
-      renderTenders();renderDashboard();
-      showTenImportStatus('ok',`✓ Import complete — ${added} tender${added!==1?'s':''} added`+(dupes>0?`, ${dupes} duplicate${dupes!==1?'s':''} skipped`:''));
-    }catch(err){showTenImportStatus('err','Error reading file: '+err.message);}
-  };reader.readAsBinaryString(file);
+  if(file && window.tenderMasterlistUpload) return window.tenderMasterlistUpload(file);
 }
-function showTenImportStatus(type,msg){const el=document.getElementById('ten-import-status');if(!el)return;el.className='t-upload-status '+type;el.innerHTML=`<i class="ti ti-${type==='ok'?'circle-check':'alert-circle'}" style="font-size:15px;flex-shrink:0;"></i>${msg}`;}
 
 // ── VISITS MODULE ────────────────────────────────────────────────
 function renderVisits(){
@@ -3086,12 +3085,12 @@ function renderTenderWinView(entity){
   const filterBar=_twFilter!=='all'?`<tr><td colspan="9" style="padding:0;"><div style="display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--brand-pale);border-bottom:1px solid var(--brand-muted);font-size:12px;color:var(--brand-dark);"><i class="ti ti-filter" style="font-size:14px;flex-shrink:0;"></i>Filtering: <strong>${filterLabel[_twFilter]}</strong> — ${filtered.length} record${filtered.length!==1?'s':''}<button style="margin-left:auto;font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px;background:var(--brand-dark);color:#fff;border:none;cursor:pointer;font-family:var(--font-sans);" onclick="setTWFilter('all')">× Clear filter</button></div></td></tr>`:'';
   document.getElementById('tw-tbody').innerHTML=filtered.length
     ?filterBar+filtered.map(t=>`<tr>
-        <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${t.bbRef}</span></td>
+        <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${escT(t.bbRef)}</span></td>
         <td>${pill(t.eid)}</td>
-        <td><div style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:12px;" title="${t.itbName}">${t.itbName}</div></td>
-        <td style="font-size:12px;white-space:nowrap;">${t.client}</td>
-        <td style="font-size:12px;">${t.own}</td>
-        <td style="white-space:nowrap;font-size:12px;${t.closeW?'color:var(--c-text-danger);font-weight:600;':''}">${t.close}</td>
+        <td><div style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:12px;" title="${escT(t.itbName)}">${escT(t.itbName)}</div></td>
+        <td style="font-size:12px;white-space:nowrap;">${escT(t.client)}</td>
+        <td style="font-size:12px;">${escT(t.own)}</td>
+        <td style="white-space:nowrap;font-size:12px;${t.closeW?'color:var(--c-text-danger);font-weight:600;':''}">${escT(t.close)}</td>
         <td>${tsb(t.submissionStatus,SUB_SC)}</td>
         <td>${tsb(t.itbStatus,ITB_SC)}</td>
         <td>${tsb(t.bid,BID_SC)}</td>
@@ -3702,8 +3701,8 @@ function buildLetterhead(eid){
 }
 
 function buildSOWLetter(t, sig, dateStr){
-  const ref = t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)';
-  const itb = t.itbName || '—';
+  const ref =escT(t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)');
+  const itb =escT(t.itbName || '—');
   const eid = t.eid || 'lsb';
   return `
     ${buildLetterhead(eid)}
@@ -3731,8 +3730,8 @@ function buildSOWLetter(t, sig, dateStr){
 }
 
 function buildExhibitVLetter(t, sig, dateStr){
-  const ref = t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)';
-  const itb = t.itbName || '—';
+  const ref =escT(t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)');
+  const itb =escT(t.itbName || '—');
   const eid = t.eid || 'lsb';
   return `
     ${buildLetterhead(eid)}
@@ -3757,8 +3756,8 @@ function buildExhibitVLetter(t, sig, dateStr){
     </div>`;
 }
 function buildTnCLetter(t, sig, dateStr){
-  const ref = t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)';
-  const itb = t.itbName || '—';
+  const ref =escT(t.ref && t.ref!=='—' ? t.ref : '(Ref not assigned)');
+  const itb =escT(t.itbName || '—');
   const eid = t.eid || 'lsb';
   return `
     ${buildLetterhead(eid)}
@@ -3820,8 +3819,8 @@ function getDocList(){
 }
 // ── COVER LETTER (COMMERCIAL PROPOSAL) ───────────────────────────
 function buildCoverLetterCommercial(t,sig,dateStr){
-  const ref=t.ref&&t.ref!=='—'?t.ref:'(Ref not assigned)';
-  const itb=t.itbName||'—';
+  const ref=escT(t.ref&&t.ref!=='—'?t.ref:'(Ref not assigned)');
+  const itb=escT(t.itbName||'—');
   const eid=t.eid||'lsb';
   const docs=getDocList();
   const docListHtml=docs.length
@@ -3853,8 +3852,8 @@ function buildCoverLetterCommercial(t,sig,dateStr){
 }
 const TECH_DOC_DEFAULTS=["Cover Letter – Technical Proposal", "Exhibit I - Scope of Work Acknowledgement", "Exhibit III - Schedule of Rates (Unpriced)", "HSE Policies", "HSE Objectives & Target", "Letter of Acknowledgement to Exhibit V", "Manpower CV", "HSE Statistic and Records", "Draft HSE Plan", "Company Experience", "Letter of Compliance to Terms & Conditions"];
 function buildCoverLetterTechnical(t,sig,dateStr){
-  const ref=t.ref&&t.ref!=='—'?t.ref:'(Ref not assigned)';
-  const itb=t.itbName||'—';
+  const ref=escT(t.ref&&t.ref!=='—'?t.ref:'(Ref not assigned)');
+  const itb=escT(t.itbName||'—');
   const eid=t.eid||'lsb';
   const docs=getDocList();
   const docListHtml=docs.length
@@ -4163,12 +4162,12 @@ function renderTSR(){
     const diff=d?Math.ceil((d-today)/86400000):999;
     const isUrgent=diff>=0&&diff<=14&&t.submissionStatus!=='Submitted';
     return `<tr${isUrgent?' class="tsr-closing-row"':''}>
-      <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${t.bbRef}</span></td>
+      <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${escT(t.bbRef)}</span></td>
       <td>${pill(t.eid)}</td>
-      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;">${t.itbName}</td>
-      <td style="white-space:nowrap;">${t.client}</td>
-      <td>${t.own}</td>
-      <td style="white-space:nowrap;">${t.close||'—'}${daysLabel(t)}</td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;">${escT(t.itbName)}</td>
+      <td style="white-space:nowrap;">${escT(t.client)}</td>
+      <td>${escT(t.own)}</td>
+      <td style="white-space:nowrap;">${escT(t.close||'—')}${daysLabel(t)}</td>
       <td>${tsb(t.submissionStatus,SUB_SC)}</td>
       <td>${tsb(t.itbStatus,ITB_SC)}</td>
       <td>${tsb(t.bid,BID_SC)}</td>
@@ -4184,7 +4183,7 @@ function renderTSR(){
   const sec2=urgentTens.length?`<div class="panel" style="margin-bottom:16px;border-left:3px solid var(--c-text-danger);">
     <div class="ph2"><span class="pt2 tsr-sec-title"><i class="ti ti-alarm" style="font-size:15px;color:var(--c-text-danger);"></i>Closing within 14 days — action required</span><span class="badge bd">${urgentTens.length} urgent</span></div>
     <div style="overflow-x:auto;"><table class="dt"><thead><tr><th>BB Ref</th><th>Entity</th><th>ITB Name</th><th>Client</th><th>Owner</th><th>Deadline</th><th>Days left</th><th>Submission</th><th>Approval</th></tr></thead><tbody>
-    ${urgentTens.map(t=>{const d=new Date(t.closeDate+'T00:00:00');const diff=Math.ceil((d-today)/86400000);const col=diff<=3?'var(--c-text-danger)':diff<=7?'#92400e':'#b45309';return `<tr><td style="font-weight:700;font-size:11px;color:var(--brand-dark);">${t.bbRef}</td><td>${pill(t.eid)}</td><td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.itbName}</td><td style="white-space:nowrap;">${t.client}</td><td>${t.own}</td><td style="white-space:nowrap;color:${col};font-weight:600;">${t.close}</td><td style="font-weight:700;color:${col};">${diff===0?'TODAY':diff+'d'}</td><td>${tsb(t.submissionStatus,SUB_SC)}</td><td>${tsb(t.approvalStatus||'Pending',{'Approved':'tsb-sub','In progress':'tsb-prep','Pending':'tsb-pend'})}</td></tr>`}).join('')}
+    ${urgentTens.map(t=>{const d=new Date(t.closeDate+'T00:00:00');const diff=Math.ceil((d-today)/86400000);const col=diff<=3?'var(--c-text-danger)':diff<=7?'#92400e':'#b45309';return `<tr><td style="font-weight:700;font-size:11px;color:var(--brand-dark);">${escT(t.bbRef)}</td><td>${pill(t.eid)}</td><td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escT(t.itbName)}</td><td style="white-space:nowrap;">${escT(t.client)}</td><td>${escT(t.own)}</td><td style="white-space:nowrap;color:${col};font-weight:600;">${escT(t.close)}</td><td style="font-weight:700;color:${col};">${diff===0?'TODAY':diff+'d'}</td><td>${tsb(t.submissionStatus,SUB_SC)}</td><td>${tsb(t.approvalStatus||'Pending',{'Approved':'tsb-sub','In progress':'tsb-prep','Pending':'tsb-pend'})}</td></tr>`}).join('')}
     </tbody></table></div></div>`:
     `<div class="panel" style="margin-bottom:16px;"><div style="padding:16px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--brand-primary);"><i class="ti ti-circle-check" style="font-size:18px;"></i>No tenders closing within the next 14 days.</div></div>`;
 
@@ -4197,10 +4196,10 @@ function renderTSR(){
     const cPct=cTot>0?Math.round((cDone/cTot)*100):0;const tPct=tTot>0?Math.round((tDone/tTot)*100):0;
     const barCls=p=>p===100?'':'';
     return `<tr>
-      <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${t.bbRef}</span></td>
+      <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${escT(t.bbRef)}</span></td>
       <td>${pill(t.eid)}</td>
-      <td style="font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.itbName}</td>
-      <td style="white-space:nowrap;">${t.client}</td>
+      <td style="font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escT(t.itbName)}</td>
+      <td style="white-space:nowrap;">${escT(t.client)}</td>
       <td><div style="font-size:11px;font-weight:600;color:${cPct===100?'var(--brand-primary)':cPct>0?'#92400e':'var(--c-text-tertiary)'};">${cDone}/${cTot}</div><div class="tsr-cl-bar"><div class="tsr-cl-fill${cPct<100&&cPct>0?' warn':cPct===0?' danger':''}" style="width:${cPct}%"></div></div></td>
       <td><div style="font-size:11px;font-weight:600;color:${tPct===100?'var(--brand-primary)':tPct>0?'#92400e':'var(--c-text-tertiary)'};">${tDone}/${tTot}</div><div class="tsr-cl-bar"><div class="tsr-cl-fill${tPct<100&&tPct>0?' warn':tPct===0?' danger':''}" style="width:${tPct}%"></div></div></td>
       <td>${tsb(t.submissionStatus,SUB_SC)}</td>
@@ -4331,12 +4330,12 @@ function renderTP(){
     const rows=tens.filter(t=>t.submissionStatus===st);
     const bodyRows=rows.length?rows.map(t=>{
       return `<tr${meta.flag?' class="tsr-closing-row"':''}>
-        <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${t.bbRef}</span></td>
+        <td><span style="font-size:11px;font-weight:700;color:var(--brand-dark);">${escT(t.bbRef)}</span></td>
         <td>${pill(t.eid)}</td>
-        <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;${meta.flag?'':'color:inherit;'}">${t.itbName}</td>
-        <td style="white-space:nowrap;">${t.client}</td>
-        <td>${t.own}</td>
-        <td style="white-space:nowrap;">${t.close||'—'}</td>
+        <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;${meta.flag?'':'color:inherit;'}">${escT(t.itbName)}</td>
+        <td style="white-space:nowrap;">${escT(t.client)}</td>
+        <td>${escT(t.own)}</td>
+        <td style="white-space:nowrap;">${escT(t.close||'—')}</td>
         <td>${tsb(t.bid,BID_SC)}</td>
         <td>${tsb(t.itbStatus,ITB_SC)}</td>
       </tr>`;
@@ -4455,7 +4454,7 @@ function renderMMR(){
   if(blocked.length)actions.push({ico:'ti-file-alert',cls:'red',label:`${blocked.length} proposal${blocked.length>1?'s':''} blocked — awaiting CCO approval`,sub:blocked.map(p=>p.ref+' · '+p.client).join(' · '),tag:'Blocked',tagCls:''});
   // Tenders closing ≤7 days
   const closingUrgent=allTens.filter(t=>{if(!t.closeDate||t.submissionStatus==='Submitted')return false;const d=new Date(t.closeDate+'T00:00:00');const diff=Math.ceil((d-today)/86400000);return diff>=0&&diff<=7;});
-  if(closingUrgent.length)actions.push({ico:'ti-alarm',cls:'red',label:`${closingUrgent.length} tender${closingUrgent.length>1?'s':''} closing within 7 days`,sub:closingUrgent.map(t=>`${t.bbRef} · ${t.client} · ${t.close}`).join(' | '),tag:'Urgent',tagCls:''});
+  if(closingUrgent.length)actions.push({ico:'ti-alarm',cls:'red',label:`${closingUrgent.length} tender${closingUrgent.length>1?'s':''} closing within 7 days`,sub:closingUrgent.map(t=>`${escT(t.bbRef)} · ${escT(t.client)} · ${escT(t.close)}`).join(' | '),tag:'Urgent',tagCls:''});
   // Overdue follow-ups (static for now)
   actions.push({ico:'ti-clock-exclamation',cls:'amber',label:'3 overdue follow-up activities',sub:'Call Ahmad Rashidi (ExxonMobil) · Submit EOI MISC · Follow up Sarah Tan (Shell)',tag:'Overdue',tagCls:'amber'});
   // Proposals not yet submitted past deadline
@@ -4506,10 +4505,10 @@ function renderMMR(){
 
   // ── SECTION 3: TENDERS ─────────────────────────────────────────
   const tenRows=allTens.length?allTens.map(t=>{const d=t.closeDate?new Date(t.closeDate+'T00:00:00'):null;const diff=d?Math.ceil((d-today)/86400000):999;const urg=diff>=0&&diff<=14&&t.submissionStatus!=='Submitted';return `<tr${urg?' style="background:#fff8f8;"':''}>
-    <td style="font-size:11px;font-weight:700;color:var(--brand-dark);">${t.bbRef}</td><td>${pill(t.eid)}</td>
-    <td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.itbName}</td>
-    <td style="white-space:nowrap;">${t.client}</td>
-    <td style="white-space:nowrap;${urg?'color:var(--c-text-danger);font-weight:600;':''}">${t.close||'—'}${urg?`<span style="font-size:9px;background:#fecaca;color:#b91c1c;padding:1px 5px;border-radius:8px;margin-left:4px;font-weight:700;">${diff===0?'TODAY':diff+'d'}</span>`:''}</td>
+    <td style="font-size:11px;font-weight:700;color:var(--brand-dark);">${escT(t.bbRef)}</td><td>${pill(t.eid)}</td>
+    <td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escT(t.itbName)}</td>
+    <td style="white-space:nowrap;">${escT(t.client)}</td>
+    <td style="white-space:nowrap;${urg?'color:var(--c-text-danger);font-weight:600;':''}">${escT(t.close||'—')}${urg?`<span style="font-size:9px;background:#fecaca;color:#b91c1c;padding:1px 5px;border-radius:8px;margin-left:4px;font-weight:700;">${diff===0?'TODAY':diff+'d'}</span>`:''}</td>
     <td>${tsb(t.submissionStatus,SUB_SC)}</td><td>${tsb(t.itbStatus,ITB_SC)}</td><td>${tsb(t.bid,BID_SC)}</td>
   </tr>`}).join(''):`<tr><td colspan="8" class="mmr-empty">No tenders registered.</td></tr>`;
   const tenSub=allTens.filter(t=>t.submissionStatus==='Submitted').length;
@@ -5137,6 +5136,7 @@ window.__LENOG_READY__=true;
 <script src="/bapteec-bom-ui.js"></script>
 <script src="/bapteec-inquiry-model.js"></script>
 <script src="/bapteec-inquiry-ui.js"></script>
+<script src="/tender-import-ui.js"></script>
 <script src="/supplier-po-performance-model.js"></script>
 <script src="/supplier-po-performance-ui.js"></script>
 </body>

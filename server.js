@@ -126,6 +126,7 @@ require("./trading-po-margin")(app, db, admin);
 require("./equipment")(app, admin, db);
 require("./bapteec-bom")(app, db, admin);
 require("./bapteec-inquiry")(app, db, admin);
+require("./tender-import")(app, db, admin);
 
 // ---- Tenders ------------------------------------------------------------
 
@@ -231,17 +232,16 @@ app.delete("/api/deals/:id", (req, res) => {
 
 app.get("/api/summary", (req, res) => {
   const { eid } = req.query;
-  const tWhere = eid ? "WHERE eid = ?" : "";
-  const tParams = eid ? [eid] : [];
-
-  const total = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere}`).get(...tParams).n;
-  const submitted = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} submissionStatus='Submitted'`).get(...tParams).n;
-  const inPrep = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} submissionStatus='In preparation'`).get(...tParams).n;
-  const awarded = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} itbStatus='Awarded'`).get(...tParams).n;
-  const active = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} itbStatus='Active'`).get(...tParams).n;
-  const evaluation = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} itbStatus='Evaluation'`).get(...tParams).n;
-  const closed = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} itbStatus='Closed'`).get(...tParams).n;
-  const cancelled = db.prepare(`SELECT COUNT(*) AS n FROM tenders ${tWhere} ${eid ? "AND" : "WHERE"} itbStatus='Cancelled'`).get(...tParams).n;
+  const tenders = require("./tender-import").readState(db).records.filter(t => !eid || t.eid === eid);
+  const count = (field, value) => tenders.filter(t => t[field] === value).length;
+  const total = tenders.length;
+  const submitted = count('submissionStatus', 'Submitted');
+  const inPrep = count('submissionStatus', 'In preparation');
+  const awarded = count('itbStatus', 'Awarded');
+  const active = count('itbStatus', 'Active');
+  const evaluation = count('itbStatus', 'Evaluation');
+  const closed = count('itbStatus', 'Closed');
+  const cancelled = count('itbStatus', 'Cancelled');
   const winRate = submitted > 0 ? Math.round((awarded / submitted) * 100) : 0;
 
   const dWhere = eid ? "WHERE entity = ?" : "";

@@ -1,0 +1,13 @@
+.tender-import-panel{padding:16px;margin-top:14px}
+.tender-import-panel h3{margin:0 0 10px;font-size:14px}
+.tender-import-panel p,.tender-import-panel details{font-size:12px;line-height:1.6;color:var(--c-text-secondary)}
+.tender-import-entity{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px}
+.tender-import-entity select{width:auto;max-width:100%}
+.tender-import-scroll{overflow-x:auto;margin:12px 0}
+.tender-import-scroll td{vertical-align:top;white-space:normal;min-width:100px}
+.tender-import-scroll td:nth-child(3){min-width:240px;max-width:600px;overflow-wrap:anywhere}
+.tender-import-scroll td:nth-child(2){min-width:180px;max-width:340px;overflow-wrap:anywhere}
+.tender-import-actions{display:flex;gap:10px;flex-wrap:wrap}
+#ten-import-drop.dragover{border-color:var(--brand-primary);background:var(--brand-pale)}
+#ten-import-status.error{color:var(--c-text-danger)}
+body.ro-tenders .tender-import-edit{display:none!important}
