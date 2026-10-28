@@ -21,30 +21,35 @@ async function fixture(t,records=seed){
   return {status:r.status,data:await r.json()};
  }
  const preview=async(buffer,eid='lsb')=>{const r=await req('/preview?entity='+eid,buffer);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
- const commit=(p,choices=[],user='editor')=>req('/import',{token:p.token,confirm:true,choices},user);
+ const commit=(p,choices,user='editor')=>req('/import',{token:p.token,confirm:true,choices:choices??p.rows.filter(r=>r.action==='add'&&!r.needsReview).map(r=>({rowNumber:r.rowNumber,action:'add'}))},user);
  const state=()=>install.readState(db);
  return {db,req,preview,commit,state,put};
 }
-for(const eid of ['lsb','lsk'])test(eid.toUpperCase()+' reference: preview, preserve all saved values, approve selected updates, reimport without duplicates',async t=>{
+for(const eid of ['lsb','lsk'])test(eid.toUpperCase()+' reference: confirmed new records only; existing matches are review-only even with forged approvals',async t=>{
  const f=await fixture(t),before=f.state(),unrelated=f.db.prepare('SELECT * FROM kv_store WHERE key=?').get('lenog_crm_contacts');
- const p=await f.preview(references[eid],eid);assert.equal(p.rows.length,eid==='lsb'?49:7);assert.deepEqual(f.state(),before);
- assert.equal(p.summary.invalid,eid==='lsb'?1:0);
+ const p=await f.preview(references[eid],eid);assert.equal(p.policy,'new-records-only');assert.equal(p.rows.length,eid==='lsb'?49:7);assert.deepEqual(f.state(),before);
+ assert.equal(p.summary.invalid,eid==='lsb'?1:0);assert.equal(p.summary.existingMatches,eid==='lsb'?38:6);
  if(eid==='lsb')assert.match(p.rows.find(r=>r.errors.length).errors[0],/26 May 206/);
  else {assert.ok(p.rows.some(r=>r.warnings.some(w=>/Evalution/.test(w))));assert.ok(p.rows.some(r=>r.needsReview));}
- const result=await f.commit(p);assert.equal(result.status,200,JSON.stringify(result.data));assert.equal(result.data.summary.updated,0);
- assert.deepEqual(f.state().records.slice(0,before.records.length),before.records,'every existing record is unchanged without approval');
- const newRefs=f.state().records.slice(before.records.length).map(r=>r.bbRef);assert.equal(new Set(newRefs).size,newRefs.length);
- const afterNew=f.state();const again=await f.preview(references[eid],eid);const approved=again.rows.find(r=>r.action==='update');assert.ok(approved);
- const saved=await f.commit(again,[{rowNumber:approved.rowNumber,action:'update'}]);assert.equal(saved.status,200);assert.equal(saved.data.summary.updated,1);
- for(let i=0;i<afterNew.records.length;i++)if(i!==approved.targetIndex)assert.deepEqual(f.state().records[i],afterNew.records[i]);
- assert.deepEqual((await f.commit(again,[{rowNumber:approved.rowNumber,action:'update'}])).data,saved.data,'token replay is idempotent');
- const p3=await f.preview(references[eid],eid),allApproved=p3.rows.filter(r=>r.action==='update'||(r.action==='add'&&r.needsReview)).map(r=>({rowNumber:r.rowNumber,action:r.action}));
- await f.commit(p3,allApproved);const full=f.state(),p4=await f.preview(references[eid],eid),repeat=await f.commit(p4);
+ const match=p.rows.find(r=>r.action==='review'&&r.changes.length);assert.ok(match);
+ for(const action of ['update','add']){
+  const rejected=await f.commit(p,[{rowNumber:match.rowNumber,action}]);assert.equal(rejected.status,400);assert.deepEqual(f.state(),before);
+ }
+ assert.equal((await f.req('/import',{token:p.token,choices:[]})).status,400);
+ const unselected=await f.req('/import',{token:p.token,confirm:true});assert.equal(unselected.status,200);assert.equal(unselected.data.summary.added,0);assert.deepEqual(f.state(),before,'confirmation without explicit selected new rows adds nothing');
+ const first=await f.preview(references[eid],eid),result=await f.commit(first);assert.equal(result.status,200,JSON.stringify(result.data));assert.equal(result.data.summary.updated,0);
+ assert.equal(result.data.summary.added,eid==='lsb'?10:0);
+ assert.deepEqual(f.state().records.slice(0,before.records.length),before.records,'all existing records are unchanged');
+ const reviewed=await f.preview(references[eid],eid),allNew=reviewed.rows.filter(r=>r.action==='add').map(r=>({rowNumber:r.rowNumber,action:'add'}));
+ const saved=await f.commit(reviewed,allNew);assert.equal(saved.status,200);assert.equal(saved.data.summary.updated,0);
+ assert.deepEqual(f.state().records.slice(0,before.records.length),before.records,'explicit mapping approvals still cannot modify existing records');
+ assert.deepEqual((await f.commit(reviewed,allNew)).data,saved.data,'token replay is idempotent');
+ const full=f.state(),again=await f.preview(references[eid],eid),repeat=await f.commit(again);
  assert.equal(repeat.data.summary.added,0);assert.equal(repeat.data.summary.updated,0);assert.deepEqual(f.state(),full);
+ const keys=f.state().records.map(r=>r.eid+':'+r.bbRef);assert.equal(new Set(keys).size,keys.length);
  const history=await f.req('/imports');assert.equal(history.data.imports.length,4);assert.equal(history.data.imports[0].entity,eid);
- assert.equal(f.db.prepare('SELECT count(*) n FROM tender_masterlist_imports').get().n,4);
  assert.deepEqual(f.db.prepare('SELECT * FROM kv_store WHERE key=?').get('lenog_crm_contacts'),unrelated);
- assert.equal(f.db.prepare('SELECT count(*) n FROM tenders').get().n,0,'legacy table is not a second import destination');
+ assert.equal(f.db.prepare('SELECT count(*) n FROM tenders').get().n,0,'legacy table is not an import or migration destination');
 });
 test('all 16 fields map, source row is audited, ISO/Excel dates and counters support subsequent manual registration',async t=>{
  const f=await fixture(t,[]),p=await f.preview(await workbook([item()]));assert.deepEqual(p.headers,install.HEADERS);assert.equal(p.fields.length,16);
@@ -57,8 +62,10 @@ test('blank Excel cells and omitted tenders never erase manual notes, scope, dat
  const manual={...seed[0],scope:'Manual scope',notes:'Manual note',checklist:{commercial:[{label:'Manual document',status:'completed'}]},custom:{keep:true}};
  const f=await fixture(t,[manual,seed[1]]),p=await f.preview(await workbook([item({'BB Reference':manual.bbRef,'Tender Reference':manual.ref,'ITB Name':manual.itbName,'End User / Client':manual.client,'Deadline':'','Clarification Deadline':'','Scope':'','Notes':''})]));
  const before=f.state();assert.equal((await f.commit(p)).data.summary.updated,0);assert.deepEqual(f.state(),before);
- const p2=await f.preview(await workbook([item({'BB Reference':manual.bbRef,'Notes':'Approved note','Scope':'','Deadline':''})]));await f.commit(p2,[{rowNumber:2,action:'update'}]);const after=f.state().records;
- assert.equal(after[0].notes,'Approved note');assert.equal(after[0].scope,'Manual scope');assert.equal(after[0].closeDate,manual.closeDate);assert.deepEqual(after[0].checklist,manual.checklist);assert.deepEqual(after[0].custom,manual.custom);assert.deepEqual(after[1],seed[1]);
+ const p2=await f.preview(await workbook([item({'BB Reference':manual.bbRef,'Notes':'Replacement note','Scope':'','Deadline':''})]));
+ assert.equal((await f.commit(p2,[{rowNumber:2,action:'update'}])).status,400);
+ assert.deepEqual(f.state(),before);assert.equal(p2.rows[0].action,'review');
+ await f.commit(p2,[]);assert.deepEqual(f.state(),before,'review-only confirmation never changes manual data or omitted records');
 });
 test('unclear statuses, wrong entity, missing/duplicate headers, formulas and invalid workbooks are validated',async t=>{
  const f=await fixture(t,[]),before=f.state();
@@ -74,10 +81,10 @@ test('unclear statuses, wrong entity, missing/duplicate headers, formulas and in
 test('duplicate source rows, conflicting keys, ambiguous saved matches and fallback identity review prevent duplicate imports',async t=>{
  const f=await fixture(t,[]);let p=await f.preview(await workbook([item(),item()]));assert.equal(p.summary.duplicates,1);assert.equal((await f.commit(p)).data.summary.added,1);
  p=await f.preview(await workbook([item(),item({'Notes':'Conflicting'})]));assert.equal(p.summary.invalid,2);const before=f.state();await f.commit(p);assert.deepEqual(f.state(),before);
- p=await f.preview(await workbook([item({'BB Reference':'LSB-BB-101'})]));assert.equal(p.summary.invalid,1);await f.commit(p);assert.deepEqual(f.state(),before);
- p=await f.preview(await workbook([item({'BB Reference':'','Notes':'Fallback update'})]));assert.equal(p.rows[0].needsReview,true);assert.equal(p.rows[0].action,'update');await f.commit(p);assert.deepEqual(f.state(),before);
- p=await f.preview(await workbook([item({'BB Reference':'','Notes':'Fallback update'})]));await f.commit(p,[{rowNumber:2,action:'update'}]);assert.equal(f.state().records[0].bbRef,'LSB-BB-100');assert.equal(f.state().records[0].notes,'Fallback update');
- f.put('lenog_crm_tenders',[...f.state().records,...f.state().records]);p=await f.preview(await workbook([item()]));assert.equal(p.summary.invalid,1);assert.match(p.rows[0].errors[0],/multiple saved/);
+ p=await f.preview(await workbook([item({'BB Reference':'LSB-BB-101'})]));assert.equal(p.summary.existingMatches,1);await f.commit(p);assert.deepEqual(f.state(),before);
+ p=await f.preview(await workbook([item({'BB Reference':'','Notes':'Fallback update'})]));assert.equal(p.rows[0].needsReview,true);assert.equal(p.rows[0].action,'review');await f.commit(p);assert.deepEqual(f.state(),before);
+ p=await f.preview(await workbook([item({'BB Reference':'','Notes':'Fallback update'})]));assert.equal((await f.commit(p,[{rowNumber:2,action:'update'}])).status,400);assert.deepEqual(f.state(),before);
+ f.put('lenog_crm_tenders',[...f.state().records,...f.state().records]);p=await f.preview(await workbook([item()]));assert.equal(p.summary.existingMatches,1);assert.match(p.rows[0].warnings[0],/multiple saved/);
 });
 test('stale previews, another user, denied/view-only access, unconfirmed and forged choices cannot mutate tenders',async t=>{
  const f=await fixture(t),p=await f.preview(references.lsk,'lsk'),before=f.state();
@@ -88,4 +95,13 @@ test('stale previews, another user, denied/view-only access, unconfirmed and for
  assert.equal((await f.req('/imports',undefined,'denied')).status,403);
  assert.equal((await f.commit(p,[{rowNumber:999,action:'update'}])).status,400);assert.deepEqual(f.state(),before);
  f.put('lenog_crm_tenders',[...before.records,{...seed[0],bbRef:'LSB-BB-999',notes:'Concurrent manual edit'}]);const concurrent=f.state();assert.equal((await f.commit(p)).status,409);assert.deepEqual(f.state(),concurrent);assert.equal(f.db.prepare('SELECT count(*) n FROM tender_masterlist_imports').get().n,0);
+});
+
+test('missing canonical collection blocks import instead of migrating legacy tender records',async t=>{
+ const f=await fixture(t,[]);
+ f.db.prepare('DELETE FROM kv_store WHERE key=?').run('lenog_crm_tenders');
+ f.db.prepare('INSERT INTO tenders(bbRef,eid,itbName,notes) VALUES(?,?,?,?)').run('LSB-BB-001','lsb','Legacy manual tender','Never migrate');
+ const legacy=f.db.prepare('SELECT * FROM tenders ORDER BY id').all(),store=f.db.prepare('SELECT * FROM kv_store ORDER BY key').all();
+ const r=await f.req('/preview?entity=lsb',await workbook([item()]));assert.equal(r.status,409);assert.match(r.data.error,/migrating or resetting/);
+ assert.deepEqual(f.db.prepare('SELECT * FROM tenders ORDER BY id').all(),legacy);assert.deepEqual(f.db.prepare('SELECT * FROM kv_store ORDER BY key').all(),store);
 });

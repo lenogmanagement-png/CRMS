@@ -1,2 +1,5 @@
 # Local Codex login credentials and conversation history.
 /.local/state/codex/
+
+# Local CRM database backups contain private business data.
+/backups/crm-before-tender-*.db*

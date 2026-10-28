@@ -7,7 +7,7 @@ const FIELDS = ['sourceNo', 'bbRef', 'ref', 'registeredCompany', 'client', 'itbN
 const KEY = 'lenog_crm_tenders', COUNTERS = 'lenog_crm_bb_counters';
 const norm = v => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 const blank = v => ['', '—', '-', 'n/a'].includes(norm(v));
-const hash = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const hash = v => createHash('sha256').update(Buffer.isBuffer(v) ? v : JSON.stringify(v)).digest('hex');
 const fail = (message, status = 400) => Object.assign(new Error(message), {status});
 const label = f => HEADERS[FIELDS.indexOf(f)] || ({closeDate:'Deadline date', clarifDate:'Clarification date'}[f]) || f;
 const statuses = {
@@ -124,12 +124,12 @@ function plan(parsed, records) {
     const r = row.record;
     let matches = r.bbRef ? records.map((t,i)=>({t,i})).filter(({t}) => t.eid === r.eid && norm(t.bbRef) === norm(r.bbRef)) : [];
     const natural = records.map((t,i)=>({t,i})).filter(({t}) => t.eid === r.eid && ((!blank(r.ref) && norm(t.ref) === norm(r.ref)) || (norm(t.itbName) === norm(r.itbName) && norm(t.client) === norm(r.client))));
-    if (matches.length > 1) {row.errors.push('Entity + BB Reference matches multiple saved tenders. Resolve the saved duplicates first.'); continue;}
+    if (matches.length > 1) {row.action='review';row.warnings.push('Entity + BB Reference matches multiple saved tenders. All saved records are protected; this row cannot be imported.');continue;}
     if (!matches.length && natural.length) {
       if (!r.bbRef && natural.length === 1) {
         matches = natural; row.needsReview = true;
-        row.warnings.push('Missing BB Reference: proposed match by Tender Reference or ITB Name + Client. Confirm the saved tender below.');
-      } else {row.errors.push('Possible existing tender under a different or unclear BB Reference. Correct the workbook or saved identity before importing.'); continue;}
+        row.warnings.push('Missing BB Reference: possible match by Tender Reference or ITB Name + Client. The saved tender is protected; this row cannot be imported.');
+      } else {row.action='review';row.warnings.push('Possible existing tender under a different or unclear BB Reference. Saved records are protected; this row cannot be imported.');continue;}
     }
     if (!matches.length && !r.bbRef) {row.errors.push('Missing BB Reference. Supply a unique reference before adding a tender.'); continue;}
     const target = matches[0];
@@ -144,7 +144,8 @@ function plan(parsed, records) {
     if (target) {
       row.targetIndex = target.i; row.existingRef = target.t.bbRef;
       row.changes = Object.entries(r).filter(([f,v]) => !['eid','bbRef'].includes(f) && !blank(v) && norm(v) !== norm(target.t[f])).map(([field,incoming]) => ({field,label:label(field),existing:target.t[field] ?? '',incoming}));
-      row.action = row.changes.length ? 'update' : 'unchanged';
+      row.action = 'review';
+      row.warnings.push('Existing tender protected. Differences are for review only; imports cannot update this record.');
     } else {row.action = 'add'; row.changes = [];}
   }
   return rows;
@@ -158,7 +159,7 @@ module.exports = function install(app, db, admin) {
   const view = admin.requirePerm('tenders','view'), edit = admin.requirePerm('tenders');
   const put = db.prepare('INSERT INTO kv_store(key,value,updatedAt) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt');
   const history = db.prepare('SELECT * FROM tender_masterlist_imports WHERE id=?');
-  const summary = rows => ({total:rows.length, added:rows.filter(r=>r.action==='add').length, updatesForReview:rows.filter(r=>r.action==='update').length, unchanged:rows.filter(r=>r.action==='unchanged').length, duplicates:rows.filter(r=>r.action==='duplicate').length, invalid:rows.filter(r=>r.action==='invalid').length, mappingReview:rows.filter(r=>r.needsReview).length});
+  const summary = rows => ({total:rows.length, added:rows.filter(r=>r.action==='add').length, existingMatches:rows.filter(r=>r.action==='review').length, conflicts:rows.filter(r=>r.action==='review'&&r.changes?.length).length, duplicates:rows.filter(r=>r.action==='duplicate').length, invalid:rows.filter(r=>r.action==='invalid').length, mappingReview:rows.filter(r=>r.needsReview).length});
   let parsing = 0;
   app.get(base+'/imports', view, (req,res) => res.json({imports:db.prepare('SELECT id,filename,entity,imported_at,user_email,summary_json FROM tender_masterlist_imports ORDER BY rowid DESC LIMIT 100').all().map(r=>({...r,summary:JSON.parse(r.summary_json)}))}));
   app.post(base+'/preview', edit, express.raw({type:'application/octet-stream',limit:'10mb'}), async (req,res) => {
@@ -173,8 +174,9 @@ module.exports = function install(app, db, admin) {
       parsing++;
       let parsed;
       try {parsed = await parse(req.body, req.query.entity);} finally {parsing--;}
+      if (!db.prepare('SELECT 1 FROM kv_store WHERE key=?').get(KEY)) throw fail('The tender collection is not initialized. Import is blocked to avoid migrating or resetting existing data.',409);
       const state = readState(db), rows = plan(parsed,state.records), token = randomUUID();
-      const preview = {token, entity:req.query.entity, filename, sheet:parsed.sheet, headers:HEADERS, fields:FIELDS, rows, summary:summary(rows)};
+      const preview = {token, policy:'new-records-only', entity:req.query.entity, filename, sheet:parsed.sheet, headers:HEADERS, fields:FIELDS, rows, summary:summary(rows)};
       pending.set(token,{...preview, snapshot:hash(state), hash:hash(req.body), owner:req.user.email, expires:Date.now()+30*60*1000});
       res.json(preview);
     } catch(e) {res.status(e.status || 400).json({error:e.message});}
@@ -195,7 +197,7 @@ module.exports = function install(app, db, admin) {
       const selected = new Map();
       for (const c of choices) {
         const row = p.rows.find(r=>r.rowNumber===c.rowNumber);
-        if (!row || selected.has(c.rowNumber) || !['add','update','skip'].includes(c.action) || (c.action !== 'skip' && c.action !== row.action)) throw fail('Invalid or duplicate review choice.');
+        if (!row || selected.has(c.rowNumber) || !['add','skip'].includes(c.action) || (c.action !== 'skip' && c.action !== row.action)) throw fail('Invalid or duplicate review choice.');
         selected.set(c.rowNumber,c.action);
       }
       const result = db.transaction(() => {
@@ -203,36 +205,36 @@ module.exports = function install(app, db, admin) {
         if (hash(state) !== p.snapshot) throw fail('Tender records changed after preview. Upload again to review the latest values.',409);
         const counts = {added:0,updated:0,unchanged:0,retained:0,skipped:0,duplicates:0,invalid:0};
         const changes = [];
+        const existingRecords = JSON.stringify(state.records);
+        const existingCount = state.records.length;
         for (const row of p.rows) {
           if (row.action === 'invalid') {counts.invalid++;continue;}
           if (row.action === 'duplicate') {counts.duplicates++;continue;}
-          if (row.action === 'unchanged') {counts.unchanged++;continue;}
-          const action = selected.get(row.rowNumber) || (row.action === 'add' && !row.needsReview ? 'add' : 'skip');
-          if (action === 'skip') {counts[row.action === 'update' ? 'retained' : 'skipped']++;continue;}
+          if (row.action === 'review') {counts.retained++;continue;}
+          const action = selected.get(row.rowNumber) || 'skip';
+          if (action === 'skip') {counts.skipped++;continue;}
           if (action === 'add') {
             const record = {ref:'—', close:'—', closeDate:'', closeW:false, clarif:'—', clarifDate:'', clarifStatus:'—', bid:'Evaluating', own:'—', submissionStatus:'Not yet', itbStatus:'Active', scope:'', notes:'', source:'Imported', siteVisit:'TBC', approvalStatus:'Pending', ...row.record};
             if (state.records.some(t=>t.eid===record.eid && norm(t.bbRef)===norm(record.bbRef))) throw fail('Duplicate tender identity. Upload again.',409);
             state.records.push(record); counts.added++;
             changes.push({rowNumber:row.rowNumber,after:record});
-          } else {
-            const before = structuredClone(state.records[row.targetIndex]);
-            for (const c of row.changes) state.records[row.targetIndex][c.field] = c.incoming;
-            counts.updated++; changes.push({rowNumber:row.rowNumber,before,after:state.records[row.targetIndex]});
           }
         }
+        if (JSON.stringify(state.records.slice(0, existingCount)) !== existingRecords) throw fail('Import blocked: existing tenders must remain unchanged.',409);
+
         // Keep the manual registration sequence ahead of every saved BB reference.
-        if (counts.added || counts.updated) {
+        if (counts.added) {
           for (const r of state.records) {
+            if (r.eid !== p.entity) continue;
             const m = String(r.bbRef).match(/^(LSB|LSK|SP)-BB-(\d+)$/i);
             if (m) {const eid=m[1].toLowerCase();state.counters[eid]=Math.max(Number(state.counters[eid])||0,Number(m[2]));}
           }
           const now = new Date().toISOString();
           put.run(KEY,JSON.stringify(state.records),now);
           put.run(COUNTERS,JSON.stringify(state.counters),now);
-          put.run('lenog_tenders_v20260824','1',now);
         }
         db.prepare('INSERT INTO tender_masterlist_imports VALUES(?,?,?,?,?,?,?,?)').run(token,p.filename,p.entity,new Date().toISOString(),req.user.email,p.hash,JSON.stringify(counts),JSON.stringify({sheet:p.sheet,rows:p.rows,choices,changes}));
-        admin.log(req.user,'tenders','import',`Imported ${p.entity.toUpperCase()} tender masterlist: ${counts.added} added, ${counts.updated} updated, ${counts.retained} retained`,{id:token,summary:counts});
+        admin.log(req.user,'tenders','import',`Imported ${p.entity.toUpperCase()} tender masterlist: ${counts.added} added, ${counts.retained} existing tenders protected`,{id:token,summary:counts});
         return {summary:counts,...state};
       })();
       pending.delete(token);

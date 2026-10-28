@@ -42,13 +42,15 @@ const seed=JSON.parse(fs.readFileSync(path.join(root,'public/index.html'),'utf8'
    await page.evaluate(()=>document.getElementById('ten-import-status').textContent='');
    if(drag){const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'Tender.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return dt;},Array.from(buffer));await page.locator('#ten-import-drop').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();}
    else await page.locator('#ten-import-input').setInputFiles({name:'Tender.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
-   await page.waitForFunction(()=>document.getElementById('ten-import-status').textContent.startsWith('Preview ready.')&&!document.getElementById('ten-import-confirm').disabled);
+   await page.waitForFunction(()=>document.getElementById('ten-import-status').textContent.startsWith('Preview ready.')&&!document.getElementById('ten-import-input').disabled);
   };
-  const confirm=async()=>{await page.locator('#ten-import-confirm').click();await page.waitForFunction(()=>document.getElementById('ten-import-status').textContent.startsWith('Import saved:')&&!document.getElementById('ten-import-confirm').disabled);};
+  const confirm=async()=>{await page.locator('#ten-import-confirm').click();await page.waitForFunction(()=>document.getElementById('ten-import-status').textContent.startsWith('Import saved:')&&!document.getElementById('ten-import-input').disabled);};
   const files=fs.readdirSync(path.join(root,'tender-masterlist-reference'));
   for(const eid of ['lsb','lsk']){
    const filename=files.find(f=>f.includes('(SK)')===(eid==='lsk')),buffer=fs.readFileSync(path.join(root,'tender-masterlist-reference',filename));
    const before=read();await upload(buffer,eid,eid==='lsb');assert.deepEqual(read(),before,'preview never mutates tenders');
+   assert.equal(await page.locator('#ten-import-review-rows option[value="update"]').count(),0,'there is no import update control');
+   assert.match(await page.locator('#ten-import-review-rows').innerText(),/Existing match — protected; review only/);
    assert.match(await page.locator('#ten-import-summary').innerText(),eid==='lsb'?/49 rows/:/7 rows/);
    if(eid==='lsb')assert.match(await page.locator('#ten-import-review-rows').innerText(),/26 May 206/);
    await page.locator('#ten-import-cancel').click();assert.deepEqual(read(),before);
@@ -62,11 +64,11 @@ const seed=JSON.parse(fs.readFileSync(path.join(root,'public/index.html'),'utf8'
     await confirm();assert.equal(read().length,before.length+1);assert.deepEqual(read().slice(0,before.length),before);
    }else assert.ok(added>0);
    assert.equal(await page.locator('#ten-tbody tr').count(),read().length);
-   const firstCount=read().length;await upload(buffer,eid);await confirm();assert.equal(read().length,firstCount,'reimport creates no duplicates');
-   await upload(buffer,eid);
-   const update=page.locator('[data-tender-row]').filter({has:page.locator('option[value="update"]')}).first();
-   await update.selectOption('update');const beforeUpdate=read();await confirm();
-   assert.equal(read().length,beforeUpdate.length);assert.equal(read().filter((r,i)=>JSON.stringify(r)!==JSON.stringify(beforeUpdate[i])).length,1,'only the approved existing row changes');
+   const firstCount=read().length;await upload(buffer,eid);
+   assert.equal(await page.locator('#ten-import-confirm').isDisabled(),true,'all matching rows are read-only');
+   assert.equal(await page.locator('[data-tender-row]').count(),0,'existing rows have no add or update selector');
+   assert.equal(read().length,firstCount);assert.deepEqual(read().slice(0,before.length),before);
+   await page.locator('#ten-import-cancel').click();
    const data=read(),expected=data.filter(r=>r.itbStatus==='Active').length;
    const activeCard=page.locator('#dash-kpis .kc').filter({has:page.locator('.kl',{hasText:'Active tenders'})});assert.equal(await activeCard.locator('.kv').innerText(),String(expected));
    const summary=await page.request.get(base+'/api/summary?eid='+eid,{headers:{'X-User-Email':'editor@tender-browser.test'}});assert.equal(summary.status(),200);assert.equal((await summary.json()).tenders.total,data.filter(r=>r.eid===eid).length);
@@ -103,7 +105,14 @@ const seed=JSON.parse(fs.readFileSync(path.join(root,'public/index.html'),'utf8'
    if(user==='viewer'){await p.locator('[data-v="tenders"]').click();assert.equal(await p.locator('.tender-import-edit').isVisible(),false);assert.equal(await p.locator('#ten-import-history-title').isVisible(),true);assert.equal(await p.getByRole('button',{name:'Register tender',exact:true}).isVisible(),false);}else assert.equal(await p.locator('[data-v="tenders"]').isVisible(),false);
    const rejected=await p.request.post(base+'/api/tender-masterlist/import',{headers:{'X-User-Email':user+'@tender-browser.test'},data:{confirm:true,token:'forged'}});assert.equal(rejected.status(),403);await ctx.close();
   }
+  // A frontend served before a backend reload must refuse the older update-capable API.
+  await page.route('**/api/tender-masterlist/preview?entity=lsb',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({token:'legacy-token',rows:[],summary:{}})}));
+  await page.locator('#ten-import-entity').selectOption('lsb');
+  await page.locator('#ten-import-input').setInputFiles({name:'Tender.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await w.xlsx.writeBuffer())});
+  await page.waitForFunction(()=>document.getElementById('ten-import-status').textContent.includes('not active on this server'));
+  assert.equal(await page.locator('#ten-import-preview').isVisible(),false);assert.deepEqual(read(),final);
+  await page.unroute('**/api/tender-masterlist/preview?entity=lsb');
   assert.deepEqual(errors,[]);assert.deepEqual(read(),final);assert.equal(db.pragma('integrity_check',{simple:true}),'ok');db.close();
-  console.log('Browser PASS: LSB and LSK separately; drag/drop, file selection, validation, cancel, default preservation, selective approvals, duplicate reimport, table/filter refresh, dashboard and chart totals, summary API, manual registration/edit, safe text rendering, permissions, process restart and durable history. Disposable database only.');
+  console.log('Browser PASS: LSB and LSK separately; drag/drop, file selection, validation, cancel, confirmation for new rows, existing-record protection, read-only repeat previews, table/filter refresh, dashboard and chart totals, summary API, manual registration/edit, safe text rendering, permissions, process restart and durable history. Disposable database only.');
  }finally{if(browser)await browser.close();await stop();fs.rmSync(folder,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
