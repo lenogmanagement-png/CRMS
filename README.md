@@ -569,6 +569,57 @@ Manual records and workbook records share the existing database and five-field m
 
 Manual revisions continue to trigger conflict review for differing future Excel values, even after a prior conflict has been explicitly resolved. Import previews also become stale if a record changes during review. Normal conflict-free Excel uploads still import automatically. Manual browser checks run in the disposable database used by `scripts/test-bapteec-bom-browser.js`, covering Add/Edit/Cancel, duplicates, author history, View permissions, dashboard/filter updates, and Excel conflict Cancel/Keep/Replace paths.
 
+### SWEC Code (Database Management)
+
+**Database Management → SWEC Code** contains two sections: a status chart and a
+register with Supplier Code, Service, MOO, Application Status, Valid Until, and
+Action (SWEC Code Status). Clicking any row, or pressing Enter/Space on its
+supplier-code button, expands the manufacturer/supplier, requirements, application
+date, remarks, original workbook action, and source-row details. Search includes
+the expanded fields; chart buttons, the status selector, and the MOO selector filter the register.
+The MOO selector lists saved values plus Not provided for blank entries, combines
+with search and status, and retains its selection on refresh. Clear filters resets
+all three controls.
+The chart always summarizes the complete register. Records paginate at 50 rows.
+
+The reference is `sample/LENOG SDN BHD -SWEC Application & Renewal (29.10.2026).xlsx`,
+worksheet `LENOG -SWEC Details (MOO)`. Its 228 service entries include 223 supplier
+codes and five entries without a code. The second worksheet repeats the same
+services without MOO values and is not imported again. Formula dates use their
+saved Excel results. Blank formatted rows are excluded; notes in the extra
+unlabelled column are preserved. `swec-reference/records.json` is the extracted
+reference, checked against the workbook by the tests. On first server startup,
+these entries seed the new `swec_code_records` table once; later startups retain
+saved records. Users with Database Management Edit permission can use **+ Create SWEC Code**
+or the **Update SWEC Code** button in each row. The form saves the main fields
+and expanded application details; Supplier Code and Service are required for new
+entries. Existing reference entries without a supplier code can still be updated.
+Supplier codes must be unique (ignoring case and surrounding spaces). Cancel
+discards changes. Updates check a record version to prevent overwriting a newer
+save by another user. Saving refreshes the chart and shows the saved row expanded.
+
+Changing any existing Validity Date (including adding or clearing a date) records
+the save date in Malaysia time as **Latest Renewal Date** in the expanded details.
+Other edits and unchanged saves preserve that date; creation and reference loading
+do not invent a renewal. Earlier validity changes, their dates and authors are
+retained on the record. All create/update operations are recorded in Activities
+Log. Periodic refresh pauses while the form is open.
+
+Status uses calendar days in Malaysia time: **Valid** above 30 days,
+**Expiring Soon** at 5–30 days, **At Risk** at 1–4 days, and **Expired** at
+zero days or overdue. Missing validity dates have a separate **No Validity Date**
+status. Workbook Action formulas are retained only as source details; the visible
+status follows these rules. The 29 October 2026 reference has 206 Valid entries
+and 22 without validity dates. The active view refreshes every 30 seconds.
+
+`GET /api/swec-code` requires the existing Database Management (`equipment`) View
+permission. `POST /api/swec-code/records` and `PUT /api/swec-code/records/:id` require
+Edit permission; renewal dates and authors are assigned by the server. Implementation: `swec-code.js`, `public/swec-code-model.js`,
+`public/swec-code-ui.js`, and `public/swec-code.css`. `npm test` covers thresholds,
+Malaysia midnight, source fidelity, permissions and startup preservation. Browser
+verification uses an isolated database:
+`PLAYWRIGHT_MODULE=/path/to/playwright-core node scripts/test-swec-code-browser.js`.
+
 ### BAPTEEC Inquiry (Database Management)
 
 **BAPTEEC Inquiry**, below BAPTEEC BOM, uses the existing Database Management

@@ -122,7 +122,7 @@ test('removed Cost Register has no API routes, page, navigation or dedicated scr
   assert.ok(!html.includes('Equipment Rental Cost Register'));
   assert.ok(!html.includes('/equipment-ui.js'));
   assert.ok(html.includes('<div class="nav-gl">Database Management</div>'));
-  assert.ok(html.includes("equipment:['equipment-rates','bapteec-bom','bapteec-inquiry']"));
+  assert.ok(html.includes("equipment:['equipment-rates','bapteec-bom','bapteec-inquiry','swec-code']"));
   assert.ok(html.includes('id="equipment-rates-file"'));
   assert.equal(fs.existsSync(require('node:path').join(__dirname, '../public/equipment-ui.js')), false);
 });

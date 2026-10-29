@@ -126,6 +126,7 @@ require("./trading-po-margin")(app, db, admin);
 require("./equipment")(app, admin, db);
 require("./bapteec-bom")(app, db, admin);
 require("./bapteec-inquiry")(app, db, admin);
+require("./swec-code")(app, db, admin);
 require("./tender-import")(app, db, admin);
 
 // ---- Tenders ------------------------------------------------------------
