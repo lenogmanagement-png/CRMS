@@ -5,7 +5,7 @@
   const decimalMinor=value=>{const n=BigInt(value),absolute=n<0n?-n:n;return (n<0n?'-':'')+(absolute/100n).toString()+'.'+(absolute%100n).toString().padStart(2,'0');};
   const money=value=>value==null?'—':'RM '+decimalMinor(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const canEdit=()=>!!window.lenogCanEdit?.('tenders');
-  let data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
+  let activeFilters={},data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
   async function api(path='',options={}){
     const response=await fetch('/api/trading-po-margin'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'PO margin request failed ('+response.status+').');return result;
@@ -93,11 +93,12 @@
     el('status').textContent=provisional()?view.counts.customers+' Customer POs and '+view.counts.suppliers+' Supplier POs loaded from the CRM. '+displayed.length+' reliably matched groups for these filters; '+comparison.length+' eligible for Estimated Margin. '+(customers.length-comparison.length)+' Customer PO observations excluded / unmatched or ambiguous. Overall margin is weighted: total estimated profit ÷ total eligible sales. Provisional amounts assume the Customer import MYR default and whole PO values; tax, final status and cost completeness are unconfirmed. Revisions, overlapping totals, ambiguous links and unknown/foreign currency without verified conversion are excluded. Missing costs are never zero.':comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
       data.sources.customer==='missing'||data.sources.supplier==='missing'?'Customer and Supplier masterlists are required. Unmatched or unverified values remain excluded.':'No verified matched groups for these filters. Review values, status, currency, SST, references and allocations to include eligible comparisons.';
   }
-  window.loadTradingPOMargin=async function(entity){
+  window.loadTradingPOMargin=async function(entity,filters){
+    if(filters)activeFilters={...filters};
     if(!window.lenogCanView?.('tenders'))return;
     if(['all','lsb','lsk','sp'].includes(entity))el('entity').value=entity;
     const own=++generation;
-    try{const result=await api();if(own!==generation)return;data=result;render();}
+    try{const result=await api('?'+new URLSearchParams(activeFilters));if(own!==generation)return;data=result;render();}
     catch(error){if(own!==generation)return;data=null;clearTotals();el('financial-audit').hidden=true;el('status').textContent=error.message;el('review-records').innerHTML='<tr><td colspan="7">'+esc(error.message)+'</td></tr>';el('excluded').innerHTML='';el('matched').innerHTML='';}
   };
   function invalidate(){
@@ -170,7 +171,7 @@
   }
   async function saveReview(){
     if(busy||!reviewToken||!canEdit()||!el('review-confirm-check').checked)return;lock(true);el('review-error').textContent='';
-    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=result;render();el('review-dialog').close();}
+    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=TradingPerformance.scopeMargin(result,activeFilters);render();el('review-dialog').close();}
     catch(error){el('review-error').textContent=error.message;}
     finally{lock(false);}
   }

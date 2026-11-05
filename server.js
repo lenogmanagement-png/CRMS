@@ -122,6 +122,11 @@ app.use(express.static(path.join(__dirname, "public"))); // optional: drop an in
 // Must be installed before the routes below so its guards run first.
 const admin = require("./admin")(app, db);
 require("./reports")(app, db, admin);
+const tradingAnalytics = require('./trading-analytics')(db);
+app.get('/api/trading-analytics', admin.requirePerm('tenders','view'), (req,res) => {
+  try { res.json(req.query.mode==='records'?{records:tradingAnalytics.records()}:tradingAnalytics.analyze(req.query)); }
+  catch(error) { res.status(400).json({error:error.message}); }
+});
 require("./customer-po")(app, db, admin);
 require("./customer-po-performance")(app, db, admin);
 require("./supplier-po")(app, db, admin);

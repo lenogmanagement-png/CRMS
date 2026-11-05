@@ -1,15 +1,15 @@
 'use strict';
-const labels={value:'Total trading value (RM)',count:'Deals won',grossMargin:'Gross margin (RM)',marginPct:'Margin %'};
+const labels={value:'Total trading value (RM)',count:'No. of POs (won quote records)',grossMargin:'Gross margin (RM)',marginPct:'Margin %'};
 const sections=[['highlights','Key Highlights'],['concerns','Issues / Concerns'],['opportunities','Opportunities'],['actions','Action Items']];
 const entity=e=>e==='all'?'All Entities':e.toUpperCase();
 const display=v=>v==null?'Unavailable':typeof v==='number'?v.toLocaleString('en-MY',{maximumFractionDigits:2}):String(v);
 function tables(r){const s=r.snapshot;return [
  ['Report Summary',[
- ['LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Analytics Source','Trading Performance'],['Report Type',s.period.type==='monthly'?'Monthly Report':'Biweekly Report'],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary],[],['KPI','Value'],['Total trading value (RM)',s.kpis.value],['Deals won',s.kpis.count],['Avg deal value (RM)',s.kpis.average],['Gross margin (RM)',null],['Margin %',null],[],...s.notes.map(n=>['Data note',n])]],
- ['Entity Performance',[['Entity','PO Value (RM)','Deals won','Gross Margin (RM)','Margin %','Contribution %'],...s.entities.map(e=>[entity(e.entity),e.value,e.count,e.grossMargin,e.marginPct,e.contribution]),['Total',s.kpis.value,s.kpis.count,null,null,s.kpis.value?100:0]]],
+ ['LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Analytics Source','Trading Performance'],['Report Type',s.period.type==='monthly'?'Monthly Report':'Biweekly Report'],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary],[],['KPI','Value'],['Total trading value (RM)',s.kpis.value],['No. of POs (won quote records)',s.kpis.count],['Average PO Value (RM)',s.kpis.average],[s.schemaVersion>=2?'Estimated Gross Margin (Provisional, RM)':'Gross margin (RM)',s.kpis.grossMargin],[s.schemaVersion>=2?'Estimated Margin % (Provisional)':'Margin %',s.kpis.marginPct],[],...s.notes.map(n=>['Data note',n])]],
+ ['Entity Performance',[['Entity','PO Value (RM)','No. of POs (won quote records)','Gross Margin (RM)','Margin %','Contribution %'],...s.entities.map(e=>[entity(e.entity),e.value,e.count,e.grossMargin,e.marginPct,e.contribution]),['Total',s.kpis.value,s.kpis.count,s.kpis.grossMargin,s.kpis.marginPct,s.kpis.value?100:0]]],
  ['Period Comparison',[['Current Period',s.period.label],['Previous Period',s.previousPeriod.label],[],['Metric','Current Period','Previous Period','Variance','Variance %'],...s.comparison.map(c=>[labels[c.metric],c.current,c.previous,c.variance,c.variancePct])]],
- ['Trading Trend',[['Period','PO Value (RM)','Deals won'],...s.trend.map(t=>[t.period.label,t.value,t.count])]],
- ['Top Customers',[['No.','Customer','PO Value (RM)','Deals won','Contribution %'],...s.customers.map(c=>[c.rank,c.customer,c.value,c.count,c.contribution])]],
+ ['Trading Trend',[['Period','PO Value (RM)','No. of POs (won quote records)'],...s.trend.map(t=>[t.period.label,t.value,t.count])]],
+ ['Top Customers',[['No.','Customer','PO Value (RM)','No. of POs (won quote records)','Contribution %'],...s.customers.map(c=>[c.rank,c.customer,c.value,c.count,c.contribution])]],
  ['Management Remarks',[['Category','Remarks'],...sections.map(([key,label])=>[label,r.remarks[key]||''])]]];}
 module.exports=async function exportReport(r,format,res){
  if(!['pdf','xlsx'].includes(format))throw Error('Unsupported export format');
@@ -33,7 +33,7 @@ module.exports=async function exportReport(r,format,res){
  doc.fillColor('#03715A').font('Helvetica-Bold').fontSize(24).text('LENOG');doc.fontSize(19).text('Commercial Performance Report');text('Trading Performance');
  const s=r.snapshot;table([['Report Type',s.period.type==='monthly'?'Monthly Report':'Biweekly Report'],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Report ID',r.id||'Unsaved preview'],['Generated date',r.createdAt],['Finalized date',r.finalizedAt||'—'],['Last synced',r.syncedAt]]);
  heading('Executive Summary');text(s.summary);
- heading('KPI Summary');table([['KPI','Value'],['Total trading value (RM)',s.kpis.value],['Deals won',s.kpis.count],['Avg deal value (RM)',s.kpis.average],['Gross margin (RM)',null],['Margin %',null]]);
+ heading('KPI Summary');table([['KPI','Value'],['Total trading value (RM)',s.kpis.value],['No. of POs (won quote records)',s.kpis.count],['Average PO Value (RM)',s.kpis.average],[s.schemaVersion>=2?'Estimated Gross Margin (Provisional, RM)':'Gross margin (RM)',s.kpis.grossMargin],[s.schemaVersion>=2?'Estimated Margin % (Provisional)':'Margin %',s.kpis.marginPct]]);
  const all=tables(r);heading('Entity Performance');table(all[1][1]);heading('Period Comparison');text(`Current: ${s.period.label} | Previous: ${s.previousPeriod.label}`);table(all[2][1].slice(3));
  heading('Trading Trend');space(160);const top=doc.y,max=Math.max(1,...s.trend.map(t=>t.value)),bw=width/6;
  s.trend.forEach((t,i)=>{const h=t.value/max*95,x=42+i*bw;doc.rect(x+16,top+100-h,bw-28,h||.5).fill('#03B08C');doc.fillColor('#263e37').font('Helvetica').fontSize(7).text(display(t.value),x,top+103,{width:bw,align:'center'}).text(t.period.label,x,top+116,{width:bw,align:'center'});});doc.y=top+150;

@@ -758,9 +758,22 @@ Periods follow Created Date: 1–15 and 16–month-end, or a calendar month. The
 previous comparison and six-period trend use those same calendar boundaries.
 Legacy month-only records follow the dashboard's month/year rules in Monthly
 reports; Biweekly reports explicitly exclude them because no day can be known.
-PO counts retain the dashboard's **Deals won** meaning, rather than claiming
-distinct Customer PO counts. Gross margin and margin % are shown as unavailable
-because this Trading Performance source has no margin calculation.
+PO counts retain the dashboard's **Deals won** meaning (won quote records),
+with report labels **No. of POs** and **Average PO Value** and an explicit count
+basis note. Original month-only register rows store awarded value in RM millions
+in `value`; imported quotes use `awardedAmount` in RM. Missing imported awards
+never fall back to quotation values.
+
+Gross margin and margin % reuse the **Estimated Margin (Provisional)** panel
+inside Trading Performance, via the shared `trading-po-margin-source.js` reader
+and existing financial eligibility calculation. The reader evaluates the full
+source before filtering, preserving ambiguity and overlapping-cost safeguards.
+The margin cohort is dated by Customer PO Created Date and filtered by the same
+entity and reporting period. Margin % uses the eligible groups' sales denominator;
+it must not be interpreted as profit on all trading quote-register value. Reports
+show the eligible group count, eligible sales and provisional basis. No eligible
+margin groups means unavailable, rather than assuming missing costs are zero.
+The separate Customer PO / Supplier PO Performance modules remain unconnected.
 
 Generate writes no database records. Save as Draft stores the server-generated
 preview, remarks, authorship and sync time in `commercial_reports`. Previews
@@ -806,3 +819,31 @@ history, remarks, refresh, confirmation, final locking, downloads, reload and
 responsive layout. All its writes use an isolated in-memory database. Published
 deployment verification requires republishing through the hosting controls;
 local tests do not publish the app.
+
+### Reports data integration verification
+
+`trading-analytics.js` reads the existing saved trading collection and the
+existing Trading PO Margin source; it stores no analytics copy. The dashboard
+refreshes its source through `/api/trading-analytics?mode=records`, and both
+views use `public/trading-performance-model.js` for value, counts, customers and
+filtering. Explicit-offset timestamps are converted to Asia/Kuala_Lumpur before
+comparing inclusive date-only boundaries. The margin panel retains its selected
+year/month on manual and periodic refresh. Empty report selections include an
+explanation and suggest another period/entity; month-only records are never
+allocated to a half-month by guessing dates.
+
+Run `node --test tests/reports-integration.test.js` for legacy-value, missing-award,
+Malaysia boundary and weighted-margin regression cases. For rendered comparisons
+against real stored data, run:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/playwright-core REPORT_CHART_BUNDLE=/path/to/chart.umd.min.js node scripts/verify-reports-trading-parity.js
+```
+
+This verifier opens the working database read-only, makes a temporary backup,
+and compares Trading Performance with generated Reports there. It checks January
+and August 2026, all entities, KPI values, eligible margins, customer ranking,
+contributions and previous-period values, plus both biweekly halves and genuine
+empty selections. Source hashes must remain unchanged. Existing Final report
+snapshots are never recalculated by integration changes; generate a new preview
+or explicitly refresh an existing Draft to pick up the corrected calculation.

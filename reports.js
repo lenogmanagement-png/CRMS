@@ -18,7 +18,8 @@ module.exports=function installReports(app,db,admin){
   const signature=payload=>createHmac('sha256',signingKey()).update(payload).digest('base64url');
   const get=db.prepare('SELECT * FROM commercial_reports WHERE id=?');
   const shape=r=>({id:r.id,source:r.source,status:r.status,version:r.version,snapshot:JSON.parse(r.snapshot_json),remarks:JSON.parse(r.remarks_json),createdBy:r.created_by,createdByName:r.created_by_name,createdAt:r.created_at,updatedAt:r.updated_at,syncedAt:r.synced_at,finalizedBy:r.finalized_by,finalizedAt:r.finalized_at});
-  function live(input){const row=db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get();if(!row)throw Error('Trading Performance data has not been saved yet. Open Trading Performance and save its source data first.');const records=JSON.parse(row.value);if(!Array.isArray(records))throw Error('Trading Performance source is unavailable.');return model.build(records,input);}
+  const analytics=require('./trading-analytics')(db);
+  function live(input){return model.build(analytics.records(),input,analytics.margin());}
   function remarks(input={}){const result={};for(const key of ['highlights','concerns','opportunities','actions']){if(input[key]!=null&&typeof input[key]!=='string')throw Error('Remarks must be text.');result[key]=input[key]||'';if(result[key].length>20000)throw Error('Each remarks section is limited to 20,000 characters.');}return result;}
   const guard=cap=>(req,res,next)=>{const u=req.user;if(!u)return res.status(401).json({error:'Sign in required'});if(!u.perms.admin?.edit&&(!u.perms.reports?.view||(cap!=='view'&&!u.perms['reports_'+cap]?.edit)))return res.status(403).json({error:'No permission to '+cap+' reports'});next();};
   const wrap=fn=>(req,res,next)=>{Promise.resolve().then(()=>fn(req,res)).catch(e=>{if(!res.headersSent)res.status(e.status||400).json({error:e.message});else next(e);});};
