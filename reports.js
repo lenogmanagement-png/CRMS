@@ -33,6 +33,7 @@ module.exports=function installReports(app,db,admin){
       if(p.owner!==req.user.email||p.expires<Date.now())throw Error();return p;
     }catch(e){throw Error('Preview invalid or expired. Generate the report again.');}
   }
+  app.get('/api/reports/availability',guard('view'),wrap((req,res)=>res.json(model.availability(analytics.records(),req.query.entity||'all'))));
   app.post('/api/reports/preview',guard('generate'),wrap((req,res)=>{const snapshot=live(req.body),syncedAt=new Date().toISOString();
     const payload=Buffer.from(JSON.stringify({snapshot,syncedAt,owner:req.user.email,expires:Date.now()+3600000})).toString('base64url');
     res.json({previewId:payload+'.'+signature(payload),status:'Unsaved',snapshot,remarks:remarks(),syncedAt});}));

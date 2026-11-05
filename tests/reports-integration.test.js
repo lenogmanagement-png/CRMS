@@ -29,3 +29,17 @@ test('report margin uses the existing eligible groups and their weighted sales d
  const all=reports.build([],{type:'monthly',year:2026,month:10,entity:'all'},state);assert.equal(all.kpis.grossMargin,50);assert.equal(all.kpis.marginPct,5);
  assert.match(all.summary,/Provisional/);assert.equal(trading.scopeMargin(state,{year:'all',month:'all'}),state);
 });
+
+test('availability respects Malaysia day boundaries and excludes unreliable dates without guessing a historical half',()=>{
+ const records=[
+  {entity:'lsb',month:'Aug',client:'History',status:'Won',value:1},
+  {entity:'lsb',month:'Aug',createdDate:'2026-08-15T16:00:00Z',status:'Lost'},
+  {entity:'lsb',month:'Aug',createdDate:'invalid',status:'Won'},
+  {entity:'sp',month:'Oct',createdDate:'2026-10-31T16:00:00Z',status:'Won'},
+ ];
+ const result=reports.availability(records,'all');assert.deepEqual(result.months.map(m=>m.label),['November 2026','August 2026']);
+ const august=result.months[1];assert.equal(august.recordCount,2);assert.equal(august.monthOnlyCount,1);assert.deepEqual(august.periods.map(p=>p.recordCount),[0,1]);
+ const first=reports.build(records,{type:'biweekly',year:2026,month:8,half:1,entity:'all'});assert.equal(first.empty,true);assert.equal(first.monthOnlyCount,1);assert.equal(first.monthAvailability.periods[1].recordCount,1);
+ const second=reports.build(records,{type:'biweekly',year:2026,month:8,half:2,entity:'all'});assert.equal(second.empty,false);assert.equal(second.kpis.count,0);assert.equal(second.monthOnlyCount,1);
+ assert.deepEqual(reports.availability(records,'lsk').months,[]);
+});

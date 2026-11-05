@@ -847,3 +847,27 @@ contributions and previous-period values, plus both biweekly halves and genuine
 empty selections. Source hashes must remain unchanged. Existing Final report
 snapshots are never recalculated by integration changes; generate a new preview
 or explicitly refresh an existing Draft to pick up the corrected calculation.
+
+### Report period availability guidance
+
+The generator keeps the selected month and waits for **Generate Report**; opening
+Reports never creates an automatic zero-valued preview or changes a manually
+selected period. A small indicator under Reporting Month & Year checks source
+record availability for the chosen entity. The expandable **Available Trading
+Data** helper groups actual months by year and identifies monthly-only historical
+records. Empty months remain selectable and reportable.
+
+`GET /api/reports/availability?entity=all|lsb|lsk|sp` returns only record counts and
+period labels, using the same report date filtering. It does not calculate or
+change financial values. Source records include lost quotes as activity, so an
+available month does not necessarily have awarded value. Metadata requests use
+View Reports access and make no database writes.
+
+Empty previews name their exact period and entity. If the other standardized
+half contains dated source records, the preview identifies that period. Biweekly
+selections with month-only historical records show the exact-date limitation even
+when some dated activity is present, and recommend Monthly Report for the complete
+historical total. Availability guidance stored in report snapshots remains
+historical; opening a saved report does not recalculate its financial snapshot.
+The browser workflow covers these states and confirms that manual selections and
+all existing draft/final/export behavior are preserved.

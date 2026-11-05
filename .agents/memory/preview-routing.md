@@ -20,3 +20,9 @@ Do not equate a failed workflow status with an application crash when the public
 **Why:** Workflow tracking has reported failure without a crash log while the server remained healthy and listening, including after recreating the registration under a different name. A leftover listener can then block a new launch.
 
 **How to apply:** Compare workflow status, the actual listener, and public HTTP responses before changing application code. Report a clean restart as recovery, not proof that the recurring tracking issue is permanently resolved. Renaming or recreating the workflow has not resolved this discrepancy; do not present those approaches as a confirmed fix.
+
+Do not start a second CRM server on the managed workflow's port for manual verification.
+
+**Why:** A separate coding session repeatedly launched the production entry point through `npm start` on port 5000 while the workflow used the development entry point. The separate server served healthy responses but blocked the workflow with `EADDRINUSE`. This explains some, not all, observed failures.
+
+**How to apply:** Inspect the listener's command and parent before treating a healthy response as proof that the managed workflow is running. Use the existing workflow for preview checks, or an isolated temporary port and database for entry-point tests. A competing launch may return if another session is still starting it.

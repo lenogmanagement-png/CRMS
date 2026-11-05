@@ -3,3 +3,6 @@
 #reports-app [hidden]{display:none!important}
 
 .rep-kpis .t-kc{min-width:0;overflow-wrap:anywhere}
+
+.rep-availability-status{font-size:11px;line-height:1.5;font-weight:400;color:var(--c-text-secondary,#698279)}.rep-availability-status.available{color:var(--brand-dark)}.rep-availability-status.empty{color:var(--c-text-secondary,#698279)}.rep-availability{margin:0 0 16px;border:1px solid var(--c-border-tertiary,#d6e6df);border-radius:var(--radius-md,6px);padding:10px 12px}.rep-availability summary{cursor:pointer;color:var(--brand-dark);font-size:12px;font-weight:600}.rep-availability .rep-note{margin-bottom:0}.rep-availability-year{margin-top:12px}.rep-availability-year ul{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;padding:0;margin:6px 0}.rep-availability-year li{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rep-availability-detail{font-size:10px}.rep-availability-guidance{border-left:3px solid var(--brand-light,#6dc6b0);padding-left:10px}
+#rep-form .rep-controls{align-items:flex-start}

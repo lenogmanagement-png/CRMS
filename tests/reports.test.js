@@ -85,3 +85,19 @@ test('permissions enforce each operation and previews cannot be forged or used b
  assert.equal((await http.request('/preview','POST',input,'admin@reports.test')).status,200);
  }finally{await http.close();f.db.close();}
 });
+
+test('availability is read-only, entity-scoped source metadata, with real dated halves and monthly-only historical rows',async()=>{
+ const f=fixture(),http=await serverFor(f);try{
+  users(f.db);f.db.prepare('INSERT INTO kv_store VALUES(?,?,?)').run('lenog_crm_trading',JSON.stringify(records),'before');
+  const changes=f.db.prepare('SELECT total_changes() n').get().n;
+  const result=await http.request('/availability?entity=all','GET',null,'viewer@reports.test');assert.equal(result.status,200);
+  assert.deepEqual(result.data.months.map(m=>m.label),['October 2026','September 2026']);
+  const october=result.data.months[0];assert.equal(october.recordCount,7);assert.equal(october.datedCount,6);assert.equal(october.monthOnlyCount,1);
+  assert.deepEqual(october.periods.map(p=>[p.label,p.recordCount]),[['1–15 October 2026',3],['16–31 October 2026',3]]);
+  assert.equal(f.db.prepare('SELECT total_changes() n').get().n,changes);
+  const lsk=await http.request('/availability?entity=lsk');assert.deepEqual(lsk.data.months.map(m=>m.label),['October 2026']);assert.equal(lsk.data.months[0].monthOnlyCount,1);
+  assert.equal((await http.request('/availability?entity=bad')).status,400);assert.equal((await http.request('/availability','GET',null,'denied@reports.test')).status,403);
+  const snapshot=(await http.request('/preview','POST',{...input,half:1})).data.snapshot;assert.deepEqual(snapshot.monthAvailability,october);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM commercial_reports').get().n,0);
+ }finally{await http.close();f.db.close();}
+});
