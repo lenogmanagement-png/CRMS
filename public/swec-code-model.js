@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const statuses=[{key:'valid',label:'Valid',rule:'More than 30 days',color:'#16845b'},{key:'expiring',label:'Expiring Soon',rule:'5–30 days',color:'#b7830b'},{key:'risk',label:'At Risk',rule:'1–4 days',color:'#df6d19'},{key:'expired',label:'Expired',rule:'0 days or overdue',color:'#cf3e4f'},{key:'undated',label:'No Validity Date',rule:'Validity not provided',color:'#748297'}];
+  const statuses=[{key:'valid',label:'Valid',rule:'More than 30 days',color:'#16845b'},{key:'expiring',label:'Expiring Soon',rule:'5–30 days',color:'#b7830b'},{key:'risk',label:'At Risk',rule:'1–4 days',color:'#df6d19'},{key:'expired',label:'Expired',rule:'0 days or overdue',color:'#cf3e4f'},{key:'undated',label:'Pending Submission',rule:'SWEC Code submission pending',color:'#748297'}];
   function day(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return null;
     const time=Date.parse(value+'T00:00:00Z');

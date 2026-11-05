@@ -649,9 +649,9 @@ Log. Periodic refresh pauses while the form is open.
 
 Status uses calendar days in Malaysia time: **Valid** above 30 days,
 **Expiring Soon** at 5–30 days, **At Risk** at 1–4 days, and **Expired** at
-zero days or overdue. Missing validity dates have a separate **No Validity Date**
-status. Workbook Action formulas are retained only as source details; the visible
-status follows these rules. The 29 October 2026 reference has 206 Valid entries
+zero days or overdue. Missing validity dates have a separate **Pending Submission**
+status with the helper text **SWEC Code submission pending**. Workbook Action
+formulas are retained only as source details; the visible status follows these rules. The 29 October 2026 reference has 206 Valid entries
 and 22 without validity dates. The active view refreshes every 30 seconds.
 
 `GET /api/swec-code` requires the existing Database Management (`equipment`) View
