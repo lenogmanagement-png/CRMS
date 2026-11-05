@@ -14,6 +14,7 @@
 const path = require("path");
 const express = require("express");
 const Database = require("better-sqlite3");
+const persist = require("./persist"); // keeps the published app's data in Postgres (see persist.js)
 
 const DB_PATH = path.join(__dirname, "crm.db");
 const db = new Database(DB_PATH);
@@ -113,6 +114,7 @@ seedIfEmpty();
 
 // ── App ─────────────────────────────────────────────────────────
 const app = express();
+app.use("/api", persist.middleware);
 app.use(express.json({ limit: "25mb" }));
 app.use(express.static(path.join(__dirname, "public"))); // optional: drop an index.html here to serve a UI
 
@@ -258,7 +260,7 @@ app.get("/api/summary", (req, res) => {
   });
 });
 
-app.get("/api/health", (req, res) => res.json({ ok: true, db: DB_PATH }));
+app.get("/api/health", (req, res) => res.json({ ok: true, db: DB_PATH, persisted: persist.enabled }));
 
 // ---- Generic document store (mirrors the frontend's localStorage) ----------
 // The branded CRM keeps each collection (contacts, clients, opportunities,
@@ -290,5 +292,13 @@ app.delete("/api/store/:key", (req, res) => {
   res.status(204).end();
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, "0.0.0.0", () => console.log(`LENOG CRM backend listening on port ${PORT}`));
+// start.js (the published app) opens the port itself before the database is
+// ready, so health checks pass while startup finishes; it just needs the app.
+module.exports = { app, db };
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  persist.attach(db).then(
+    () => app.listen(PORT, "0.0.0.0", () => console.log(`LENOG CRM backend listening on port ${PORT}`)),
+    (err) => { console.error("Could not save the database to Postgres:", err); process.exit(1); }
+  );
+}
