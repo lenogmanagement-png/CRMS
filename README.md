@@ -609,6 +609,37 @@ Unassigned records can still be updated without an assignment, while new records
 require an entity. Assignments are saved by the API to SQLite and included in
 the published app's durable database snapshot.
 
+The **Import SWEC Code Data** card is at the bottom of the page, below the
+register and pagination. It accepts `.xlsx`, `.xls`, and `.csv` through the
+existing Excel reader (up to 10 MB and 5,000 data rows). **Download Excel Template**
+provides Supplier Code, Entity, Service, MOO, Application Status, Valid Until,
+and Remarks, with Entity validation for LSB, LSK, and SP. Remarks maps to
+Application Remarks. Dates accept Excel dates, YYYY-MM-DD, or DD/MM/YYYY.
+For workbooks with multiple worksheets, select the sheet to preview.
+
+Selecting a file only validates and previews it. Invalid rows are highlighted
+and excluded from saving. Duplicate identity follows the register's Supplier
+Code rule, ignoring case: **Skip Existing** is the default; **Update Existing**
+requires explicit selection and changes only columns provided in the file.
+Repeated codes within a file are skipped after the first valid row. Confirming
+requires checking the review box and clicking **Confirm Import**; **Cancel Import**
+discards the preview without changing registrations. Results show Created,
+Updated, Skipped, and Failed, with a downloadable CSV error report for invalid
+rows. Imported rows use `swec_code_records` and refresh the existing register,
+filters, and entity status cards. Validity updates use the existing renewal
+history and audit log behavior.
+
+The import API uses the existing equipment permissions: template download is
+View; `/api/swec-code/import/preview`, `/confirm`, and cancellation are Edit.
+Previews and import receipts are kept in `swec_code_imports` in the same database,
+so confirmation and retries work after a restart or across deployment instances.
+Previews expire after 30 minutes. A change to any SWEC registration after preview
+blocks confirmation until the user previews again; replaying a completed
+confirmation returns its receipt without repeating writes. No existing SWEC
+registration is changed by setup. Import verification uses isolated databases:
+`node --test tests/swec-code-import.test.js` and
+`PLAYWRIGHT_MODULE=/path/to/playwright-core node scripts/test-swec-code-import-browser.js`.
+
 Changing any existing Validity Date (including adding or clearing a date) records
 the save date in Malaysia time as **Latest Renewal Date** in the expanded details.
 Other edits and unchanged saves preserve that date; creation and reference loading

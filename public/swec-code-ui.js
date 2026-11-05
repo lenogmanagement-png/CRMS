@@ -66,4 +66,5 @@
   SHARED.push('swec-code');curEntity['swec-code']='all';TITLES['swec-code']='SWEC Code';RENDERERS['swec-code']=load;
   function sync(){if(!document.hidden&&!busy&&!el('editor').open&&document.getElementById('v-swec-code').classList.contains('active'))load();}
   window.addEventListener('focus',sync);setInterval(sync,30000);
+  window.addEventListener('swec-code-imported',load);
 })();
