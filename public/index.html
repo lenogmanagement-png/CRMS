@@ -4911,7 +4911,7 @@ body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={reports:'Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
+const MODULE_LABEL={reports:'Reports',reports_generate:'Generate Reports',reports_manage:'Manage Reports',reports_finalize:'Finalize Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
 const VIEW_MODULE={reports:'reports','customer-po-performance':'tenders','sourcing-quotation-performance':'tenders','supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','bapteec-inquiry':'equipment','swec-code':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -4984,7 +4984,7 @@ const NAV_OF={reports:['reports'],clients:['clients'],contacts:['contacts'],oppo
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
-  if(canView(m))return;
+  if(canView(m)||(m==='reports'&&canEdit('admin')))return;
   NAV_OF[m].forEach(v=>hiddenNav.push(`.ni[data-v="${v}"]`));
   if(m==='tenders')hiddenNav.push('#nav-trading','#nav-tenderperf');
   try{if(DATA_OF[m])DATA_OF[m]().length=0;}catch(e){}
@@ -5044,10 +5044,11 @@ const origNav=window.nav;
 VIEW_MODULE.activities='tenders';
 window.nav=function(v){
   const need=VIEW_MODULE[v];
-  if(need&&!canView(need)){lenogToast(`You do not have access to ${MODULE_LABEL[need]}.`,'err');v='dashboard';}
+  if(need&&!canView(need)&&!(v==='reports'&&canEdit('admin'))){lenogToast(`You do not have access to ${MODULE_LABEL[need]}.`,'err');v='dashboard';}
   origNav(v);
   const m=VIEW_MODULE[v];
-  ro.style.display=m&&m!=='admin'&&!canEdit(m)?'inline-flex':'none';
+  const reportAccess=canEdit('admin')||['reports_generate','reports_manage','reports_finalize'].some(canEdit);
+  ro.style.display=m==='reports'?(reportAccess?'none':'inline-flex'):(m&&m!=='admin'&&!canEdit(m)?'inline-flex':'none');
 };
 ['openTradingView','openTenderWinView','openTSR','openTP','openMMR'].forEach(fn=>{
   const orig=window[fn];if(typeof orig!=='function'||canView('tenders'))return;

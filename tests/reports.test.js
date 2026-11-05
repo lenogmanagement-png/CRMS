@@ -45,7 +45,7 @@ test('preview, draft, remarks, refresh, optimistic locking, final immutability, 
  try{
  users(f.db);f.db.prepare('INSERT INTO kv_store VALUES(?,?,?)').run('lenog_crm_trading',JSON.stringify(records),'before');
  f.db.exec('CREATE TABLE unrelated_records(id TEXT PRIMARY KEY,data TEXT)');f.db.prepare('INSERT INTO unrelated_records VALUES(?,?)').run('preserve','original');
- let result=await http.request('/preview','POST',input);assert.equal(result.status,200);const preview=result.data;assert.equal(f.db.prepare('SELECT COUNT(*) n FROM commercial_reports').get().n,0);
+ const changesBefore=f.db.prepare('SELECT total_changes() n').get().n;let result=await http.request('/preview','POST',input);assert.equal(result.status,200);assert.equal(f.db.prepare('SELECT total_changes() n').get().n,changesBefore);const preview=result.data;assert.equal(f.db.prepare('SELECT COUNT(*) n FROM commercial_reports').get().n,0);
  const sourceBefore=f.db.prepare('SELECT * FROM kv_store').all();
  const remark={highlights:'Real highlights',concerns:'Supply delay',opportunities:'New enquiries',actions:'Follow up'};
  result=await http.request('','POST',{previewId:preview.previewId,remarks:remark,snapshot:{kpis:{value:999999}}});assert.equal(result.status,201);let saved=result.data;const id=saved.id;assert.equal(saved.status,'Draft');assert.equal(saved.snapshot.kpis.value,500);assert.equal(saved.createdBy,'manager@reports.test');
@@ -66,7 +66,7 @@ test('preview, draft, remarks, refresh, optimistic locking, final immutability, 
  assert.deepEqual(f.db.prepare('SELECT * FROM unrelated_records').all(),[{id:'preserve',data:'original'}]);
  // Only the test's explicit source changes occurred. Reporting itself never writes source data.
  assert.equal(sourceBefore[0].updatedAt,f.db.prepare('SELECT updatedAt FROM kv_store').get().updatedAt);
- await http.close();f.db.close();f=fixture(filename);http=await serverFor(f);assert.equal(JSON.stringify((await http.request('/'+id)).data),final);assert.equal((await http.request()).data.reports.length,1);
+ await http.close();f.db.close();f=fixture(filename);http=await serverFor(f);assert.equal((await http.request('/preview/export/xlsx','POST',{previewId:preview.previewId,remarks:remark})).status,200);assert.equal(JSON.stringify((await http.request('/'+id)).data),final);assert.equal((await http.request()).data.reports.length,1);
  }finally{await http.close();f.db.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('permissions enforce each operation and previews cannot be forged or used by another user',async()=>{
@@ -78,7 +78,7 @@ test('permissions enforce each operation and previews cannot be forged or used b
  assert.equal((await http.request('','POST',{previewId:preview.previewId},'generator@reports.test')).status,403);
  assert.equal((await http.request('','POST',{previewId:preview.previewId})).status,400);
  assert.equal((await http.request('','POST',{snapshot:model.build(records,input)})).status,400);
- const own=(await http.request('/preview','POST',input)).data,saved=(await http.request('','POST',{previewId:own.previewId})).data;
+ const own=(await http.request('/preview','POST',input)).data;const parts=own.previewId.split('.'),payload=JSON.parse(Buffer.from(parts[0],'base64url').toString());payload.snapshot.kpis.value=999999;const forged=Buffer.from(JSON.stringify(payload)).toString('base64url')+'.'+parts[1];assert.equal((await http.request('','POST',{previewId:forged})).status,400);const saved=(await http.request('','POST',{previewId:own.previewId})).data;
  for(const op of ['refresh','finalize'])assert.equal((await http.request('/'+saved.id+'/'+op,'POST',{version:1,confirm:true},'viewer@reports.test')).status,403);
  assert.equal((await http.request('/'+saved.id+'/remarks','PUT',{version:1,remarks:{}},'viewer@reports.test')).status,403);
  assert.equal((await http.request('/'+saved.id+'/export/pdf','GET',null,'viewer@reports.test')).status,200);
