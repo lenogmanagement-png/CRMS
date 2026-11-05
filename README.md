@@ -745,3 +745,64 @@ permissions, rollback, amount precision and financial gating. For the browser
 workflow, run `PLAYWRIGHT_MODULE=/path/to/playwright-core node
 scripts/test-bapteec-inquiry-browser.js`; `CHROMIUM_PATH` can select a browser.
 All browser writes and financial confirmations use an isolated in-memory database.
+
+## Reports V1 (Analytics → Reports)
+
+Report Generator creates unsaved Biweekly or Monthly Commercial Performance
+previews from the existing `lenog_crm_trading` source. Trading Performance and
+Reports share `public/trading-performance-model.js` for awarded value, won-deal
+counts, averages and customer ranking. No Tender, Supplier PO, Customer PO or
+Sourcing & Quotation Performance source is connected.
+
+Periods follow Created Date: 1–15 and 16–month-end, or a calendar month. The
+previous comparison and six-period trend use those same calendar boundaries.
+Legacy month-only records follow the dashboard's month/year rules in Monthly
+reports; Biweekly reports explicitly exclude them because no day can be known.
+PO counts retain the dashboard's **Deals won** meaning, rather than claiming
+distinct Customer PO counts. Gross margin and margin % are shown as unavailable
+because this Trading Performance source has no margin calculation.
+
+Generate writes no database records. Save as Draft stores the server-generated
+preview, remarks, authorship and sync time in `commercial_reports`. Previews
+expire after one hour; regenerate an expired preview before saving. Signed,
+stateless preview receipts use a deployment-wide key initialized alongside the
+report schema in `commercial_report_config`, so preview/save works across
+restarts and instances without saving any preview records. Saved reports use the
+CRM's existing durable SQLite/Postgres snapshot mechanism.
+
+Drafts reopen using their saved values. Refresh Data is explicit and preserves
+remarks; it never runs automatically on reopening. Concurrent edits require the
+current report version. Finalize requires confirmation, records the finalizer
+and time, and permanently locks both analytics and remarks through these APIs.
+There is no reopen function in V1. Final views and PDF/Excel downloads use the
+stored snapshot, even after source records change. PDF includes the trend chart
+and report sections without CRM navigation; Excel includes six structured sheets.
+
+Access uses the existing Admin → Access View/Edit structure with four new
+entries. Grant **View Reports → View** to readers. For generators, managers and
+finalizers, additionally grant **Edit** on **Generate Reports**, **Manage Reports**
+and **Finalize Reports**, respectively. These capabilities are independent;
+Super Admin retains access. Other module permissions are unchanged.
+
+Implementation: `reports.js`, `reports-model.js`, `reports-export.js`,
+`public/reports-ui.js`, `public/reports.css` and the shared Trading model.
+The existing deployment startup creates the new table without rewriting source
+records. Restart the backend after installing these files and republish through
+the existing Replit deployment workflow to make them available in production.
+
+Validation: `npm test` includes report period boundaries, all entity filters,
+dashboard parity, rankings, permission checks, drafts, remarks, refresh,
+concurrent edits, final locking, historical source-change protection, PDF/Excel
+content and reopening a persistent database. The isolated browser workflow is:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/playwright-core node scripts/test-reports-browser.js
+```
+
+`CHROMIUM_PATH` selects Chromium. Optional `REPORT_CHART_BUNDLE` supplies a local
+copy of the existing Chart.js 4.4.0 bundle to verify canvas rendering without
+external requests. The browser script checks both report types, all entities,
+history, remarks, refresh, confirmation, final locking, downloads, reload and
+responsive layout. All its writes use an isolated in-memory database. Published
+deployment verification requires republishing through the hosting controls;
+local tests do not publish the app.

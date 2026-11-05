@@ -24,8 +24,8 @@ module.exports=async function exportReport(r,format,res){
  const ready=new Promise((resolve,reject)=>{doc.on('data',c=>chunks.push(c));doc.on('end',resolve);doc.on('error',reject);});
  const width=511;
  function space(h){if(doc.y+h>780)doc.addPage();}
- function heading(text){space(55);doc.moveDown(.8).fillColor('#03715A').font('Helvetica-Bold').fontSize(15).text(text).moveDown(.4);}
- function text(t){doc.fillColor('#263e37').font('Helvetica').fontSize(10).text(t,{width,lineGap:3});}
+ function heading(text){space(55);doc.moveDown(.8).fillColor('#03715A').font('Helvetica-Bold').fontSize(15).text(text,42,doc.y).moveDown(.4);}
+ function text(t){doc.fillColor('#263e37').font('Helvetica').fontSize(10).text(t,42,doc.y,{width,lineGap:3});}
  function table(rows){
   const cols=rows[0].length,widths=cols===2?[150,361]:Array(cols).fill(width/cols);
   rows.forEach((row,i)=>{const strings=row.map(display);let height=Math.max(24,...strings.map((s,j)=>doc.font('Helvetica').fontSize(8).heightOfString(s,{width:widths[j]-10})+12));space(height);const y=doc.y;let x=42;doc.rect(42,y,width,height).fill(i===0?'#e6f5f1':i%2?'#f7faf9':'#ffffff');strings.forEach((s,j)=>{doc.fillColor('#263e37').font(i===0?'Helvetica-Bold':'Helvetica').fontSize(8).text(s,x+5,y+6,{width:widths[j]-10});x+=widths[j];});doc.y=y+height;});

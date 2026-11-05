@@ -1,5 +1,5 @@
 'use strict';
-const {randomUUID}=require('node:crypto');
+const {randomUUID,randomBytes,createHmac,timingSafeEqual}=require('node:crypto');
 const model=require('./reports-model');
 module.exports=function installReports(app,db,admin){
   db.exec(`CREATE TABLE IF NOT EXISTS commercial_reports (
@@ -10,6 +10,12 @@ module.exports=function installReports(app,db,admin){
     created_by TEXT NOT NULL, created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL, synced_at TEXT NOT NULL, finalized_by TEXT, finalized_at TEXT
   ); CREATE INDEX IF NOT EXISTS commercial_reports_created ON commercial_reports(created_at);`);
+  // A deployment-wide signing key protects stateless preview receipts. Generation
+  // writes nothing; the key is initialized once with the module schema at startup.
+  db.exec('CREATE TABLE IF NOT EXISTS commercial_report_config(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
+  db.prepare('INSERT OR IGNORE INTO commercial_report_config VALUES(?,?)').run('preview_signing_key',randomBytes(32).toString('hex'));
+  const signingKey=()=>db.prepare("SELECT value FROM commercial_report_config WHERE key='preview_signing_key'").get().value;
+  const signature=payload=>createHmac('sha256',signingKey()).update(payload).digest('base64url');
   const get=db.prepare('SELECT * FROM commercial_reports WHERE id=?');
   const shape=r=>({id:r.id,source:r.source,status:r.status,version:r.version,snapshot:JSON.parse(r.snapshot_json),remarks:JSON.parse(r.remarks_json),createdBy:r.created_by,createdByName:r.created_by_name,createdAt:r.created_at,updatedAt:r.updated_at,syncedAt:r.synced_at,finalizedBy:r.finalized_by,finalizedAt:r.finalized_at});
   function live(input){const row=db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get();if(!row)throw Error('Trading Performance data has not been saved yet. Open Trading Performance and save its source data first.');const records=JSON.parse(row.value);if(!Array.isArray(records))throw Error('Trading Performance source is unavailable.');return model.build(records,input);}
@@ -18,11 +24,17 @@ module.exports=function installReports(app,db,admin){
   const wrap=fn=>(req,res,next)=>{Promise.resolve().then(()=>fn(req,res)).catch(e=>{if(!res.headersSent)res.status(e.status||400).json({error:e.message});else next(e);});};
   function record(req){const r=get.get(req.params.id);if(!r)throw Object.assign(Error('Report not found'),{status:404});return r;}
   function draft(req){const r=record(req);if(r.status!=='Draft')throw Object.assign(Error('Final reports are locked historical snapshots.'),{status:409});if(req.body.version!==r.version)throw Object.assign(Error('This report changed. Reopen it before saving.'),{status:409});return r;}
-  // Preview receipts remain in memory only. Saving stores the exact server-generated preview,
-  // never analytics supplied by the browser. A restart requires regenerating an unsaved preview.
-  const previews=new Map();
-  function preview(req){for(const [id,p]of previews)if(p.expires<Date.now())previews.delete(id);const p=previews.get(req.body.previewId);if(!p||p.owner!==req.user.email||p.expires<Date.now())throw Error('Preview expired. Generate the report again.');return p;}
-  app.post('/api/reports/preview',guard('generate'),wrap((req,res)=>{const snapshot=live(req.body),syncedAt=new Date().toISOString(),previewId=randomUUID();previews.set(previewId,{snapshot,syncedAt,owner:req.user.email,expires:Date.now()+3600000});res.json({previewId,status:'Unsaved',snapshot,remarks:remarks(),syncedAt});}));
+  function preview(req){
+    try{const token=req.body.previewId;if(typeof token!=='string'||token.length>500000)throw Error();
+      const parts=token.split('.');if(parts.length!==2)throw Error();const expected=Buffer.from(signature(parts[0])),actual=Buffer.from(parts[1]);
+      if(expected.length!==actual.length||!timingSafeEqual(expected,actual))throw Error();
+      const p=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
+      if(p.owner!==req.user.email||p.expires<Date.now())throw Error();return p;
+    }catch(e){throw Error('Preview invalid or expired. Generate the report again.');}
+  }
+  app.post('/api/reports/preview',guard('generate'),wrap((req,res)=>{const snapshot=live(req.body),syncedAt=new Date().toISOString();
+    const payload=Buffer.from(JSON.stringify({snapshot,syncedAt,owner:req.user.email,expires:Date.now()+3600000})).toString('base64url');
+    res.json({previewId:payload+'.'+signature(payload),status:'Unsaved',snapshot,remarks:remarks(),syncedAt});}));
   app.get('/api/reports',guard('view'),wrap((req,res)=>{const rows=db.prepare('SELECT * FROM commercial_reports ORDER BY created_at DESC').all();res.json({reports:rows.map(shape)});}));
   app.post('/api/reports',guard('manage'),wrap((req,res)=>{const p=preview(req),id=randomUUID(),now=new Date().toISOString(),s=p.snapshot;
     db.transaction(()=>{db.prepare(`INSERT INTO commercial_reports(id,source,type,period_start,period_end,entity,snapshot_json,remarks_json,status,created_by,created_by_name,created_at,updated_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,'trading',s.period.type,s.period.start,s.period.end,s.period.entity,JSON.stringify(s),JSON.stringify(remarks(req.body.remarks)),'Draft',req.user.email,req.user.name,now,now,p.syncedAt);admin.log(req.user,'reports','create','Saved report draft '+id);})();res.status(201).json(shape(get.get(id)));}));
