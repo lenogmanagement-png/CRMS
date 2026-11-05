@@ -18,6 +18,10 @@ const MODULES = [
   { id: "tenders", label: "Tenders & Trading" },
   { id: "visits", label: "Client Visits" },
   { id: "equipment", label: "Database Management" },
+  { id: "reports", label: "View Reports" },
+  { id: "reports_generate", label: "Generate Reports" },
+  { id: "reports_manage", label: "Manage Reports" },
+  { id: "reports_finalize", label: "Finalize Reports" },
   { id: "admin", label: "Admin" },
 ];
 const MODULE_IDS = MODULES.map((m) => m.id);
@@ -51,7 +55,7 @@ function cleanPerms(p) {
     // New module: preserve legacy defaults elsewhere, but grant no equipment
     // access to ordinary users. Existing administrators can manage the module
     // without rewriting any stored permissions on startup.
-    if (m === "equipment") {
+    if (m === "equipment" || m.startsWith("reports")) {
       const admin = p && p.admin;
       const administrator = admin && typeof admin === "object" ? !!admin.edit : !!admin;
       const allowed = v == null ? administrator : !!v;

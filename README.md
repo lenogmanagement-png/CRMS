@@ -410,7 +410,8 @@ crm.db               SQLite data (created at runtime; safe to delete to reseed)
 ### Supplier PO Performance (Analytics)
 
 Analytics navigation is ordered Trading Performance, Tender Performance, Supplier
-PO Performance, then Reports. Supplier PO Performance retains the existing CRM
+PO Performance, Customer PO Performance, Sourcing & Quotation Performance, then
+Reports. Supplier PO Performance retains the existing CRM
 visual design and Tenders & Trading view/edit permissions. It owns a separate
 monitoring dashboard, Excel upload workflow, APIs and reporting model.
 
@@ -543,6 +544,37 @@ entity mappings have not been pre-verified or inferred from financial workbooks.
 A clear standard workbook imports automatically on its first drop. Only essential
 ambiguities require clarification; the actual production workbook has not been
 pre-verified using synthetic fixtures.
+
+### Customer PO Performance (Analytics)
+
+**Customer PO Performance** uses the same dashboard components, filters, cards,
+donut, stacked bars, pagination, KPI drill-down, and responsive shell. Its
+read-only `GET /api/customer-po-performance` endpoint reads the existing
+`customer_po_records` masterlist; it creates no tables or copies and does not
+read Supplier PO monitoring data. Both new Analytics views use the existing
+Tenders & Trading View permission and the CRM's `nav(view)` routing convention:
+`customer-po-performance` and `sourcing-quotation-performance`.
+
+The Customer dashboard filters by All Entities/LSB/LSK/SP, PO year, PIC, client,
+category, value coverage, PO Date range, and search. Cards show distinct PO
+reference groups, recorded MYR award value, average recorded value, customers,
+and records needing review. Charts show entity distribution, top customers by
+recorded value, monthly recorded values, and category distribution. Values are
+provisional source award amounts, not verified revenue. Repeated and combined
+PO references are excluded from value totals; missing, invalid, conflicting, or
+non-MYR amounts are not silently replaced with quotation amounts. Combined
+references remain one reference group, and missing or placeholder PO references
+are excluded from counts. Date filters use PO Date, never quote-created dates.
+Changes in the existing masterlist appear on navigation, Refresh data, focus,
+or the existing Customer PO import event. Supplier PO Performance is unchanged.
+
+### Sourcing & Quotation Performance (Analytics)
+
+**Sourcing & Quotation Performance** is a reserved page with the existing layout
+and a "Module under development" message. It has no charts, KPIs, sample data,
+or analytics requests. Verification runs against isolated records with
+`node --test tests/customer-po-performance.test.js` and
+`PLAYWRIGHT_MODULE=/path/to/playwright-core node scripts/test-customer-po-performance-browser.js`.
 
 ## Database Management — BAPTEEC BOM Summary
 

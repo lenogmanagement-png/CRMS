@@ -1,0 +1,29 @@
+/* Reuse Supplier PO Performance's spp cards, filters, charts, table and breakpoints. */
+#v-customer-po-performance{--spp-green:#03715a;--spp-blue:#3d7da5;--spp-amber:#d79a29;--spp-red:#bf4944;--spp-gray:#a6b1b8}
+#v-customer-po-performance [hidden]{display:none!important}
+#v-customer-po-performance button.spp-kpi{width:100%;min-width:0;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:box-shadow .15s,background .15s}
+#v-customer-po-performance button.spp-kpi>span{display:block}
+#v-customer-po-performance button.spp-kpi strong{font-size:clamp(18px,2vw,30px);overflow-wrap:anywhere}
+#v-customer-po-performance button.spp-kpi:hover{box-shadow:0 0 0 2px #a8c9bc}
+#v-customer-po-performance button.spp-kpi.selected{background:#e6f3ed;box-shadow:0 0 0 2px var(--spp-green)}
+#v-customer-po-performance button.spp-kpi:focus-visible{outline:3px solid var(--spp-blue);outline-offset:4px}
+#v-customer-po-performance button.spp-kpi:disabled{cursor:default;opacity:.65}
+#cpp-records-panel{scroll-margin-top:16px}
+#cpp-drilldown{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#e6f3ed;color:#025542;font-size:12px}
+#v-customer-po-performance .cpp-value-row{grid-template-columns:minmax(100px,1fr) minmax(80px,2fr) minmax(75px,1fr)}
+#v-customer-po-performance .cpp-value-row>b{text-align:right;overflow-wrap:anywhere}
+#v-sourcing-quotation-performance .sourcing-placeholder{padding:20px}
+#v-sourcing-quotation-performance .sourcing-placeholder h3{font-size:14px;margin:0 0 8px}
+/* Match Supplier PO Performance's existing mobile navigation behaviour. */
+@media(max-width:600px){
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active)){flex-direction:column}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.sidebar{width:100%;height:48px;flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.sidebar .ni{flex-shrink:0;white-space:nowrap}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.sidebar :is(.sb-brand,.sb-foot,.nav-gl,.shared-tag){display:none}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.main{min-height:0}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.main>.ca{padding:12px}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.main>.topbar{padding:0 12px}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.main>.topbar .tb-title{white-space:normal}
+  .crm:has(:is(#v-customer-po-performance.active,#v-sourcing-quotation-performance.active))>.main>.topbar :is(.tb-date,.tb-r,#shared-sel-wrap){display:none!important}
+  #v-customer-po-performance .cpp-value-row{grid-template-columns:85px minmax(40px,1fr) 75px}
+}

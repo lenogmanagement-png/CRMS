@@ -121,7 +121,9 @@ app.use(express.static(path.join(__dirname, "public"))); // optional: drop an in
 // Admin module: sign-in, per-module edit permissions, activity log.
 // Must be installed before the routes below so its guards run first.
 const admin = require("./admin")(app, db);
+require("./reports")(app, db, admin);
 require("./customer-po")(app, db, admin);
+require("./customer-po-performance")(app, db, admin);
 require("./supplier-po")(app, db, admin);
 require("./supplier-po-performance")(app, db, admin);
 require("./trading-po-margin")(app, db, admin);

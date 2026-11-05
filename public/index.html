@@ -10,8 +10,10 @@
 <link rel="stylesheet" href="/supplier-po.css">
 <link rel="stylesheet" href="/trading-po-margin.css">
 <link rel="stylesheet" href="/supplier-po-performance.css">
+<link rel="stylesheet" href="/customer-po-performance.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<script src="/trading-performance-model.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -667,6 +669,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" id="nav-trading" onclick="openTradingView();highlightNavTrading()"><i class="ti ti-trending-up"></i>Trading Performance</div>
     <div class="ni" id="nav-tenderperf" onclick="openTenderWinView();highlightNavTenderPerf()"><i class="ti ti-chart-donut"></i>Tender Performance</div>
     <div class="ni" data-v="supplier-po-performance"><i class="ti ti-package"></i>Supplier PO Performance</div>
+    <div class="ni" data-v="customer-po-performance"><i class="ti ti-report-analytics"></i>Customer PO Performance</div>
+    <div class="ni" data-v="sourcing-quotation-performance"><i class="ti ti-file-analytics"></i>Sourcing &amp; Quotation Performance</div>
     <div class="ni" data-v="reports"><i class="ti ti-chart-bar"></i>Reports</div>
     <div class="nav-gl adm-only">Admin</div>
     <div class="ni adm-only" data-v="admin-access"><i class="ti ti-shield-lock"></i>Access</div>
@@ -737,6 +741,40 @@ input,select,button,textarea{font-family:var(--font-sans)}
         </section>
       </div>
 
+
+      <div id="v-customer-po-performance" class="view">
+        <div class="ph"><div><h2>Customer PO Performance</h2><p>Customer purchase orders · Recorded award performance</p></div><button id="cpp-refresh" class="ten-act-btn">Refresh data</button></div>
+        <div class="panel spp-filters">
+          <label>Year<select id="cpp-year" class="reg-sel"><option value="all">All Years</option></select></label>
+          <label>Entity<select id="cpp-entity" class="reg-sel"><option value="all">All Entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
+          <label>PIC<select id="cpp-pic" class="reg-sel"><option value="">All PICs</option></select></label>
+          <label>Client<select id="cpp-client" class="reg-sel"><option value="">All clients</option></select></label>
+          <label>Service / Category<select id="cpp-category" class="reg-sel"><option value="">All categories</option></select></label>
+          <label>Value Coverage<select id="cpp-state" class="reg-sel"><option value="">All records</option><option value="available">Recorded MYR value available</option><option value="review">Requires review</option></select></label>
+          <label>PO Date · From<input id="cpp-from" class="reg-inp" type="date"></label><label>PO Date · To<input id="cpp-to" class="reg-inp" type="date"></label>
+          <div class="spp-tools"><button id="cpp-reset" class="ten-act-btn">Reset filters</button></div>
+        </div>
+        <div id="cpp-kpis" class="spp-kpis" aria-live="polite"></div>
+        <div id="cpp-quality" class="spp-note" role="status">Loading Customer PO masterlist…</div>
+        <div class="spp-charts">
+          <section class="panel spp-chart"><h3>Customer POs by entity</h3><p class="spp-sub">Distinct PO reference groups · current selection</p><div class="spp-donut-wrap"><div id="cpp-donut" class="spp-donut" role="img"><div class="spp-donut-center"><b id="cpp-donut-total">0</b>PO references</div></div><div id="cpp-legend" class="spp-legend"></div></div></section>
+          <section class="panel spp-chart"><h3>Top customers by recorded PO value</h3><p class="spp-sub">Recorded MYR award amounts · provisional · top 10</p><div id="cpp-client-chart" class="spp-pic-scroll"></div><p class="spp-sub">Entity colours match the donut. Repeated or combined PO references are excluded from value totals.</p></section>
+        </div>
+        <div class="spp-charts">
+          <section class="panel spp-chart"><h3>Customer PO by month</h3><p class="spp-sub">Recorded MYR value by PO month · provisional</p><div id="cpp-month-chart" class="spp-pic-scroll"></div></section>
+          <section class="panel spp-chart"><h3>Customer PO by service / category</h3><p class="spp-sub">Distinct PO reference groups by category · entity distribution</p><div id="cpp-category-chart" class="spp-pic-scroll"></div></section>
+        </div>
+        <section id="cpp-records-panel" class="panel" style="margin-bottom:18px">
+          <div class="spp-toolbar"><h3>Customer PO records <span id="cpp-count" class="spp-sub"></span></h3><input id="cpp-search" class="reg-inp" type="search" placeholder="Search PO, client, category, quote or PIC…" aria-label="Search Customer PO records"></div>
+          <div id="cpp-drilldown" class="spp-drilldown" hidden><span id="cpp-active-filter" role="status"></span><button id="cpp-clear-drilldown" class="ten-act-btn" type="button">Clear Filter</button></div>
+          <div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Customer PO / Entity</th><th>Client</th><th>PIC</th><th>Service / Category</th><th>PO Date</th><th>Recorded MYR value</th><th>Value status</th><th>Source records</th></tr></thead><tbody id="cpp-records"></tbody></table></div>
+          <div class="spp-pagination"><span id="cpp-page-label"></span><div><button id="cpp-prev" class="ten-act-btn">Previous</button> <button id="cpp-next" class="ten-act-btn">Next</button></div></div>
+        </section>
+      </div>
+      <div id="v-sourcing-quotation-performance" class="view">
+        <div class="ph"><div><h2>Sourcing &amp; Quotation Performance</h2><p>Sourcing &amp; Quotation analytics will be available in a future update.</p></div></div>
+        <section class="panel sourcing-placeholder"><h3>Module under development</h3><p class="spp-sub">Sourcing &amp; Quotation analytics will be available in a future update.</p></section>
+      </div>
 
       <div id="v-swec-code" class="view">
         <div class="ph"><div><h2>SWEC Code</h2><p>LENOG SDN BHD · SWEC Application &amp; Renewal</p></div><button id="swec-create" type="button" class="ten-act-btn primary" hidden>+ Create SWEC Code</button></div>
@@ -1355,19 +1393,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
       <!-- REPORTS -->
       <div id="v-reports" class="view">
-        <div class="ph"><div><h2>Reports &amp; analytics</h2><p>Generate reports by entity or consolidated group view</p></div></div>
-        <div class="efilt" id="rep-efilt"></div>
-        <div class="rg">
-          <div class="rc" onclick="showModal('Weekly sales report — week ending 30 May 2026, by entity.')"><div class="rico"><i class="ti ti-calendar-week"></i></div><div class="rn">Weekly sales report ↗</div><div class="rd">All entities · week ending 30 May 2026</div></div>
-          <div class="rc" onclick="openMMR()"><div class="rico ris"><i class="ti ti-report"></i></div><div class="rn">Monthly management report ↗</div><div class="rd">Group + per-entity · May 2026</div></div>
-          <div class="rc" onclick="showModal('Forecast revenue report by entity, month, client and probability for next 6 months.')"><div class="rico riw"><i class="ti ti-chart-line"></i></div><div class="rn">Forecast revenue report ↗</div><div class="rd">Probability-weighted · 6-month horizon</div></div>
-          <div class="rc" onclick="openTSR()"><div class="rico rin"><i class="ti ti-clipboard-list"></i></div><div class="rn">Tender status report ↗</div><div class="rd">All entities · closing schedule</div></div>
-          <div class="rc" onclick="openTP()"><div class="rico rin"><i class="ti ti-chart-donut"></i></div><div class="rn">Tender Performance ↗</div><div class="rd">By submission status · enquiries in progress</div></div>
-          <div class="rc" onclick="showModal('Lost opportunity analysis YTD 2026 — loss reasons, patterns, recommendations.')"><div class="rico rid"><i class="ti ti-trending-down"></i></div><div class="rn">Lost opportunity analysis ↗</div><div class="rd">Group + by entity · 2026 YTD</div></div>
-          <div class="rc" onclick="showModal('Client visit register report — all visits, action items, follow-up status YTD 2026.')"><div class="rico"><i class="ti ti-map-pin"></i></div><div class="rn">Client visit report ↗</div><div class="rd">All reps · YTD 2026</div></div>
-          <div class="rc" onclick="showModal('Salesperson performance report — pipeline, win rate, activities by owner.')"><div class="rico ris"><i class="ti ti-user-check"></i></div><div class="rn">Salesperson performance ↗</div><div class="rd">By entity &amp; BD owner · YTD 2026</div></div>
-          <div class="rc" onclick="showModal('Entity comparison report — LSB vs LSK vs SP Pengerang — all commercial KPIs.')"><div class="rico riw"><i class="ti ti-building-skyscraper"></i></div><div class="rn">Entity comparison report ↗</div><div class="rd">LSB vs LSK vs SP Pengerang</div></div>
-        </div>
+        <div class="ph"><div><h2>Reports</h2><p>Commercial reporting from Trading Performance</p></div></div>
+        <div id="reports-app"></div>
       </div>
 
     </div><!-- /ca -->
@@ -2670,7 +2697,7 @@ function openAddProposal(){
   setTimeout(()=>document.getElementById('pe-name')?.focus(),50);
 }
 
-function renderReports(){document.getElementById('rep-efilt').innerHTML=efiltHTML(curEntity.reports);}
+function renderReports(){if(window.loadReports)window.loadReports();}
 function renderActivities(){
   document.getElementById('act-efilt').innerHTML=efiltHTML(curEntity.activities);
   const today=new Date(); today.setHours(0,0,0,0);
@@ -3147,23 +3174,12 @@ const MONTH_NORM={january:'Jan',february:'Feb',march:'Mar',april:'Apr',may:'May'
 function normaliseMonth(raw){const k=String(raw||'').trim().toLowerCase();return MONTH_NORM[k]||String(raw).trim();}
 function filteredDeals(entity){return entity==='all'?TDEALS:TDEALS.filter(d=>d.entity===entity);}
 // Embedded historical deals belong to 2026; imported quotes carry their Created Date year.
-function tradingDealYear(d){const year=Number(d.createdDate?String(d.createdDate).slice(0,4):d.year);return Number.isInteger(year)&&year>=1000&&year<=9999?year:2026;}
-function tradingDealsForYear(deals,year){return year==='all'?deals:deals.filter(d=>String(tradingDealYear(d))===String(year));}
-function tradingAwardValue(d){
-  if(d.awardedAmount==null||d.awardedAmount==='')return 0;
-  const amount=Number(d.awardedAmount);return Number.isFinite(amount)&&amount>=0?amount/1e6:0;
-}
-function computeMonthly(deals){
-  const order=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const months=[...new Set(deals.map(d=>d.month))].sort((a,b)=>{const ai=order.findIndex(m=>a.startsWith(m));const bi=order.findIndex(m=>b.startsWith(m));return ai-bi;});
-  return{months,won:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Won').length),lost:months.map(m=>deals.filter(d=>d.month===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>d.month===m&&d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8))};
-}
-function computeClients(deals){
-  const wonDeals=deals.filter(d=>d.status==='Won');const totalValue=wonDeals.reduce((s,d)=>s+tradingAwardValue(d),0);
-  const clientMap={};wonDeals.forEach(d=>{if(!clientMap[d.client])clientMap[d.client]={value:0,count:0};clientMap[d.client].value+=tradingAwardValue(d);clientMap[d.client].count++;});
-  return Object.entries(clientMap).map(([client,{value,count}])=>({client,value:+value.toFixed(8),count,pct:totalValue>0?+((value/totalValue)*100).toFixed(1):0})).sort((a,b)=>b.value-a.value);
-}
-function tradingTotals(deals){const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
+function tradingDealYear(d){return TradingPerformance.tradingDealYear(d);}
+function tradingDealsForYear(deals,year){return TradingPerformance.tradingDealsForYear(deals,year);}
+function tradingAwardValue(d){return TradingPerformance.tradingAwardValue(d);}
+function computeMonthly(deals){return TradingPerformance.computeMonthly(deals);}
+function computeClients(deals){return TradingPerformance.computeClients(deals);}
+function tradingTotals(deals){return TradingPerformance.tradingTotals(deals);}
 function setTradingYear(year){tradingYear=String(year);tradingMonth='all';renderTradingView(tradingEntity);}
 function setTradingMonth(m){
   tradingMonth=m;
@@ -4017,7 +4033,8 @@ function printLetter(){
     .ltr-sig-name,.ltr-sig-title,.ltr-sig-co{font-weight:700;font-family:Arial,sans-serif;font-size:10.5pt}
     @media print{@page{margin:0}body{margin:0}}
   </style></head><body><div class="ltr-paper">${paperHTML}</div>
-  <script>window.onload=function(){window.print();}<\/script></body></html>`);
+  <script>window.onload=function(){window.print();}<\/script>
+</body></html>`);
   w.document.close();
 }
 
@@ -4616,7 +4633,8 @@ function printMMR(){
   <div class="sub">${entityLabel} &nbsp;·&nbsp; ${periodStr} &nbsp;·&nbsp; Generated: ${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</div>
   ${content}
   <script>window.onload=function(){window.print();}<\/script>
-  </body></html>`);
+  <link rel="stylesheet" href="/reports.css">
+</body></html>`);
   w.document.close();
 }
 
@@ -4893,9 +4911,9 @@ body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
+const MODULE_LABEL={reports:'Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={'supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','bapteec-inquiry':'equipment','swec-code':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={reports:'reports','customer-po-performance':'tenders','sourcing-quotation-performance':'tenders','supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','bapteec-inquiry':'equipment','swec-code':'equipment','admin-access':'admin','admin-log':'admin'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -4962,7 +4980,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // sample data so nothing from them shows up on the dashboard either.
-const NAV_OF={clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom','bapteec-inquiry','swec-code']};
+const NAV_OF={reports:['reports'],clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance','customer-po-performance','sourcing-quotation-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom','bapteec-inquiry','swec-code']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -5170,5 +5188,9 @@ window.__LENOG_READY__=true;
 <script src="/tender-import-ui.js"></script>
 <script src="/supplier-po-performance-model.js"></script>
 <script src="/supplier-po-performance-ui.js"></script>
+<script src="/customer-po-performance-model.js"></script>
+<script src="/customer-po-performance-ui.js"></script>
+<link rel="stylesheet" href="/reports.css">
+<script src="/reports-ui.js"></script>
 </body>
 </html>

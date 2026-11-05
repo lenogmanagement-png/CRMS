@@ -1,0 +1,36 @@
+'use strict';
+const {randomUUID}=require('node:crypto');
+const model=require('./reports-model');
+module.exports=function installReports(app,db,admin){
+  db.exec(`CREATE TABLE IF NOT EXISTS commercial_reports (
+    id TEXT PRIMARY KEY, source TEXT NOT NULL CHECK(source='trading'), type TEXT NOT NULL,
+    period_start TEXT NOT NULL, period_end TEXT NOT NULL, entity TEXT NOT NULL,
+    snapshot_json TEXT NOT NULL, remarks_json TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('Draft','Final')), version INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL, created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL, synced_at TEXT NOT NULL, finalized_by TEXT, finalized_at TEXT
+  ); CREATE INDEX IF NOT EXISTS commercial_reports_created ON commercial_reports(created_at);`);
+  const get=db.prepare('SELECT * FROM commercial_reports WHERE id=?');
+  const shape=r=>({id:r.id,source:r.source,status:r.status,version:r.version,snapshot:JSON.parse(r.snapshot_json),remarks:JSON.parse(r.remarks_json),createdBy:r.created_by,createdByName:r.created_by_name,createdAt:r.created_at,updatedAt:r.updated_at,syncedAt:r.synced_at,finalizedBy:r.finalized_by,finalizedAt:r.finalized_at});
+  function live(input){const row=db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get();if(!row)throw Error('Trading Performance data has not been saved yet. Open Trading Performance and save its source data first.');const records=JSON.parse(row.value);if(!Array.isArray(records))throw Error('Trading Performance source is unavailable.');return model.build(records,input);}
+  function remarks(input={}){const result={};for(const key of ['highlights','concerns','opportunities','actions']){if(input[key]!=null&&typeof input[key]!=='string')throw Error('Remarks must be text.');result[key]=input[key]||'';if(result[key].length>20000)throw Error('Each remarks section is limited to 20,000 characters.');}return result;}
+  const guard=cap=>(req,res,next)=>{const u=req.user;if(!u)return res.status(401).json({error:'Sign in required'});if(!u.perms.admin?.edit&&(!u.perms.reports?.view||(cap!=='view'&&!u.perms['reports_'+cap]?.edit)))return res.status(403).json({error:'No permission to '+cap+' reports'});next();};
+  const wrap=fn=>(req,res,next)=>{Promise.resolve().then(()=>fn(req,res)).catch(e=>{if(!res.headersSent)res.status(e.status||400).json({error:e.message});else next(e);});};
+  function record(req){const r=get.get(req.params.id);if(!r)throw Object.assign(Error('Report not found'),{status:404});return r;}
+  function draft(req){const r=record(req);if(r.status!=='Draft')throw Object.assign(Error('Final reports are locked historical snapshots.'),{status:409});if(req.body.version!==r.version)throw Object.assign(Error('This report changed. Reopen it before saving.'),{status:409});return r;}
+  // Preview receipts remain in memory only. Saving stores the exact server-generated preview,
+  // never analytics supplied by the browser. A restart requires regenerating an unsaved preview.
+  const previews=new Map();
+  function preview(req){for(const [id,p]of previews)if(p.expires<Date.now())previews.delete(id);const p=previews.get(req.body.previewId);if(!p||p.owner!==req.user.email||p.expires<Date.now())throw Error('Preview expired. Generate the report again.');return p;}
+  app.post('/api/reports/preview',guard('generate'),wrap((req,res)=>{const snapshot=live(req.body),syncedAt=new Date().toISOString(),previewId=randomUUID();previews.set(previewId,{snapshot,syncedAt,owner:req.user.email,expires:Date.now()+3600000});res.json({previewId,status:'Unsaved',snapshot,remarks:remarks(),syncedAt});}));
+  app.get('/api/reports',guard('view'),wrap((req,res)=>{const rows=db.prepare('SELECT * FROM commercial_reports ORDER BY created_at DESC').all();res.json({reports:rows.map(shape)});}));
+  app.post('/api/reports',guard('manage'),wrap((req,res)=>{const p=preview(req),id=randomUUID(),now=new Date().toISOString(),s=p.snapshot;
+    db.transaction(()=>{db.prepare(`INSERT INTO commercial_reports(id,source,type,period_start,period_end,entity,snapshot_json,remarks_json,status,created_by,created_by_name,created_at,updated_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,'trading',s.period.type,s.period.start,s.period.end,s.period.entity,JSON.stringify(s),JSON.stringify(remarks(req.body.remarks)),'Draft',req.user.email,req.user.name,now,now,p.syncedAt);admin.log(req.user,'reports','create','Saved report draft '+id);})();res.status(201).json(shape(get.get(id)));}));
+  app.get('/api/reports/:id',guard('view'),wrap((req,res)=>res.json(shape(record(req)))));
+  app.put('/api/reports/:id/remarks',guard('manage'),wrap((req,res)=>{db.transaction(()=>{const r=draft(req);db.prepare('UPDATE commercial_reports SET remarks_json=?,version=version+1,updated_at=? WHERE id=?').run(JSON.stringify(remarks(req.body.remarks)),new Date().toISOString(),r.id);admin.log(req.user,'reports','update','Updated report remarks '+r.id);})();res.json(shape(record(req)));}));
+  app.post('/api/reports/:id/refresh',guard('manage'),wrap((req,res)=>{db.transaction(()=>{const r=draft(req),snapshot=live(JSON.parse(r.snapshot_json).period),now=new Date().toISOString();db.prepare('UPDATE commercial_reports SET snapshot_json=?,synced_at=?,updated_at=?,version=version+1 WHERE id=?').run(JSON.stringify(snapshot),now,now,r.id);admin.log(req.user,'reports','update','Refreshed report from Trading Performance '+r.id);})();res.json(shape(record(req)));}));
+  app.post('/api/reports/:id/finalize',guard('finalize'),wrap((req,res)=>{if(req.body.confirm!==true)throw Error('Confirm finalization first.');db.transaction(()=>{const r=draft(req),now=new Date().toISOString();db.prepare("UPDATE commercial_reports SET status='Final',finalized_by=?,finalized_at=?,updated_at=?,version=version+1 WHERE id=?").run(req.user.email,now,now,r.id);admin.log(req.user,'reports','update','Finalized report '+r.id);})();res.json(shape(record(req)));}));
+  const exporter=require('./reports-export');
+  app.get('/api/reports/:id/export/:format',guard('view'),wrap(async(req,res)=>exporter(shape(record(req)),req.params.format,res)));
+  app.post('/api/reports/preview/export/:format',guard('generate'),wrap(async(req,res)=>{const p=preview(req);await exporter({status:'Unsaved',snapshot:p.snapshot,remarks:remarks(req.body.remarks),syncedAt:p.syncedAt,createdAt:p.syncedAt},req.params.format,res);}));
+};
