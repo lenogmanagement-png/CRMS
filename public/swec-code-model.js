@@ -13,8 +13,9 @@
     return {...statuses.find(s=>s.key===key),days};
   }
   function summarize(records,asOf=today()){return statuses.map(s=>({...s,count:records.filter(r=>classify(r.validUntil,asOf).key===s.key).length}));}
-  const fields=[['supplierCode','Supplier Code'],['service','Service'],['moo','MOO'],['applicationStatus','Application Status'],['validUntil','Validity Date'],['manufacturer','Manufacturer / Supplier Name'],['manufacturerRemarks','Manufacturer / Supplier Remarks'],['additionalRequirements','Renew / New Application — If Any'],['detailsNeeded','Details Needed'],['appliedDate','Application Applied (Date)'],['applicationRemarks','Application Remarks'],['additionalNotes','Additional Notes']];
-  function record(input,allowBlankCode=false){
+  const entities=[['lsb','LSB'],['lsk','LSK'],['sp','SP']];
+  const fields=[['supplierCode','Supplier Code'],['entity','Entity'],['service','Service'],['moo','MOO'],['applicationStatus','Application Status'],['validUntil','Validity Date'],['manufacturer','Manufacturer / Supplier Name'],['manufacturerRemarks','Manufacturer / Supplier Remarks'],['additionalRequirements','Renew / New Application — If Any'],['detailsNeeded','Details Needed'],['appliedDate','Application Applied (Date)'],['applicationRemarks','Application Remarks'],['additionalNotes','Additional Notes']];
+  function record(input,allowBlankCode=false,allowUnassigned=false){
     if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Enter the SWEC code details.');
     const result={};
     for(const [field,label]of fields){
@@ -23,11 +24,13 @@
       if(result[field].length>4000)throw new Error(label+' is too long (maximum 4,000 characters).');
     }
     result.supplierCode=result.supplierCode.toUpperCase();
+    if(!result.entity&&allowUnassigned)result.entity=null;
+    else if(!entities.some(([value])=>value===result.entity))throw new Error('Select an Entity: LSB, LSK or SP.');
     if(!result.supplierCode&&!allowBlankCode)throw new Error('Supplier Code is required.');
     if(!result.service)throw new Error('Service is required.');
     for(const field of ['validUntil','appliedDate'])if(result[field]&&day(result[field])===null)throw new Error(fields.find(f=>f[0]===field)[1]+' must be a valid date.');
     return result;
   }
-  const api={statuses,day,today,classify,summarize,fields,record};
+  const api={statuses,day,today,classify,summarize,entities,fields,record};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.SwecCode=api;
 })(typeof window==='object'?window:globalThis);

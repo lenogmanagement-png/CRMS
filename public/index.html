@@ -741,7 +741,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div id="v-swec-code" class="view">
         <div class="ph"><div><h2>SWEC Code</h2><p>LENOG SDN BHD · SWEC Application &amp; Renewal</p></div><button id="swec-create" type="button" class="ten-act-btn primary" hidden>+ Create SWEC Code</button></div>
         <section class="panel" aria-labelledby="swec-chart-title"><h3 id="swec-chart-title">SWEC Code Status</h3><p id="swec-asof">Loading status summary…</p><div id="swec-chart" class="swec-chart" role="group" aria-label="SWEC code status chart"></div><p>Valid: more than 30 days · Expiring Soon: 5–30 days · At Risk: 1–4 days · Expired: 0 days or overdue. Entries without a validity date are shown separately.</p></section>
-        <section class="panel" aria-labelledby="swec-table-title"><h3 id="swec-table-title">SWEC Code Register</h3><div class="swec-toolbar"><label>Search<input id="swec-search" class="reg-inp" type="search" placeholder="Supplier code, service or details"></label><label>MOO<select id="swec-moo" class="reg-inp"><option value="">All MOO</option></select></label><label>SWEC Code Status<select id="swec-filter" class="reg-inp"></select></label><button id="swec-reset" type="button" class="ten-act-btn">Clear filters</button><button id="swec-refresh" type="button" class="ten-act-btn">Refresh</button></div><p id="swec-status" role="status" aria-live="polite"></p><p id="swec-count" aria-live="polite">Loading SWEC codes…</p><div class="swec-scroll"><table aria-label="SWEC Code register"><thead><tr><th>Supplier Code</th><th>Service</th><th>MOO</th><th>Application Status</th><th>Valid Until</th><th>Action (SWEC Code Status)</th></tr></thead><tbody id="swec-rows"></tbody></table></div><div class="swec-toolbar"><button id="swec-prev" class="ten-act-btn" type="button">Previous</button><span id="swec-page"></span><button id="swec-next" class="ten-act-btn" type="button">Next</button></div><p id="swec-source"></p></section>
+        <section class="panel" aria-labelledby="swec-table-title"><h3 id="swec-table-title">SWEC Code Register</h3><div class="swec-toolbar"><label>Search<input id="swec-search" class="reg-inp" type="search" placeholder="Supplier code, service or details"></label><label>Entity<select id="swec-entity" class="reg-inp"><option value="">All Entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label><label>MOO<select id="swec-moo" class="reg-inp"><option value="">All MOO</option></select></label><label>SWEC Code Status<select id="swec-filter" class="reg-inp"></select></label><button id="swec-reset" type="button" class="ten-act-btn">Clear filters</button><button id="swec-refresh" type="button" class="ten-act-btn">Refresh</button></div><p id="swec-status" role="status" aria-live="polite"></p><p id="swec-count" aria-live="polite">Loading SWEC codes…</p><div class="swec-scroll"><table aria-label="SWEC Code register"><thead><tr><th>Supplier Code</th><th>Entity</th><th>Service</th><th>MOO</th><th>Application Status</th><th>Valid Until</th><th>Action (SWEC Code Status)</th></tr></thead><tbody id="swec-rows"></tbody></table></div><div class="swec-toolbar"><button id="swec-prev" class="ten-act-btn" type="button">Previous</button><span id="swec-page"></span><button id="swec-next" class="ten-act-btn" type="button">Next</button></div><p id="swec-source"></p></section>
         <dialog id="swec-editor" aria-labelledby="swec-editor-title"><form id="swec-form"><h3 id="swec-editor-title">Create SWEC Code</h3><p>Changing an existing validity date records today as the Latest Renewal Date.</p><div id="swec-form-fields" class="swec-form-fields"></div><p id="swec-editor-error" role="alert"></p><div class="swec-toolbar"><button id="swec-save" class="ten-act-btn primary" type="submit">Create SWEC Code</button><button id="swec-cancel" class="ten-act-btn" type="button">Cancel</button></div></form></dialog>
       </div>
 
@@ -1017,7 +1017,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
       <!-- OPPORTUNITIES -->
       <div id="v-opportunities" class="view">
-        <div class="ph"><div><h2>Leads &amp; opportunities</h2><p>10 open · RM 48.2M pipeline</p></div><button class="btn btn-add" onclick="openAddOpp()"><i class="ti ti-plus"></i>New opportunity</button></div>
+        <div class="ph"><div><h2>Leads &amp; opportunities</h2><p id="opp-summary">0 open · RM 0.0M pipeline</p></div><button class="btn btn-add" onclick="openAddOpp()"><i class="ti ti-plus"></i>New opportunity</button></div>
         <div class="efilt" id="opp-efilt"></div>
         <div class="panel" style="margin-bottom:14px;"><div style="display:flex;overflow:hidden;" id="opp-stages"></div></div>
         <div class="panel" style="overflow-x:auto;"><table class="dt"><thead><tr><th>Opportunity</th><th>Entity</th><th>Client</th><th>Service</th><th>Value</th><th>Prob</th><th>Stage</th><th>Owner</th><th>Next action</th></tr></thead><tbody id="opp-tbody"></tbody></table></div>
@@ -1875,8 +1875,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
       MANAGED.forEach(function(k){
         if(!window.lenogCanView(KEY_MODULE[k]))return;
         var v=data[k];
-        if(typeof v==='string'&&v.length>0&&(v!=='[]'||k==='lenog_crm_tenders')&&v!=='{}'){ rawSet(k,v); }
-        else { window.__SRV_EMPTY__[k]=true; }
+        if(typeof v==='string'&&v.length>0&&(v!=='[]'||k==='lenog_crm_tenders'||k==='lenog_crm_opps')&&v!=='{}'){ rawSet(k,v); }
+        else { if(k==='lenog_crm_opps')rawRemove(k); window.__SRV_EMPTY__[k]=true; }
       });
       window.__LENOG_SYNC__.ok=true;
     } else {
@@ -1953,21 +1953,11 @@ loadClients();
 
 const LS_OPPS='lenog_crm_opps';
 const STAGE_CLS={'New':'bn','Contacted':'bn','Qualified':'bi','Proposal':'bs','Tender':'bw','Negotiation':'bs','Unqualified':'bn','Lost':'bd','Converted':'bs'};
-let OPPS=[
-  {id:'OPP-014',name:'Refinery TA Maintenance 2026',eid:'lsb',client:'PETRONAS Carigali',svc:'Plant maintenance',v:8.5,p:65,st:'Proposal',sc:'bs',own:'Mars Tan',nxt:'Await CCO feedback',nxtDate:'2026-05-30',source:'Direct inquiry',dateReceived:'2026-01-10',urgency:'High',desc:'Annual TA maintenance scope for PCSB Kerteh asset. Includes static equipment, rotating, and scaffolding.',lossReason:'',nc:''},
-  {id:'OPP-011',name:'Vessel Drydock Maintenance Services',eid:'lsb',client:'MISC Berhad',svc:'Marine maintenance',v:4.1,p:70,st:'Negotiation',sc:'bs',own:'Jason Ng',nxt:'PO expected by 31 May',nxtDate:'2026-05-31',source:'Client relationship',dateReceived:'2025-11-20',urgency:'High',desc:'Drydock maintenance for MISC vessel fleet. Frame agreement scope.',lossReason:'',nc:''},
-  {id:'OPP-016',name:'Drilling Rig Mechanical Services',eid:'lsb',client:'Velesto Energy',svc:'Mechanical',v:2.4,p:20,st:'Contacted',sc:'bn',own:'Cheok Jia Jun',nxt:'Arrange capability presentation',nxtDate:'2026-06-05',source:'Referral',dateReceived:'2026-03-01',urgency:'Medium',desc:'Initial enquiry for mechanical services on drilling rig.',lossReason:'',nc:''},
-  {id:'OPP-015',name:'Mechanical Maintenance SLA 2026',eid:'lsb',client:'Petronas Gas Berhad',svc:'Maintenance SLA',v:2.0,p:55,st:'Qualified',sc:'bi',own:'Mars Tan',nxt:'Proposal in preparation',nxtDate:'2026-06-10',source:'Direct inquiry',dateReceived:'2026-02-14',urgency:'Medium',desc:'Annual SLA for mechanical maintenance services.',lossReason:'',nc:''},
-  {id:'OPP-008',name:'Subsea Pipeline Inspection',eid:'lsk',client:'Shell Malaysia',svc:'Inspection',v:3.2,p:45,st:'Qualified',sc:'bi',own:'Cheok Jia Jun',nxt:'Follow up Sarah Tan on technical queries',nxtDate:'2026-05-28',source:'Client relationship',dateReceived:'2025-12-05',urgency:'Medium',desc:'Subsea inspection services for Shell Miri assets.',lossReason:'',nc:'dn'},
-  {id:'OPP-009',name:'Plant Maintenance Contract Extension',eid:'lsk',client:'PTTEP International',svc:'PMC',v:6.3,p:80,st:'Negotiation',sc:'bs',own:'Cheok Jia Jun',nxt:'Client meeting 21 May — final commercial terms',nxtDate:'2026-05-21',source:'Client relationship',dateReceived:'2025-09-01',urgency:'High',desc:'Extension of existing PMC contract for PTTEP Sarawak offshore assets. Incumbent advantage.',lossReason:'',nc:''},
-  {id:'OPP-018',name:'Sarawak Offshore Inspection',eid:'lsk',client:'Murphy Oil Malaysia',svc:'Offshore inspection',v:3.2,p:35,st:'Qualified',sc:'bi',own:'Martin Prashant',nxt:'Capability submission 28 May',nxtDate:'2026-05-28',source:'Tender',dateReceived:'2026-04-01',urgency:'Medium',desc:'Offshore inspection and integrity management services.',lossReason:'',nc:''},
-  {id:'OPP-006',name:'Hook-up & Commissioning (Jerneh)',eid:'sp',client:'ExxonMobil Malaysia',svc:'H&C / Construction',v:12.8,p:30,st:'Tender',sc:'bw',own:'Mars Tan',nxt:'Bid review today · Submit 15 Jun 2026',nxtDate:'2026-06-15',source:'Tender',dateReceived:'2026-03-15',urgency:'High',desc:'H&C scope for Jerneh platform tie-in. Full engineering, construction and commissioning.',lossReason:'',nc:'dn'},
-  {id:'OPP-019',name:'Plant Services Frame Agreement',eid:'sp',client:'Dialog Group Berhad',svc:'Plant services',v:3.7,p:40,st:'Proposal',sc:'bs',own:'Cheok Jia Jun',nxt:'Proposal review · CCO approval pending',nxtDate:'2026-06-01',source:'Direct inquiry',dateReceived:'2026-04-10',urgency:'Medium',desc:'Frame agreement for plant services at Dialog Kertih facility.',lossReason:'',nc:''},
-  {id:'OPP-020',name:'RAPID Scaffold Frame Agreement',eid:'sp',client:'PETRONAS RAPID (PCG)',svc:'Scaffolding',v:2.0,p:25,st:'Contacted',sc:'bn',own:'Dwayne Marshall Labangka',nxt:'Arrange capability presentation',nxtDate:'2026-06-15',source:'Direct inquiry',dateReceived:'2026-04-20',urgency:'Low',desc:'Scaffolding frame agreement for RAPID complex Pengerang.',lossReason:'',nc:''}
-];
+// Opportunities start empty; only saved records are loaded.
+let OPPS=[];
 let OPP_COUNTER=20;
 function saveOpps(){try{localStorage.setItem(LS_OPPS,JSON.stringify(OPPS));localStorage.setItem('lenog_crm_opps_ctr',String(OPP_COUNTER));}catch(e){}}
-function loadOpps(){try{const s=localStorage.getItem(LS_OPPS);const n=localStorage.getItem('lenog_crm_opps_ctr');if(s){const a=JSON.parse(s);if(a.length)OPPS=a;}if(n)OPP_COUNTER=Math.max(parseInt(n)||20,OPP_COUNTER);}catch(e){}}
+function loadOpps(){try{const s=localStorage.getItem(LS_OPPS);const n=localStorage.getItem('lenog_crm_opps_ctr');if(s){const a=JSON.parse(s);if(Array.isArray(a))OPPS=a;}if(n)OPP_COUNTER=Math.max(parseInt(n)||20,OPP_COUNTER);}catch(e){}}
 loadOpps();
 const LS_PROS='lenog_crm_proposals';
 const PRO_ST_CLS={'Draft':'bn','Internal review':'bw','Submitted':'bs','Revised':'bi','Accepted':'bs','Rejected':'bd'};
@@ -2039,6 +2029,12 @@ document.getElementById('report-modal').addEventListener('click',e=>{if(e.target
 
 // ── RENDER: DASHBOARD ────────────────────────────────────────────
 function renderDashboard(){
+  // Pipeline summaries follow the saved opportunities, including an empty list.
+  for(const [eid,summary] of [['all',CONS],...Object.entries(EDATA)]){
+    const records=eid==='all'?OPPS:OPPS.filter(o=>o.eid===eid);
+    summary.opps=records.length;
+    summary.pipeline=records.reduce((sum,o)=>sum+o.v,0);
+  }
   const e=curEntity.dashboard,d=e==='all'?CONS:EDATA[e],ec=EC[e];
   const bc=e==='all'?'var(--brand-primary)':e==='sp'?'#6DC6B0':(EC[e]?.bg||'var(--brand-primary)');
   document.getElementById('dash-title').textContent=e==='all'?'Commercial overview — all entities':`Commercial overview — ${ec.name}`;
@@ -2077,7 +2073,7 @@ function renderDashboard(){
   const maxP=Math.max(...Object.values(EDATA).map(d=>d.pipeline));
   renderKeyAccounts(e);
   document.getElementById('dash-entity-bars').innerHTML=Object.values(EC).map(ent=>{
-    const ed=EDATA[ent.id],pct=Math.round((ed.pipeline/maxP)*100),sh=((ed.pipeline/CONS.pipeline)*100).toFixed(1),wr=ed.winrate>=34;
+    const ed=EDATA[ent.id],pct=maxP?Math.round((ed.pipeline/maxP)*100):0,sh=(CONS.pipeline?(ed.pipeline/CONS.pipeline)*100:0).toFixed(1),wr=ed.winrate>=34;
     const owner=ENTITY_OWNERS[ent.id]||{};
     const bdLine=owner.bdHead?`<div style="font-size:11px;color:var(--brand-dark);font-weight:500;margin-top:6px;display:flex;align-items:center;gap:5px;"><i class="ti ti-user-check" style="font-size:12px;flex-shrink:0;"></i><span>${owner.bdHead}</span>${owner.phone?`<span style="color:var(--c-text-secondary);font-weight:400;">· ${owner.phone}</span>`:''}</div>`:`<div style="font-size:11px;color:var(--c-text-tertiary);margin-top:6px;font-style:italic;">No BD head assigned — <span style="cursor:pointer;color:var(--brand-primary);font-style:normal;font-weight:500;" onclick="event.stopPropagation();openBDEdit()">assign now ↗</span></div>`;
     return `<div class="cbr" onclick="setTopEntity('${ent.id}')"><div class="cbr-top"><div class="cbr-nm">${pill(ent.id)}<span>${ent.name}</span></div><span class="cbr-vl">${rm(ed.pipeline)}</span></div><div class="cbr-tr"><div class="cbr-fi" style="width:${pct}%;background:${BAR[ent.id]};"></div></div><div style="font-size:11px;color:var(--c-text-secondary);margin-top:4px;">${sh}% of group &nbsp;·&nbsp; Win rate: <strong style="color:${wr?'var(--brand-primary)':'var(--c-text-warning)'};">${ed.winrate}%</strong> &nbsp;·&nbsp; Revenue YTD: ${rm(ed.revenue)}</div>${bdLine}</div>`;
@@ -2287,12 +2283,13 @@ function renderOpps(){
   const e=curEntity.opportunities;
   document.getElementById('opp-efilt').innerHTML=efiltHTML(e);
   const opps=e==='all'?OPPS:OPPS.filter(o=>o.eid===e);
+  document.getElementById('opp-summary').textContent=`${opps.length} open · ${rm(opps.reduce((sum,o)=>sum+o.v,0))} pipeline`;
   const ALL_STAGES=['New','Contacted','Qualified','Proposal','Tender','Negotiation'];
   const stageCnt={};const stageVal={};
   ALL_STAGES.forEach(s=>{stageCnt[s]=0;stageVal[s]=0;});
   opps.forEach(o=>{if(stageCnt[o.st]!==undefined){stageCnt[o.st]++;stageVal[o.st]+=o.v;}});
   const sC={New:'var(--c-text-tertiary)',Contacted:'var(--c-text-tertiary)',Qualified:'var(--c-text-info)',Proposal:'var(--brand-dark)',Tender:'var(--c-text-warning)',Negotiation:'var(--brand-primary)'};
-  document.getElementById('opp-stages').innerHTML=ALL_STAGES.map(s=>`<div style="flex:1;padding:11px;text-align:center;background:var(--c-bg-secondary);border-right:1px solid var(--c-border-tertiary);last-child:border-right:none;"><div style="font-size:10px;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:.04em;">${s}</div><div style="font-size:19px;font-weight:500;margin:3px 0;color:${stageCnt[s]>0?sC[s]:'var(--c-text-tertiary)'};">${stageCnt[s]}</div><div style="font-size:11px;color:var(--c-text-secondary);">${stageVal[s]>0?rm(stageVal[s]):'—'}</div></div>`).join('');
+  document.getElementById('opp-stages').innerHTML=ALL_STAGES.map(s=>`<div style="flex:1;padding:11px;text-align:center;background:var(--c-bg-secondary);border-right:1px solid var(--c-border-tertiary);last-child:border-right:none;"><div style="font-size:10px;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:.04em;">${s}</div><div style="font-size:19px;font-weight:500;margin:3px 0;color:${stageCnt[s]>0?sC[s]:'var(--c-text-tertiary)'};">${stageCnt[s]}</div><div style="font-size:11px;color:var(--c-text-secondary);">${rm(stageVal[s])}</div></div>`).join('');
   document.getElementById('opp-tbody').innerHTML=opps.map(o=>`<tr class="opp-row${curOppId===o.id?' active':''}" onclick="openOppDetail('${o.id}')">
     <td><div class="cm">${o.name}</div><div class="cs">${o.id}</div></td>
     <td>${pill(o.eid)}</td>
@@ -2303,7 +2300,7 @@ function renderOpps(){
     <td>${sb(o.st,o.sc||STAGE_CLS[o.st]||'bn')}</td>
     <td style="font-size:12px;">${o.own}</td>
     <td style="font-size:11px;color:var(--c-text-secondary);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${o.nxt||'—'}</td>
-  </tr>`).join('');
+  </tr>`).join('')||'<tr><td colspan="9" style="text-align:center;">No opportunities found</td></tr>';
 }
 function fmtDate(iso){if(!iso)return '—';const d=new Date(iso+'T00:00:00');return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
 function openOppDetail(id){
@@ -4802,7 +4799,6 @@ try{
   var __e=window.__SRV_EMPTY__||{};
   if(__e['lenog_crm_contacts'])saveContacts();
   if(__e['lenog_crm_clients'])saveClients();
-  if(__e['lenog_crm_opps'])saveOpps();
   if(__e['lenog_crm_proposals'])saveProposals();
   if(__e['lenog_crm_visits_v3'])saveVisits();
   if(__e['lenog_crm_entity_owners'])saveEntityOwners();

@@ -29,7 +29,7 @@
 #swec-editor{width:min(800px,calc(100vw - 32px));max-height:90vh;box-sizing:border-box;overflow:auto;border:1px solid #dce2ea;border-radius:12px;padding:24px;color:inherit;background:var(--bg,#fff)}
 #swec-editor::backdrop{background:rgba(0,0,0,.4)}
 #swec-editor .swec-form-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
-#swec-editor input,#swec-editor textarea{width:100%;box-sizing:border-box;min-width:0}
+#swec-editor input,#swec-editor textarea,#swec-editor select{width:100%;box-sizing:border-box;min-width:0}
 #swec-editor-error{color:#cf3e4f}
 @media(max-width:550px){#swec-editor .swec-form-fields{grid-template-columns:1fr}#swec-editor{padding:16px}}
 @media(max-width:900px){#v-swec-code .swec-chart{grid-template-columns:repeat(2,minmax(0,1fr))}#v-swec-code dl{grid-template-columns:1fr 1fr}}

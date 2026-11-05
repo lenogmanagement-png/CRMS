@@ -572,15 +572,19 @@ Manual revisions continue to trigger conflict review for differing future Excel 
 ### SWEC Code (Database Management)
 
 **Database Management → SWEC Code** contains two sections: a status chart and a
-register with Supplier Code, Service, MOO, Application Status, Valid Until, and
+register with Supplier Code, Entity, Service, MOO, Application Status, Valid Until, and
 Action (SWEC Code Status). Clicking any row, or pressing Enter/Space on its
 supplier-code button, expands the manufacturer/supplier, requirements, application
 date, remarks, original workbook action, and source-row details. Search includes
 the expanded fields; chart buttons, the status selector, and the MOO selector filter the register.
+The Entity selector between Search and MOO defaults to **All Entities**, with
+**LSB**, **LSK**, and **SP** options. It combines with search, MOO, and status;
+assigned entities use the CRM's existing entity badges.
 The MOO selector lists saved values plus Not provided for blank entries, combines
 with search and status, and retains its selection on refresh. Clear filters resets
-all three controls.
-The chart always summarizes the complete register. Records paginate at 50 rows.
+all four controls. Entity selection also remains selected on refresh.
+The chart summarizes the selected entity, independently of search, MOO, and status.
+All Entities includes unassigned records. Records paginate at 50 rows.
 
 The reference is `sample/LENOG SDN BHD -SWEC Application & Renewal (29.10.2026).xlsx`,
 worksheet `LENOG -SWEC Details (MOO)`. Its 228 service entries include 223 supplier
@@ -592,11 +596,18 @@ reference, checked against the workbook by the tests. On first server startup,
 these entries seed the new `swec_code_records` table once; later startups retain
 saved records. Users with Database Management Edit permission can use **+ Create SWEC Code**
 or the **Update SWEC Code** button in each row. The form saves the main fields
-and expanded application details; Supplier Code and Service are required for new
+and expanded application details; Supplier Code, Entity, and Service are required for new
 entries. Existing reference entries without a supplier code can still be updated.
 Supplier codes must be unique (ignoring case and surrounding spaces). Cancel
 discards changes. Updates check a record version to prevent overwriting a newer
 save by another user. Saving refreshes the chart and shows the saved row expanded.
+An idempotent startup migration adds a nullable `entity` column to
+`swec_code_records`, constrained to `lsb`, `lsk`, or `sp`, without rewriting existing
+JSON documents. Existing records and reference imports remain **Unassigned**
+until manually assigned; no entity is inferred from the workbook filename.
+Unassigned records can still be updated without an assignment, while new records
+require an entity. Assignments are saved by the API to SQLite and included in
+the published app's durable database snapshot.
 
 Changing any existing Validity Date (including adding or clearing a date) records
 the save date in Malaysia time as **Latest Renewal Date** in the expanded details.
