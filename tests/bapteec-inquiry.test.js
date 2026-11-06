@@ -49,6 +49,7 @@ test('manual Add/Edit has versioned author history, normalized duplicate prevent
  assert.equal((await f.req('/records/'+id,{...item(),price:'170',version:1},'PUT')).status,409);
  assert.equal((await f.req('/records/'+id,{...item(),price:'160',version:2},'PUT')).data.changed,false);
  const history=(await f.req('/records/'+id+'/history')).data.history;assert.deepEqual(history.map(h=>h.version),[2,1]);assert.equal(history[1].data.price,'150.50');assert.equal(history[0].data.price,'160.00');assert.equal(history[0].source_type,'manual');assert.equal(history[0].user_email,'editor@inq.test');
+ const metadata=(await f.req()).data.records.find(r=>r.id===id);assert.equal(metadata.updatedAt,history[0].created_at);assert.equal(metadata.createdAt,history[1].created_at);
  assert.equal((await f.req('/records/no-such-item',{...item(),version:1},'PUT')).status,404);assert.equal((await f.req('/records',item({enquiry:''}))).status,400);
 });
 test('Excel updates imported items, protects manual edits, preserves omitted items and supports explicit Keep/Replace choices',async t=>{

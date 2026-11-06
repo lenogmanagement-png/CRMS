@@ -738,6 +738,38 @@ financial totals without quantities. The chart shows up to 50 fully priced items
 from the current filters. Any changed item requires basis confirmation again;
 duplicate uploads and no-change saves retain it. Confirmations are audited.
 
+The Inquiry workspace follows the BOM design with Overview cards, Pricing Insights,
+an Inquiry Register and a row-click Record Details drawer. Statuses are derived
+from existing values: missing both amounts is **Incomplete**; missing only Cost
+is **Pending Cost**; missing only Submitted Price is **Pending Submitted Price**.
+Items with both amounts are **Basis Unconfirmed** until the current financial
+basis is confirmed, then **Complete**. No status field is persisted and zero is
+valid pricing. Pricing completion is amount coverage, independently of basis.
+
+Cards, the status donut legend and the top-six inquiry bars filter the register.
+The existing five field filters and search compose with Pricing Status; active
+chips remove individual filters. Sorting supports original order, Inquiry Number,
+Item Name, pricing attention and recent updates. Existing columns, pagination,
+Add/Edit, protected imports and History remain available. Submitted Value, Cost
+and Estimated Price–Cost Spread cover fully priced items on a confirmed line-total
+basis only. Per-unit data supports item comparisons without totals.
+
+The drawer supports mouse or Enter/Space row selection, Escape/Close, the existing
+Edit form and revision History, including real authors, timestamps and expandable
+version snapshots. The read API additionally exposes existing `createdAt` and
+`updatedAt` metadata; no schema migration is required. Inquiry has no stored
+remarks field, and the drawer states that rather than inventing remarks. The
+collection remains shared across entities; no artificial entity or inquiry-date
+fields are introduced. Browsing, filtering, sorting and opening details are read-only.
+
+`tests/bapteec-inquiry-workspace.test.js` covers derived statuses, blank/zero
+amounts, filter composition, sorting and financial gating. The expanded browser
+workflow checks clickable visuals, chips, the keyboard-accessible drawer,
+Edit/History, per-unit restrictions, mobile layout and existing import protections.
+`tests/bapteec-inquiry-runtime.test.js` verifies the actual `start.js` deployment
+entry point across process restarts with an isolated database and production
+persistence disabled. Live Replit publication still requires the hosting controls.
+
 Implementation: `bapteec-inquiry.js`, `public/bapteec-inquiry-model.js`,
 `public/bapteec-inquiry-ui.js`, `public/bapteec-inquiry.css`. `npm test` covers the
 reference workbook, imports, Add/Edit, duplicate prevention, history, conflicts,

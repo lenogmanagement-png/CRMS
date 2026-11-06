@@ -55,7 +55,7 @@ module.exports=function install(app,db,admin){
     db.prepare('INSERT INTO bapteec_inquiry_revisions VALUES(?,?,?,?,?,?,?,?,?)').run(randomUUID(),id,version,sourceType,sourceId,sourceRow,json,user.email,now);
     return {id,version,changed:true};
   }
-  app.get(base,view,(req,res)=>res.json({records:all().map(r=>({id:r.id,...JSON.parse(r.data_json),version:r.version,manualProtected:!!r.manual_protected})),finance:settings()}));
+  app.get(base,view,(req,res)=>res.json({records:all().map(r=>({id:r.id,...JSON.parse(r.data_json),version:r.version,manualProtected:!!r.manual_protected,createdAt:r.created_at,updatedAt:r.updated_at})),finance:settings()}));
   app.get(base+'/imports',view,(req,res)=>res.json({imports:db.prepare('SELECT id,filename,imported_at,user_email,summary_json FROM bapteec_inquiry_imports ORDER BY rowid DESC LIMIT 100').all().map(r=>({...r,summary:JSON.parse(r.summary_json)}))}));
   app.get(base+'/records/:id/history',view,(req,res)=>res.json({history:db.prepare('SELECT * FROM bapteec_inquiry_revisions WHERE record_id=? ORDER BY version DESC').all(req.params.id).map(r=>({...r,data:JSON.parse(r.data_json)}))}));
   function manual(req,res){try{

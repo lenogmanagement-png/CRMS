@@ -38,5 +38,33 @@
     return result;
   }
   const format=value=>value==null?'—':String(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');
-  return {fields,labels,identity,norm,key,amount,record,filter,summarize,format};
+  const pricingStatuses=[
+    {id:'complete',label:'Complete',color:'#03715a'},
+    {id:'pending-cost',label:'Pending Cost',color:'#3d7da5'},
+    {id:'pending-price',label:'Pending Submitted Price',color:'#b67b16'},
+    {id:'incomplete',label:'Incomplete',color:'#9a5555'},
+    {id:'basis-unconfirmed',label:'Basis Unconfirmed',color:'#7d8c85'}
+  ];
+  const hasPricing=r=>r.cost!=null&&r.price!=null;
+  function pricingStatus(r,finance={}){
+    if(r.cost==null&&r.price==null)return 'incomplete';
+    if(r.cost==null)return 'pending-cost';
+    if(r.price==null)return 'pending-price';
+    return finance.confirmed?'complete':'basis-unconfirmed';
+  }
+  function select(rows,{search='',filters={},pricing='',sort='original'}={},finance={}){
+    const selected=rows.filter(r=>(!norm(search)||fields.some(f=>norm(r[f]).includes(norm(search))))&&Object.entries(filters).every(([f,v])=>identity.includes(f)&&norm(r[f])===norm(v))&&(!pricing||(pricing==='priced'?hasPricing(r):pricing==='pending'?!hasPricing(r):pricingStatus(r,finance)===pricing)));
+    const textCompare=(a,b,field)=>String(a[field]||'').localeCompare(String(b[field]||''),undefined,{numeric:true,sensitivity:'base'});
+    const priority={'incomplete':0,'pending-cost':1,'pending-price':2,'basis-unconfirmed':3,'complete':4};
+    const comparators={enquiry:(a,b)=>textCompare(a,b,'enquiry'),itemName:(a,b)=>textCompare(a,b,'itemName'),attention:(a,b)=>priority[pricingStatus(a,finance)]-priority[pricingStatus(b,finance)],updated:(a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))};
+    if(comparators[sort])selected.sort((a,b)=>comparators[sort](a,b)||textCompare(a,b,'enquiry')||textCompare(a,b,'itemName'));
+    return selected;
+  }
+  function insights(rows,finance={}){
+    const counts=Object.fromEntries(pricingStatuses.map(s=>[s.id,0]));for(const r of rows)counts[pricingStatus(r,finance)]++;
+    const groups=new Map();for(const r of rows){const k=norm(r.enquiry),group=groups.get(k)||{label:r.enquiry,count:0};group.count++;groups.set(k,group);}
+    const priced=rows.filter(hasPricing).length;
+    return {counts,pending:rows.length-priced,completion:rows.length?priced/rows.length*100:null,inquiries:[...groups.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))};
+  }
+  return {fields,labels,identity,norm,key,amount,record,filter,summarize,format,pricingStatuses,hasPricing,pricingStatus,select,insights};
 });
