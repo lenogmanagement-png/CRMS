@@ -1,1 +1,2 @@
 - [Preview routing](preview-routing.md) — workflow configuration can restore stale port mappings; verify the public URL after changes.
+- [Dependency compatibility](dependency-compatibility.md) — preserve CommonJS compatibility when patching ExcelJS's UUID dependency.

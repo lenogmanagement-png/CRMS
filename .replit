@@ -35,3 +35,6 @@ run = "npm start"
 
 [userenv.development]
 PORT = "5000"
+
+[nix]
+channel = "stable-25_05"
