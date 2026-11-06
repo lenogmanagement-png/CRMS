@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/tender-performance-model.js"></script>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>LENOG Group CRM</title>
 <link rel="stylesheet" href="/equipment.css">
@@ -1393,7 +1394,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
       <!-- REPORTS -->
       <div id="v-reports" class="view">
-        <div class="ph"><div><h2>Reports</h2><p>Commercial reporting from Trading Performance</p></div></div>
+        <div class="ph"><div><h2>Reports</h2><p>Trading, tender and supplier PO management reporting</p></div></div>
         <div id="reports-app"></div>
       </div>
 
@@ -3087,19 +3088,9 @@ function setTenderWinEntity(e){
   renderTenderWinView(e);
 }
 function renderTenderWinView(entity){
-  const tens=entity==='all'?TENDERS:TENDERS.filter(t=>t.eid===entity);
-  const total=tens.length,
-        submitted=tens.filter(t=>t.submissionStatus==='Submitted').length,
-        awarded=tens.filter(t=>t.itbStatus==='Awarded').length,
-        evaluation=tens.filter(t=>t.itbStatus==='Evaluation').length,
-        active=tens.filter(t=>t.itbStatus==='Active').length,
-        closed=tens.filter(t=>t.itbStatus==='Closed').length,
-        cancelled=tens.filter(t=>t.itbStatus==='Cancelled').length,
-        inPrep=tens.filter(t=>t.submissionStatus==='In preparation').length,
-        withdrawn=tens.filter(t=>t.submissionStatus==='Withdrawn').length,
-        noBid=tens.filter(t=>t.bid==='No bid'||t.submissionStatus==='Withdrawn').length;
-  const winrate=submitted>0?Math.round((awarded/submitted)*100):0;
-  const inProgress=tens.filter(t=>t.submissionStatus==='In preparation').length;
+  const tens=TenderPerformance.filter(TENDERS,{entity});
+  const {total,submitted,awarded,evaluation,active,closed,cancelled,inPrep,withdrawn,noBid,winrate}=TenderPerformance.summarize(tens);
+  const inProgress=inPrep;
   const entityNames={lsb:'Lenog Sdn Bhd (LSB)',lsk:'Lenog Sarawak (LSK)',sp:'SP Pengerang (SP)'};
   const el=document.getElementById('tw-section-label');
   if(el)el.textContent=(entity==='all'?'All entities':entityNames[entity])+' — tender pipeline';
@@ -3157,9 +3148,9 @@ function renderTenderWinView(entity){
 function renderTenderWinCharts(entity,counts){
   if(twChart){twChart.destroy();twChart=null;}if(twStatusChart){twStatusChart.destroy();twStatusChart=null;}
   const font="'DM Sans',sans-serif";const entities=entity==='all'?['lsb','lsk','sp']:[entity];const entLabels={lsb:'LSB',lsk:'LSK',sp:'SP'};
-  const dataSubmitted=entities.map(e=>TENDERS.filter(t=>t.eid===e&&t.submissionStatus==='Submitted').length);
-  const dataInPrep=entities.map(e=>TENDERS.filter(t=>t.eid===e&&t.submissionStatus==='In preparation').length);
-  const dataWithdrawn=entities.map(e=>TENDERS.filter(t=>t.eid===e&&t.submissionStatus==='Withdrawn').length);
+  const dataSubmitted=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).submitted);
+  const dataInPrep=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).inPrep);
+  const dataWithdrawn=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).withdrawn);
   const ctx1=document.getElementById('tw-chart-main')?.getContext('2d');
   if(ctx1)twChart=new Chart(ctx1,{type:'bar',data:{labels:entities.map(e=>entLabels[e]),datasets:[{label:'Submitted',data:dataSubmitted,backgroundColor:'#03B08C',borderRadius:4,borderSkipped:false},{label:'In Preparation',data:dataInPrep,backgroundColor:'#f59e0b',borderRadius:4,borderSkipped:false},{label:'Withdrawn',data:dataWithdrawn,backgroundColor:'#b91c1c',borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{font:{family:font,size:11},boxWidth:12,padding:12}},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6}},scales:{x:{grid:{display:false},ticks:{font:{family:font,size:12}}},y:{ticks:{stepSize:1,font:{family:font,size:11}},grid:{color:'#e6f5f1'}}}}});
   const statusData=[counts.active,counts.evaluation,counts.awarded,counts.closed,counts.cancelled];

@@ -871,3 +871,50 @@ historical total. Availability guidance stored in report snapshots remains
 historical; opening a saved report does not recalculate its financial snapshot.
 The browser workflow covers these states and confirms that manual selections and
 all existing draft/final/export behavior are preserved.
+
+### Multi-section Reports (snapshot schema 3)
+
+Reports now extends the existing generator, permissions, signed previews, Draft/Final
+lifecycle and export routes with three selectable sections: Trading Performance,
+Tender Performance and Supplier PO Performance. All are selected initially and at
+least one is required. `snapshot.selectedSections` defines the included sections;
+`snapshot.sections` contains each section's calculated metrics, comparison, trend,
+presentation tables/charts, source notes and assessment date. The executive summary
+is generated from those selected results and stored with the snapshot. A missing
+or empty section does not prevent the others from rendering or exporting.
+
+Trading retains `public/trading-performance-model.js` and its existing margin source.
+Tender reads the same `tender-import.readState` collection as the tender register,
+including its existing legacy-table fallback. Its former inline KPI calculations
+now live in `public/tender-performance-model.js`, used by both Tender Analytics and
+Reports. Report periods group tenders by Closing Date; submission/award timestamps
+and historical status transitions are unavailable. Registered, submitted, awarded,
+evaluation, preparation, no-bid/withdrawn and awarded/submitted win rate are supported.
+Tender monetary values and a distinct lost metric are deliberately omitted.
+
+Supplier PO reads the existing monitoring records and reuses
+`SupplierPOPerformance.records`, `filter` and `summarize`. Reporting filters by PO
+Date and shows distinct POs, delivery states and overdue counts. Overdue assessment
+uses the generation day's UTC date, saved in the snapshot; it does not reconstruct
+past delivery status. PO amounts, averages and on-time rates are unsupported by
+this monitoring module and are omitted. Undated records are excluded from dated
+periods and disclosed in section notes.
+
+New Excel exports contain Report Summary, one worksheet per selected section, and
+Management Remarks. PDF follows the same report order and includes section charts.
+Both use the saved snapshot for saved reports. Existing schema 1/2 reports retain
+their original stored values, preview rendering and export structure. No database
+rewrite or historical snapshot migration is needed; the legacy `source` database
+column remains compatible with its original CHECK constraint. The snapshot is the
+authoritative source for multi-section identity. Refreshing an old Draft explicitly
+preserves its Trading-only selection; Final reports remain locked.
+
+Validation includes `tests/reports-multisection.test.js` (section combinations,
+entity/period parity, empty/unavailable sources, permissions inherited from the
+existing route tests, snapshot persistence and exports), `tests/reports-runtime.test.js`
+(the actual `start.js` entry point across full process restarts), and the expanded
+`scripts/test-reports-browser.js` (selection, charts, history, lifecycle, downloads,
+reload and responsive layouts). All test writes use isolated databases. The runtime
+test disables production persistence and does not connect to the production database.
+Replit publication and live deployment verification still require the project's
+hosting controls; a local startup test does not verify a published release.
