@@ -9,10 +9,10 @@ opens the app.
 
 ```bash
 npm install
-npm start           # or: node server.js
+npm start           # health listener plus the CRM application
 ```
 
-Then open **http://localhost:3000** (Replit maps this automatically; `PORT` is
+Then open **http://localhost:5000** (Replit maps this automatically; `PORT` is
 honoured if set).
 
 ## Publish on Replit
@@ -32,6 +32,26 @@ start the server or connect to PostgreSQL. Dependencies install during the build
 so runtime startup can open its health-check port immediately through `start.js`.
 Use the existing Node.js 20 environment for both phases. Production persistence
 still uses the existing `DATABASE_URL` secret and database snapshot mechanism.
+
+`start.js` opens the public listener before starting a worker that owns the CRM,
+SQLite and PostgreSQL restore/synchronization. This keeps synchronous database
+or module initialization from blocking health responses. `GET`/`HEAD /` return
+200 immediately during startup, with an automatic browser refresh; once ready,
+they serve the cached CRM HTML without database or per-request filesystem work.
+`/api/health` is a database-independent liveness endpoint. `/api/ready` returns
+503 until the real application and persistence initialization have completed,
+then 200. Other routes return 503 while starting and are streamed to the worker
+once ready, preserving authentication, uploads and exports. Startup failures
+are logged and terminate the process; they are not hidden behind a permanent
+healthy placeholder. Shutdown drains requests and asks the persistence layer
+to flush pending changes.
+
+Run and publishing both use `npm start`. Running `server.js` directly bypasses
+the health listener and is reserved for isolated server tests. Restart after
+changing `public/index.html` so the cached homepage is refreshed.
+`tests/deployment-health.test.js` reproduces a six-second synchronous startup,
+pending database restore, blocked CRM requests, binary request forwarding and
+startup failures without accessing the workspace or production databases.
 
 If publishing fails, retain the first error from Publishing → Logs, including
 the phase and command. A successful local build does not verify production

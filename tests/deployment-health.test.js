@@ -1,0 +1,158 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+
+async function fixture(t, { restore, server }) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-health-'));
+  fs.copyFileSync(path.join(__dirname, '../start.js'), path.join(directory, 'start.js'));
+  fs.writeFileSync(path.join(directory, 'persist.js'), restore);
+  fs.writeFileSync(path.join(directory, 'server.js'), server);
+  fs.mkdirSync(path.join(directory, 'public'));
+  fs.writeFileSync(path.join(directory, 'public/index.html'), '<html><body>LENOG fixture</body></html>');
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const port = listener.address().port;
+  await new Promise(resolve => listener.close(resolve));
+  const child = spawn(process.execPath, [path.join(directory, 'start.js')], {
+    cwd: directory,
+    env: { ...process.env, PORT: String(port), DATABASE_URL: '', CRM_PERSIST: '0', REPLIT_DEPLOYMENT: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', data => { output += data; });
+  child.stderr.on('data', data => { output += data; });
+  const exited = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    await exited;
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  async function waitOutput(value) {
+    const deadline = Date.now() + 10000;
+    while (!output.includes(value)) {
+      if (child.exitCode !== null || child.signalCode !== null) throw Error(output);
+      if (Date.now() > deadline) throw Error('Missing startup message ' + value + ': ' + output);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  }
+  async function request(url, options = {}) {
+    return fetch('http://127.0.0.1:' + port + url, { ...options, signal: AbortSignal.timeout(1500) });
+  }
+  return { child, waitOutput, request, exited, output: () => output };
+}
+
+const slowServer = `
+console.log('Fixture synchronous initialization started');
+const deadline = Date.now() + 6000;
+while (Date.now() < deadline) {}
+exports.db = {};
+exports.app = (req, res) => {
+  if (req.url === '/api/block') {
+    console.log('Fixture synchronous request started');
+    const end = Date.now() + 2000;
+    while (Date.now() < end) {}
+    return res.end('finished');
+  }
+  if (req.url.startsWith('/api/echo')) {
+    const chunks = [];
+    req.on('data', chunk => chunks.push(chunk));
+    req.on('end', () => {
+      res.writeHead(201, {'Content-Type': req.headers['content-type'], 'X-Fixture': 'preserved'});
+      res.end(Buffer.concat(chunks));
+    });
+    return;
+  }
+  res.writeHead(200, {'Content-Type': 'application/json'});
+  res.end(JSON.stringify({method: req.method, url: req.url, user: req.headers['x-user-email']}));
+};`;
+
+test('root health responds during slow synchronous initialization and busy CRM requests', { timeout: 20000 }, async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{await new Promise(r=>setTimeout(r,100));}; exports.attach=async()=>{};`,
+    server: slowServer,
+  });
+  await f.waitOutput('Fixture synchronous initialization started');
+  for (const url of ['/', '/?health=1', '/api/health']) {
+    const response = await f.request(url);
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  }
+  assert.equal((await f.request('/', { method: 'HEAD' })).status, 200);
+  assert.equal((await f.request('/api/ready')).status, 503);
+  assert.equal((await f.request('/api/private')).status, 503);
+  await f.waitOutput('LENOG CRM ready');
+  assert.match(await (await f.request('/')).text(), /LENOG fixture/);
+  assert.equal((await f.request('/api/ready')).status, 200);
+  const health = await (await f.request('/api/health')).json();
+  assert.equal(health.ok, true);
+  assert.equal(health.ready, true);
+  const api = await (await f.request('/api/list?q=part', { headers: { 'X-User-Email': 'fixture@example.test' } })).json();
+  assert.equal(api.url, '/api/list?q=part');
+  assert.equal(api.user, 'fixture@example.test');
+  const binary = Buffer.from([0, 255, 42, 10, 128]);
+  const echo = await f.request('/api/echo?upload=1', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: binary });
+  assert.equal(echo.status, 201);
+  assert.equal(echo.headers.get('x-fixture'), 'preserved');
+  assert.deepEqual(Buffer.from(await echo.arrayBuffer()), binary);
+  const blocked = fetch('http://127.0.0.1:' + new URL(echo.url).port + '/api/block', { signal: AbortSignal.timeout(6000) });
+  await f.waitOutput('Fixture synchronous request started');
+  assert.equal((await f.request('/')).status, 200);
+  assert.equal((await f.request('/api/health')).status, 200);
+  assert.equal(await (await blocked).text(), 'finished');
+});
+
+test('root health remains available while PostgreSQL restore is pending, without marking APIs ready', async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=true; exports.restore=async()=>{console.log('Fixture restore pending');await new Promise(()=>{});}; exports.attach=async()=>{};`,
+    server: `throw Error('Server must not open before restore finishes');`,
+  });
+  await f.waitOutput('Fixture restore pending');
+  const response = await f.request('/');
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /starting/i);
+  assert.equal((await f.request('/api/ready')).status, 503);
+  assert.equal((await f.request('/api/private')).status, 503);
+});
+
+test('a startup failure is logged and exits rather than permanently hiding a broken CRM behind health responses', async t => {
+  const f = await fixture(t, {
+    restore: `exports.restore=async()=>{throw Error('Fixture restore failed');};`,
+    server: `throw Error('Unexpected server load');`,
+  });
+  const [code] = await f.exited;
+  assert.equal(code, 1);
+  assert.match(f.output(), /Fixture restore failed/);
+});
+
+for (const enabled of [false, true]) {
+  test(`shutdown ${enabled ? 'flushes enabled persistence' : 'does not connect to a disabled persistence database'}`, async t => {
+    const f = await fixture(t, {
+      restore: `exports.enabled=${enabled}; exports.restore=async()=>{}; exports.attach=async()=>{}; exports.save=async()=>{console.log('Fixture persistence flushed');};`,
+      server: `exports.db={}; exports.app=(req,res)=>res.end('ready');`,
+    });
+    await f.waitOutput('LENOG CRM ready');
+    f.child.kill('SIGTERM');
+    const [code] = await f.exited;
+    assert.equal(code, 0);
+    assert.equal(f.output().includes('Fixture persistence flushed'), enabled);
+  });
+}
+
+test('a CRM worker crash stops the public listener instead of reporting a permanently healthy application', async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>{res.end('sent');setImmediate(()=>{throw Error('Fixture CRM crashed');});};`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  await f.request('/api/trigger').catch(() => undefined);
+  const [code] = await f.exited;
+  assert.equal(code, 1);
+  assert.match(f.output(), /Fixture CRM crashed/);
+});

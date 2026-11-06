@@ -1,6 +1,6 @@
 modules = ["nodejs-20"]
-run = "node server.js"
-entrypoint = "server.js"
+run = "npm start"
+entrypoint = "start.js"
 
 [env]
 PORT = "5000"
@@ -20,7 +20,7 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "node server.js"
+args = "npm start"
 waitForPort = 5000
 
 [workflows.workflow.metadata]
