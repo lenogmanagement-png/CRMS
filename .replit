@@ -10,12 +10,6 @@ ADMIN_EMAILS = "faiq@lenog.com.my"
 localPort = 5000
 externalPort = 80
 
-[[ports]]
-localPort = 5099
-externalPort = 3000
-
-
-
 [workflows]
 runButton = "Start CRM"
 
@@ -34,7 +28,8 @@ outputType = "webview"
 
 [deployment]
 deploymentTarget = "cloudrun"
-run = "npm install && node start.js"
+build = "npm ci --omit=dev --no-audit --no-fund && npm run build"
+run = "npm start"
 
 [userenv]
 

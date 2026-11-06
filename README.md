@@ -15,6 +15,28 @@ npm start           # or: node server.js
 Then open **http://localhost:3000** (Replit maps this automatically; `PORT` is
 honoured if set).
 
+## Publish on Replit
+
+The deployment configuration in `.replit` separates build preparation from
+runtime startup:
+
+```text
+Build: npm ci --omit=dev --no-audit --no-fund && npm run build
+Run:   npm start
+Port:  5000 internally, 80 externally
+```
+
+`npm run build` validates server/browser JavaScript, inline application scripts,
+runtime dependencies and the native SQLite binding. It does not open `crm.db`,
+start the server or connect to PostgreSQL. Dependencies install during the build
+so runtime startup can open its health-check port immediately through `start.js`.
+Use the existing Node.js 20 environment for both phases. Production persistence
+still uses the existing `DATABASE_URL` secret and database snapshot mechanism.
+
+If publishing fails, retain the first error from Publishing → Logs, including
+the phase and command. A successful local build does not verify production
+Secrets, database connectivity or Replit's publish/promotion step.
+
 ## How it works
 
 - **`public/index.html`** — the full CRM UI. On startup it loads all data from
