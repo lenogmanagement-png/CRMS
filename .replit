@@ -38,3 +38,7 @@ PORT = "5000"
 
 [nix]
 channel = "stable-25_05"
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 180000
