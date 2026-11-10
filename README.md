@@ -46,12 +46,14 @@ are logged and terminate the process; they are not hidden behind a permanent
 healthy placeholder. Shutdown drains requests and asks the persistence layer
 to flush pending changes.
 
-Run and publishing both use `npm start`. Running `server.js` directly bypasses
-the health listener and is reserved for isolated server tests. Restart after
-changing `public/index.html` so the cached homepage is refreshed.
+Run and publishing both use `npm start`. Running `node server.js` also delegates
+to the health listener before loading dependencies or initializing the database.
+Importing `server.js` still exports the app and database for isolated server tests.
+Restart after changing `public/index.html` so the cached homepage is refreshed.
 `tests/deployment-health.test.js` reproduces a six-second synchronous startup,
-pending database restore, blocked CRM requests, binary request forwarding and
-startup failures without accessing the workspace or production databases.
+pending database restore (including direct `node server.js` startup), blocked CRM
+requests, binary request forwarding and startup failures without accessing the
+workspace or production databases.
 
 If publishing fails, retain the first error from Publishing → Logs, including
 the phase and command. A successful local build does not verify production

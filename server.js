@@ -5,11 +5,18 @@
  * Setup on Replit:
  *   1. Create a Node.js repl, drop this file in as server.js
  *   2. package.json dependencies: express, better-sqlite3
- *   3. Run: node server.js  (or set the Replit "Run" command to that)
+ *   3. Run: npm start (node server.js uses the same health-first startup).
  *
  * Data file: crm.db (created next to this script on first run, then reused).
  * Delete crm.db and restart to reseed from the embedded data below.
  */
+
+// Hosts may invoke package.json's main file directly instead of npm start.
+// Delegate before loading dependencies or opening SQLite so every supported
+// entry point opens the public health listener before database initialization.
+if (require.main === module) {
+  require('./start');
+} else {
 
 const path = require("path");
 const express = require("express");
@@ -302,10 +309,4 @@ app.delete("/api/store/:key", (req, res) => {
 // start.js (the published app) opens the port itself before the database is
 // ready, so health checks pass while startup finishes; it just needs the app.
 module.exports = { app, db };
-if (require.main === module) {
-  const PORT = process.env.PORT || 5000;
-  persist.attach(db).then(
-    () => app.listen(PORT, "0.0.0.0", () => console.log(`LENOG CRM backend listening on port ${PORT}`)),
-    (err) => { console.error("Could not save the database to Postgres:", err); process.exit(1); }
-  );
 }

@@ -8,7 +8,7 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 
-async function fixture(t, { restore, server }) {
+async function fixture(t, { restore, server, entrypoint = 'start.js' }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-health-'));
   fs.copyFileSync(path.join(__dirname, '../start.js'), path.join(directory, 'start.js'));
   fs.writeFileSync(path.join(directory, 'persist.js'), restore);
@@ -20,7 +20,7 @@ async function fixture(t, { restore, server }) {
   await once(listener, 'listening');
   const port = listener.address().port;
   await new Promise(resolve => listener.close(resolve));
-  const child = spawn(process.execPath, [path.join(directory, 'start.js')], {
+  const child = spawn(process.execPath, [path.join(directory, entrypoint)], {
     cwd: directory,
     env: { ...process.env, PORT: String(port), DATABASE_URL: '', CRM_PERSIST: '0', REPLIT_DEPLOYMENT: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -117,6 +117,23 @@ test('root health remains available while PostgreSQL restore is pending, without
   const response = await f.request('/');
   assert.equal(response.status, 200);
   assert.match(await response.text(), /starting/i);
+  assert.equal((await f.request('/api/ready')).status, 503);
+  assert.equal((await f.request('/api/private')).status, 503);
+});
+
+test('running server.js directly opens the health listener before database initialization', async t => {
+  const f = await fixture(t, {
+    entrypoint: 'server.js',
+    restore: `exports.enabled=true; exports.restore=async()=>{console.log('Fixture direct restore pending');await new Promise(()=>{});}; exports.attach=async()=>{};`,
+    server: fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8'),
+  });
+  await f.waitOutput('Fixture direct restore pending');
+  for (const url of ['/', '/?health=1', '/api/health']) {
+    const response = await f.request(url);
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  }
+  assert.equal((await f.request('/', { method: 'HEAD' })).status, 200);
   assert.equal((await f.request('/api/ready')).status, 503);
   assert.equal((await f.request('/api/private')).status, 503);
 });
