@@ -13,7 +13,10 @@ module.exports=function installReports(app,db,admin){
   // A deployment-wide signing key protects stateless preview receipts. Generation
   // writes nothing; the key is initialized once with the module schema at startup.
   db.exec('CREATE TABLE IF NOT EXISTS commercial_report_config(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
-  db.prepare('INSERT OR IGNORE INTO commercial_report_config VALUES(?,?)').run('preview_signing_key',randomBytes(32).toString('hex'));
+  if (!db.prepare('SELECT 1 FROM commercial_report_config WHERE key=?').get('preview_signing_key')) {
+    if (process.env.REPLIT_DEPLOYMENT) throw Object.assign(new Error('CRM_REPORT_CONFIGURATION_MISSING'), {code:'CRM_REPORT_CONFIGURATION_MISSING'});
+    db.prepare('INSERT INTO commercial_report_config VALUES(?,?)').run('preview_signing_key',randomBytes(32).toString('hex'));
+  }
   const signingKey=()=>db.prepare("SELECT value FROM commercial_report_config WHERE key='preview_signing_key'").get().value;
   const signature=payload=>createHmac('sha256',signingKey()).update(payload).digest('base64url');
   const get=db.prepare('SELECT * FROM commercial_reports WHERE id=?');

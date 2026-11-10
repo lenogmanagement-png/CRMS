@@ -31,10 +31,10 @@ runtime dependencies and the native SQLite binding. It does not open `crm.db`,
 start the server or connect to PostgreSQL. Dependencies install during the build
 so runtime startup can open its health-check port immediately through `start.js`.
 Use the existing Node.js 20 environment for both phases. Production persistence
-uses `CRM_SNAPSHOT_DATABASE_URL` when explicitly configured, otherwise
-`DATABASE_URL`. The override must identify an existing, verified populated
-PostgreSQL snapshot database. Both connections use the standard `pg` driver;
-retain the provider's connection parameters, including its TLS requirements.
+uses only `DATABASE_URL`. Any nonempty production `CRM_SNAPSHOT_DATABASE_URL`
+is rejected before connecting. Development may still use that override. Production
+requires the verified connection/dataset pins documented below and an existing,
+populated PostgreSQL snapshot. Retain provider TLS requirements.
 
 `start.js` opens the public listener before starting a worker that owns the CRM,
 SQLite and PostgreSQL restore/synchronization. This keeps synchronous database
@@ -70,7 +70,8 @@ Secrets, database connectivity or Replit's publish/promotion step.
 ### Production snapshot recovery safeguards
 
 Persistence is required whenever `REPLIT_DEPLOYMENT` is set or `CRM_PERSIST=1`.
-A missing URL never silently disables durability in production. Development
+A missing URL never silently disables durability in production. Production
+never runs the one-time recovery initializer, even if an approval is configured. Development
 normally continues using local SQLite with persistence disabled.
 
 Unapproved startup never creates `crm_snapshot`, inserts its first row, or falls
@@ -91,6 +92,30 @@ responses finish only after their snapshot flush succeeds; streamed responses
 are aborted on flush failure. This favors data safety over API concurrency.
 Pending edits remain in the working SQLite copy when a flush fails. Preserve
 that working copy before restarting an affected instance if edits are pending.
+
+PostgreSQL is the authoritative durable snapshot store, not a native relational
+port of the CRM. Business SQL, JSON operations and transactions still run in the
+restored SQLite working copy. A completed mutation response is withheld until
+its changed image is committed to PostgreSQL. Do not acknowledge an unflushed
+local edit as durable. Timeouts/unacknowledged requests can be ambiguous; there
+is no exactly-once HTTP retry guarantee.
+
+Production now permits one active writer per database, enforced by a lifetime
+PostgreSQL advisory lock. A second instance remains unready with
+`CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE`. All production persistence uses the
+same lease-owning physical connection; backend identity is checked and writes
+are fenced by backend PID and snapshot version. Loss of that session permanently
+fences the old process (`CRM_PRODUCTION_LEASE_LOST`) until a controlled restart
+restores the latest committed image. It cannot silently reclaim ownership.
+Synchronous commits are enabled, and fsync/synchronous-commit settings must be
+verified before readiness. Use a DIRECT database endpoint; known pooler endpoints
+are rejected. Transaction-pooling proxies are unsupported.
+
+Configure one production instance and drain/stop the old writer before starting
+its replacement. A rolling deployment with overlapping writers intentionally
+leaves the newcomer unready; restart it after the old lease is released. This
+policy protects data and can require a maintenance interval. It is not a tested
+multi-writer or zero-downtime scaling architecture.
 
 Logs identify the configured variable, provider classification, hostname,
 connection/restoration state, snapshot version and failure code. Driver error
@@ -133,55 +158,98 @@ all passed integrity checks. Their table counts range from 3 to 35. These releas
 artifacts do not establish the latest production runtime state. Workspace activity
 has 61 rows, versus 57 in the latest recorded publish bundle.
 
-### Self-service production reconnection
+### Verified production connection and startup
 
-1. In this project's Replit Database selector and Publishing settings, identify
-   the production database/binding and inspect Production app secrets privately.
-   The development hostname `helium` is not a production endpoint to copy into
-   deployment settings. No production database in the selector does not prove
-   a previously used external database was deleted.
-2. Check any existing managed/external PostgreSQL connection with the read-only
-   audit command, compare its snapshot version and data counts/timestamps against
-   known live activity, and confirm which dataset is authoritative. If the
-   snapshot is unavailable, preserve and compare any accessible previous
-   deployment SQLite working copy (including WAL) before replacing that instance.
-3. Back up the verified source and retain existing users, permissions, report
-   configuration, integration credentials and LOS settings. Review the older
-   opportunities/rates archive differences explicitly; do not silently merge them.
-4. Prefer reconnecting the existing populated database. Set only the appropriate
-   Production app secret/binding: `CRM_SNAPSHOT_DATABASE_URL` can explicitly
-   select the verified endpoint without changing workspace `DATABASE_URL`.
-5. If no populated production database exists, approve the frozen recovery source
-   before provisioning/import. The prepared artifact is
-   `deployment-recovery/selected.sqlite`; its exact hash and private backup
-   directory are in `deployment-recovery/manifest.json`. Only after owner approval,
-   add Production app secret `CRM_RECOVERY_APPROVED_SHA256` with that hash, enable
-   **Create production database**, and leave development-data copying disabled.
-   Keep the selected artifact in the published source. The build verifies its
-   bytes when approval is supplied; runtime also verifies integrity and records.
-   Replit supplies production `DATABASE_URL`; do not manually supply the workspace
-   `helium` URL. A stale `CRM_SNAPSHOT_DATABASE_URL` overrides the managed variable,
-   so retain that override only when it identifies the verified database to reuse.
-   Production explicitly refuses the development hostname `helium`.
-   The approved initializer uses one transaction and advisory lock, refuses
-   unrelated database contents, and never replaces an existing snapshot. It
-   records a recovery receipt so a later missing row cannot silently reseed from
-   stale backup data. No recovery approval is currently configured. The frozen
-   current dataset excludes OPP-021; the draft is separately preserved in the
-   timestamped private backup bundle. No October records were merged into it.
-6. After source approval and connection/data validation, review generated
-   publishing SQL carefully, especially with an empty development PostgreSQL
-   schema. Retain the build/run commands above. Republish manually only when the
-   recovery source is approved and the database/connection settings are reviewed.
-   Require approved-initialization (only for a new database), restoration/ready log events,
-   HTTP 200 on `/`, HTTP 200 with `ready:true` on `/api/ready`, healthy required
-   persistence, existing-user access and unchanged LOS workflows. A root 200 alone
-   is insufficient to accept the release. Verify persistence across a controlled
-   restart before declaring recovery complete. Remove the one-time recovery
-   approval from publishing settings after success; later releases should require
-   the existing production snapshot. Download the private backup bundle to durable
-   storage before discarding the workspace. The live production-only dataset and
-   external LOS integration have not been verified from this workspace.
+Production is fail-closed. Configure these values only after an explicitly
+approved import into a verified production database (never workspace `helium`):
+
+| Variable | Required identity |
+| --- | --- |
+| `DATABASE_URL` | Production endpoint with provider TLS parameters |
+| `CRM_EXPECTED_PRODUCTION_HOST` | Exact reviewed URL hostname |
+| `CRM_EXPECTED_PRODUCTION_PORT` | Reviewed port; defaults to `5432` |
+| `CRM_EXPECTED_PRODUCTION_DATABASE` | Exact database name, checked through PostgreSQL |
+| `CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256` | Approved initialization image hash recorded in `public.crm_recovery_receipts` |
+| `CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256` | Approved SQLite schema fingerprint from `validateSnapshot` |
+
+`CRM_SNAPSHOT_DATABASE_URL` must be absent in production. Routing overrides in
+URL query parameters are also rejected. Missing pins, a wrong endpoint/database,
+a missing or mismatched receipt, the development host `helium` or database
+`heliumdb`, and a wrong schema leave readiness at 503 before application startup.
+The initialization image hash is the permanent dataset receipt; legitimate later
+snapshots have new bytes and versions. At version 1, snapshot bytes must match
+that receipt exactly. Database identity is rechecked during persistence probes
+and requests. Driver failures log codes only.
+
+Keep `CRM_RECOVERY_APPROVED_SHA256` unset in production. Production startup never
+creates a table, initializes a missing row, or falls back to bundled SQLite,
+even if recovery approval was inherited. A separately authorized one-time import
+must create the snapshot and matching receipt before deployment. The older frozen
+`deployment-recovery/selected.sqlite` is not automatically selected or approved.
+The platform's copy-development-data option cannot copy independent SQLite CRM
+records from an empty PostgreSQL database.
+
+`server.js` refuses production imports until persistence has restored a verified
+snapshot. SQLite initialization runs in query-only mode; missing tables, schema
+changes and missing signing configuration fail rather than being seeded. Existing
+administrator rows are never rewritten. `persist.attach()` compares the full
+schema and every table's record counts/row fingerprints with the restored image,
+and does not write a new snapshot merely for restarting the application. Explicit
+future schema changes require a separately rehearsed migration and updated pin.
+
+Snapshot validation stages bytes in a private temporary directory, opens the file
+read-only and checks integrity, foreign keys, core schema, table counts and row
+fingerprints, plus byte checksums. This supports WAL-mode serialized images;
+SQLite journal headers are never patched. The original source is never opened
+for writing by validation.
+
+Run isolated safety tests and the production build:
+
+```sh
+node --test tests/snapshot-validation.test.js tests/admin-startup.test.js tests/persistence-safety.test.js
+npm run build
+```
+
+For all 35 application tables, point the optional integration test at an approved
+frozen backup, never the live workspace database. It creates only a disposable
+localhost PostgreSQL cluster and temporary application copy, boots without any
+bundled SQLite file, verifies startup/restart equality and failure cases, and
+checks that the source backup checksum is unchanged:
+
+```sh
+LENOG_MIGRATION_REHEARSAL_SOURCE=/absolute/path/to/verified-backup.sqlite node --test tests/production-migration.test.js
+LENOG_MIGRATION_REHEARSAL_SOURCE=/absolute/path/to/verified-backup.sqlite node --test tests/production-durability.test.js
+```
+
+The durability test sends real authenticated CRUD requests against an isolated
+copy, checks PostgreSQL before acknowledging the test result, kills application
+processes, redeploys into fresh directories, terminates the writer session,
+crashes/restarts PostgreSQL, and verifies original records/permissions/attachments
+plus new audit entries. Both integration tests must actually run, without skips,
+before accepting a release.
+
+Prepare an offline migration manifest without opening any database connection:
+
+```sh
+node scripts/migrate-snapshot.js --source /absolute/path/to/frozen-backup.sqlite --output /absolute/path/to/new-plan.json
+```
+
+This tool does not provision databases. Only a later explicitly approved
+`--execute` invocation can import into an already-provisioned, pinned, empty
+destination. It requires the approved source checksum and a connection supplied
+through an explicitly named environment variable; it never reads workspace
+`DATABASE_URL` implicitly. It refuses the live workspace source, nonempty WAL,
+wrong identity, nonempty destinations and checksum mismatches. The one-time
+transaction reads back/validates bytes before COMMIT, then independently verifies
+the committed image and emits the required runtime pins. Existing targets and
+reports are never overwritten. If a connection fails during COMMIT, inspect the
+target; do not blindly retry an import.
+
+Before manual publishing approval, reconcile historical records, export and test
+an off-platform backup, verify the actual production target/receipt, and require
+healthy `/api/ready`, existing-user/permission checks, record/attachment checks
+and a controlled restart. A successful local test is not production verification.
+Keep the existing `https://lenog-crms.replit.app/` domain and deployment binding.
 
 Replit reference: [development and production databases](https://docs.replit.com/features/data-and-storage/development-and-production)
 and [publishing database changes](https://docs.replit.com/features/data-and-storage/publish-database-changes).
@@ -548,7 +616,8 @@ only for a consistent SQLite backup; test prices are confined to that copy.
 
 **Sign-in.** Everyone signs in with their work email, which must be on the
 access list. The very first person to open a fresh install is asked for their
-name and email and becomes the first administrator.
+name and email only when `CRM_ALLOW_INITIAL_SETUP=1` explicitly authorizes a
+first-time non-production setup. Production setup is disabled.
 
 **Admin → Access.** Add users (name + work email). Each module (Clients,
 Contacts, Opportunities, Proposals, Tenders & Trading, Client Visits, Admin)
@@ -558,8 +627,9 @@ Edit ticks View). Without View the module is hidden and the server withholds
 its data; without Edit its buttons are hidden and the server rejects writes
 (403). Admin View = can see Access and the log; Admin Edit = can change users.
 Untick "Active" to suspend someone. At least one active Admin-Edit user is
-always kept, and `ADMIN_EMAILS` (set in `.replit`) are restored as full
-administrators on every start.
+always kept. `ADMIN_EMAILS` is used only for an explicitly authorized first-time
+non-production setup with an empty users table. Routine startup never creates,
+reactivates or changes existing administrators, permissions or timestamps.
 
 **Admin → Activities Log.** Every change is recorded server-side: who, when,
 module, and what changed (added/edited/deleted record, with field-level

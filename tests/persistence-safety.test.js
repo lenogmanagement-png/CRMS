@@ -65,7 +65,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     if (started) run('pg_ctl', ['-D', datadir, '-m', 'immediate', '-w', 'stop']);
     fs.rmSync(directory, { recursive: true, force: true });
   });
-  run('pg_ctl', ['-D', datadir, '-l', path.join(directory, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -k ${directory} -F`, '-w', 'start']);
+  run('pg_ctl', ['-D', datadir, '-l', path.join(directory, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -k ${directory}`, '-w', 'start']);
   started = true;
   const url = `postgresql://crm_fixture@127.0.0.1:${port}/postgres?sslmode=disable`;
   client = new Client({ connectionString: url }); await client.connect();
@@ -161,9 +161,19 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     await assert.rejects(f.persist.check(), { code: 'CRM_SNAPSHOT_ROLLED_BACK' });
   });
 
+  await t.test('WAL snapshots survive PostgreSQL save, newer-version pull and fresh restore', async st => {
+    await seed();
+    const first = fixture(st); await first.persist.restore(first.file); const one = first.open(); one.pragma('journal_mode=WAL'); await first.persist.attach(one);
+    const second = fixture(st); await second.persist.restore(second.file); const two = second.open(); two.pragma('journal_mode=WAL'); await second.persist.attach(two);
+    two.prepare('UPDATE kv_store SET value=?').run('isolated WAL edit'); await second.persist.save();
+    assert.equal((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data[18], 2);
+    await first.persist.check(); assert.equal(one.prepare('SELECT value FROM kv_store').get().value, 'isolated WAL edit');
+    const restarted = fixture(st); await restarted.persist.restore(restarted.file); assert.equal(restarted.open().prepare('SELECT value FROM kv_store').get().value, 'isolated WAL edit');
+  });
+
   async function runtime(st, connection, inherited = 'postgresql://ignored:secret@helium/heliumdb', recovery = {}) {
     const folder = fs.mkdtempSync(path.join(directory, 'runtime-'));
-    for (const file of ['start.js', 'persist.js', 'persistence-config.js', 'snapshot-recovery.js']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
+    for (const file of ['start.js', 'persist.js', 'persistence-config.js', 'snapshot-recovery.js', 'snapshot-validation.js']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(folder, 'node_modules'), 'dir');
     fs.mkdirSync(path.join(folder, 'public')); fs.writeFileSync(path.join(folder, 'public/index.html'), '<html>Fixture CRM</html>');
     if (recovery.data) {
@@ -174,7 +184,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     const bundled = syntheticDatabase(path.join(folder, 'crm.db'), 'bundled'); bundled.close();
     const before = fs.readFileSync(path.join(folder, 'crm.db'));
     const appPort = await freePort();
-    const child = spawn(process.execPath, [path.join(folder, 'start.js')], { cwd: folder, env: { ...process.env, PORT: String(appPort), REPLIT_DEPLOYMENT: '1', CRM_PERSIST: '0', DATABASE_URL: inherited, CRM_SNAPSHOT_DATABASE_URL: connection, CRM_RECOVERY_APPROVED_SHA256: recovery.approval || '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(folder, 'start.js')], { cwd: folder, env: { ...process.env, PORT: String(appPort), REPLIT_DEPLOYMENT: recovery.production ? '1' : '', CRM_PERSIST: '1', CRM_EXPECTED_PRODUCTION_HOST: '127.0.0.1', CRM_EXPECTED_PRODUCTION_PORT: String(port), CRM_EXPECTED_PRODUCTION_DATABASE: 'postgres', CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256: require('../snapshot-validation').digest(snapshot), CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256: require('../snapshot-validation').validateSnapshot(snapshot).schemaSHA256, DATABASE_URL: inherited, CRM_SNAPSHOT_DATABASE_URL: connection, CRM_RECOVERY_APPROVED_SHA256: recovery.approval || '' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = ''; child.stdout.on('data', b => output += b); child.stderr.on('data', b => output += b);
     const exited = once(child, 'exit');
     st.after(async () => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); await exited; });
@@ -275,7 +285,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     }
   });
 
-  await t.test('Replit production DATABASE_URL provisions from the exact approved artifact and reuses saved data', async st => {
+  await t.test('explicit development recovery uses the exact approved artifact and reuses saved data', async st => {
     await emptyFixtureDatabase();
     // No explicit override: exercise the real Replit production variable.
     const f = await runtime(st, '', url, { data: snapshot, approval: digest(snapshot) });
@@ -308,10 +318,36 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     await f.waitFor(() => f.output().includes('CRM_RECOVERY_DATABASE_NOT_EMPTY'));
     assert.equal((await client.query("SELECT to_regclass('public.crm_snapshot') AS name")).rows[0].name, null);
     await client.query('DROP TABLE unrelated_existing_data');
-    const denied = await runtime(st, '', 'postgresql://fixture:private@helium/heliumdb');
+    const denied = await runtime(st, '', 'postgresql://fixture:private@helium/heliumdb', {production:true});
     await denied.waitFor(() => denied.output().includes('CRM_DEVELOPMENT_DATABASE_FORBIDDEN'));
     assert.equal((await denied.request('/')).status, 200);
     assert.equal((await denied.request('/api/ready')).status, 503);
     assert.doesNotMatch(denied.output(), /private|postgresql:\/\//);
+  });
+
+  await t.test('production rejects an override before connecting and uses only the pinned existing database', async st => {
+    await emptyFixtureDatabase(); await createTable(); await seed();
+    const bad = await runtime(st, 'postgresql://fixture:private@helium/heliumdb', url, {production:true});
+    await bad.waitFor(() => bad.output().includes('CRM_PRODUCTION_OVERRIDE_FORBIDDEN'));
+    const unavailable = await (await bad.request('/api/ready')).json();
+    assert.equal(unavailable.ready, false);
+    assert.equal(unavailable.persistence.connection.databaseURLConfigured, true);
+    assert.equal(unavailable.persistence.connection.snapshotOverrideConfigured, true);
+    assert.equal(unavailable.persistence.connection.selectedSource, 'DATABASE_URL');
+    assert.equal(unavailable.persistence.connection.selectedHost, '127.0.0.1');
+    assert.equal((await client.query('SELECT version FROM public.crm_snapshot')).rows[0].version, '1');
+    assert.deepEqual(fs.readFileSync(path.join(bad.folder, 'crm.db')), bad.before);
+    assert.doesNotMatch(bad.output(), /private|postgresql:\/\//);
+    await client.query('CREATE TABLE public.crm_recovery_receipts(snapshot_sha256 TEXT PRIMARY KEY)');
+    await client.query('INSERT INTO public.crm_recovery_receipts VALUES($1)', [digest(snapshot)]);
+    const corrected = await runtime(st, '', url, {production:true});
+    await corrected.waitFor(async () => (await corrected.request('/api/ready')).status === 200);
+    const ready = await (await corrected.request('/api/ready')).json();
+    assert.equal(ready.persistence.connection.selectedSource, 'DATABASE_URL');
+    assert.equal(ready.persistence.connection.snapshotOverrideConfigured, false);
+    assert.equal(ready.persistence.healthy, true);
+    assert.equal((await (await corrected.request('/api/fixture')).json()).value, 'authoritative');
+    assert.doesNotMatch(corrected.output(), /approved-recovery-initialized/);
+    corrected.child.kill('SIGTERM'); assert.equal((await corrected.exited)[0], 0);
   });
 });

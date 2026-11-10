@@ -2,6 +2,7 @@
 // Metadata only. Never import server.js/start.js/persist.js or call restore().
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 const { configuration, safeError } = require('../persistence-config');
@@ -67,11 +68,16 @@ function walk(root) {
       const rows = (await client.query('SELECT id,version,updated_at,data FROM public.crm_snapshot ORDER BY id')).rows;
       if (!rows.length) emit({ snapshot: 'missing-row' });
       for (const row of rows) {
-        let db;
+        let db, folder;
         const metadata = { snapshotID: row.id, snapshotVersion: row.version, updatedUTC: row.updated_at, bytes: row.data?.length };
-        try { db = new Database(row.data, { readonly: true }); Object.assign(metadata, inspect(db)); }
+        try {
+          folder = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-audit-image-'));
+          const file = path.join(folder, 'snapshot.db');
+          fs.writeFileSync(file, row.data, { mode: 0o600, flag: 'wx' });
+          db = new Database(file, { readonly: true, fileMustExist: true }); Object.assign(metadata, inspect(db));
+        }
         catch (error) { metadata.error = safeError(error); }
-        finally { if (db) db.close(); }
+        finally { try { if (db) db.close(); } finally { if (folder) fs.rmSync(folder, {recursive:true,force:true}); } }
         emit(metadata);
       }
     }

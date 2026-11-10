@@ -58,7 +58,7 @@ function privateWrite(file, data) { fs.writeFileSync(file, data, { mode: 0o600, 
   const equipment = path.join(root, 'backups/equipment-rates-2026-10-15T00-35-41-393Z');
   if (fs.existsSync(equipment)) fs.cpSync(equipment, path.join(destination, 'equipment-archive'), { recursive: true, errorOnExist: true, force: false });
   const configDir = path.join(destination, 'configuration'); fs.mkdirSync(configDir, { mode: 0o700 });
-  for (const name of ['.replit', '.gitignore', 'package.json', 'package-lock.json', 'start.js', 'persist.js', 'persistence-config.js', 'admin.js', 'README.md']) {
+  for (const name of ['.replit', '.gitignore', 'package.json', 'package-lock.json', 'start.js', 'persist.js', 'persistence-config.js','snapshot-validation.js', 'admin.js', 'README.md']) {
     fs.copyFileSync(path.join(root, name), path.join(configDir, name), fs.constants.COPYFILE_EXCL);
     fs.chmodSync(path.join(configDir, name), 0o600);
   }

@@ -26,6 +26,7 @@ async function initializeApprovedSnapshot(pool, { approval, validate, file = sel
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SET LOCAL synchronous_commit=on');
     await client.query('SELECT pg_advisory_xact_lock($1)', [726541]);
     const relations = (await client.query("SELECT n.nspname AS schema,c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','f')")).rows;
     if (relations.some(r => r.schema !== 'public' || !['crm_snapshot', 'crm_recovery_receipts'].includes(r.name))) throw fault('CRM_RECOVERY_DATABASE_NOT_EMPTY');
@@ -44,6 +45,9 @@ async function initializeApprovedSnapshot(pool, { approval, validate, file = sel
     await client.query('CREATE TABLE IF NOT EXISTS public.crm_recovery_receipts (snapshot_sha256 TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT now())');
     await client.query('INSERT INTO public.crm_recovery_receipts (snapshot_sha256) VALUES ($1)', [approval]);
     await client.query('INSERT INTO public.crm_snapshot (id,version,data) VALUES (1,1,$1)', [data]);
+    const readback = (await client.query('SELECT version,data FROM public.crm_snapshot WHERE id=1')).rows[0];
+    if (readback?.version !== '1' || !Buffer.isBuffer(readback.data) || !readback.data.equals(data)) throw fault('CRM_RECOVERY_READBACK_MISMATCH');
+    if (validate) validate(readback.data);
     await client.query('COMMIT');
     return true;
   } catch (error) {

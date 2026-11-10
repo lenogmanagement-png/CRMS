@@ -156,26 +156,27 @@ module.exports = function installAdmin(app, db) {
       next();
     });
 
-  // Built-in administrators (comma-separated ADMIN_EMAILS). Each is created on
-  // startup if missing, and re-activated with full rights if it was changed.
-  for (const email of String(process.env.ADMIN_EMAILS || "").split(",").map(normEmail).filter((e) => EMAIL_RE.test(e))) {
+  // Explicit first-time development setup only. Existing accounts, including
+  // inactive administrators and additional password/role columns, are untouched.
+  const setupAllowed = !process.env.REPLIT_DEPLOYMENT && process.env.CRM_ALLOW_INITIAL_SETUP === '1';
+  const initialAdmins = setupAllowed && q.countUsers.get().n === 0 ? String(process.env.ADMIN_EMAILS || '').split(',').map(normEmail).filter(e => EMAIL_RE.test(e)) : [];
+  for (const email of initialAdmins) {
     const ts = new Date().toISOString();
     const perms = JSON.stringify(FULL_PERMS);
-    const row = q.getUser.get(email);
-    const name = row ? row.name : email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    if (!row) q.insertUser.run({ email, name, perms, active: 1, ts });
-    else q.updateUser.run({ email, name, perms, active: 1, ts });
-    if (!row) log(null, "admin", "setup", `Built-in administrator ${email} added from server config`);
+    const name = email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    q.insertUser.run({ email, name, perms, active: 1, ts });
+    log(null, "admin", "setup", `Built-in administrator ${email} added by explicit first-time setup`);
   }
 
   // ── Auth ───────────────────────────────────────────────────────────────────
   app.get("/api/auth/status", (req, res) => {
-    res.json({ setupRequired: q.countUsers.get().n === 0, modules: MODULES });
+    res.json({ setupRequired: setupAllowed && q.countUsers.get().n === 0, modules: MODULES });
   });
 
   // First-run only: the first person to sign in becomes the administrator.
   app.post("/api/auth/setup", (req, res) => {
     if (q.countUsers.get().n > 0) return res.status(409).json({ error: "Setup already completed" });
+    if (!setupAllowed) return res.status(403).json({ error: 'First-time setup is not authorized' });
     const email = normEmail(req.body && req.body.email);
     const name = String((req.body && req.body.name) || "").trim();
     if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: "Name and a valid work email are required" });

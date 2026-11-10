@@ -22,10 +22,16 @@ const path = require("path");
 const express = require("express");
 const Database = require("better-sqlite3");
 const persist = require("./persist"); // keeps the published app's data in Postgres (see persist.js)
+if (process.env.REPLIT_DEPLOYMENT && !persist.status().version) {
+  throw Object.assign(new Error('CRM_SNAPSHOT_NOT_RESTORED'), { code: 'CRM_SNAPSHOT_NOT_RESTORED' });
+}
 
 const DB_PATH = path.join(__dirname, "crm.db");
-const db = new Database(DB_PATH);
+const db = new Database(DB_PATH, { fileMustExist: !!process.env.REPLIT_DEPLOYMENT });
 db.pragma("journal_mode = WAL");
+// Production startup registers routes against an already verified snapshot.
+// Any initializer needing a migration must fail instead of changing data.
+if (process.env.REPLIT_DEPLOYMENT) db.pragma('query_only = ON');
 
 // ── Schema ──────────────────────────────────────────────────────
 db.exec(`
@@ -117,7 +123,7 @@ function seedIfEmpty() {
     console.log(`Seeded ${deals.length} trading deals.`);
   }
 }
-seedIfEmpty();
+if (!process.env.REPLIT_DEPLOYMENT) seedIfEmpty();
 
 // ── App ─────────────────────────────────────────────────────────
 const app = express();
@@ -308,5 +314,6 @@ app.delete("/api/store/:key", (req, res) => {
 
 // start.js (the published app) opens the port itself before the database is
 // ready, so health checks pass while startup finishes; it just needs the app.
+if (process.env.REPLIT_DEPLOYMENT) db.pragma('query_only = OFF');
 module.exports = { app, db };
 }
