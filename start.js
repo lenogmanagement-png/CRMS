@@ -4,12 +4,19 @@
 const http = require('node:http');
 const path = require('node:path');
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
+const { required, safeError } = require('./persistence-config');
 
 if (isMainThread) {
   const fs = require('node:fs/promises');
   const port = process.env.PORT || 5000;
   let worker, backendPort, homepage, ready = false, stopping = false;
-  let persisted = !!(process.env.REPLIT_DEPLOYMENT || process.env.CRM_PERSIST === '1') && !!process.env.DATABASE_URL;
+  let persisted = required();
+  let persistence = { required: persisted, healthy: !persisted, status: persisted ? 'starting' : 'disabled', code: null };
+  let persistenceCheckedAt = 0, startupBlocked = false;
+
+  function available() {
+    return ready && !stopping && (!persistence.required || (persistence.healthy && Date.now() - persistenceCheckedAt < 12000));
+  }
 
   function fail(error) {
     console.error('CRM startup failed:', error.stack || error);
@@ -29,28 +36,30 @@ if (isMainThread) {
   const listener = http.createServer((req, res) => {
     const pathname = req.url.split('?')[0];
     const read = req.method === 'GET' || req.method === 'HEAD';
+    const serving = available();
     if (read && pathname === '/') {
-      const body = ready ? homepage : Buffer.from('LENOG CRM is starting. Please refresh in a moment.');
+      const body = serving ? homepage : Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
       res.writeHead(200, {
-        'Content-Type': ready ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
+        'Content-Type': serving ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
         'Content-Length': body.length,
         'Cache-Control': 'no-store',
-        ...(!ready ? { Refresh: '2' } : {}),
+        ...(!serving ? { Refresh: '2' } : {}),
       });
       return res.end(body);
     }
     if (read && (pathname === '/api/health' || pathname === '/api/ready')) {
-      return json(res, pathname === '/api/ready' && !ready ? 503 : 200, {
-        ok: pathname === '/api/health' || ready,
-        ready,
-        status: ready ? 'ready' : 'starting',
+      return json(res, pathname === '/api/ready' && !serving ? 503 : 200, {
+        ok: pathname === '/api/health' || serving,
+        ready: serving,
+        status: serving ? 'ready' : startupBlocked || ready ? 'unavailable' : 'starting',
         db: path.join(__dirname, 'crm.db'),
         persisted,
+        persistence: { ...persistence, healthy: persistence.healthy && (!persistence.required || Date.now() - persistenceCheckedAt < 12000) },
       });
     }
-    if (!ready) {
+    if (!serving) {
       res.setHeader('Retry-After', '2');
-      return json(res, 503, { error: 'The CRM is starting, try again in a moment' });
+      return json(res, 503, { error: 'The CRM is not ready. Required persistence may be unavailable.' });
     }
 
     // Preserve methods, query strings, authentication headers, binary uploads
@@ -80,7 +89,15 @@ if (isMainThread) {
       if (message.type === 'ready') {
         backendPort = message.port;
         persisted = message.persisted;
+        if (message.persistence) persistence = message.persistence;
+        persistenceCheckedAt = Date.now();
         announceReady();
+      } else if (message.type === 'persistence') {
+        persistence = message.status;
+        persistenceCheckedAt = Date.now();
+      } else if (message.type === 'persistence-blocked') {
+        startupBlocked = true;
+        console.error('CRM startup blocked: required persistence unavailable', JSON.stringify(message.error));
       } else if (message.type === 'startup-error') fail(message.error);
     });
     worker.on('error', fail);
@@ -98,25 +115,29 @@ if (isMainThread) {
       if (worker) worker.postMessage({ type: 'shutdown' });
       else process.exit(0);
     });
-    setTimeout(() => process.exit(0), 5000).unref();
+    setTimeout(() => { console.error('CRM shutdown timed out before persistence flush completed'); process.exit(1); }, 10000).unref();
   });
 } else {
-  let persist, database, internalServer, shuttingDown = false;
+  let persist, database, internalServer, probeTimer, shuttingDown = false;
   // Keep the worker alive even while asynchronous database restore is pending.
   parentPort.on('message', async message => {
     if (message.type !== 'shutdown' || shuttingDown) return;
     shuttingDown = true;
+    clearTimeout(probeTimer);
     try {
       if (internalServer) await new Promise(resolve => internalServer.close(resolve));
-      if (database && persist.enabled && persist.save) await persist.save();
+      if (persist?.close) await persist.close();
+      else if (database && persist.enabled && persist.save) await persist.save();
+      if (database?.close) database.close();
       process.exit(0);
     } catch (error) {
-      console.error('CRM shutdown failed:', error.stack || error);
+      console.error('CRM shutdown failed:', JSON.stringify(safeError(error)));
       process.exit(1);
     }
   });
   (async () => {
     persist = require('./persist');
+    if (persist.onStatus) persist.onStatus(status => parentPort.postMessage({ type: 'persistence', status }));
     await persist.restore(path.join(__dirname, 'crm.db'));
     const server = require('./server');
     database = server.db;
@@ -124,9 +145,22 @@ if (isMainThread) {
     internalServer = http.createServer(server.app);
     internalServer.on('error', error => { throw error; });
     internalServer.listen(0, '127.0.0.1', () => {
-      parentPort.postMessage({ type: 'ready', port: internalServer.address().port, persisted: persist.enabled });
+      parentPort.postMessage({ type: 'ready', port: internalServer.address().port, persisted: persist.enabled, persistence: persist.status?.() });
+      async function probe() {
+        if (shuttingDown) return;
+        try { await persist.check(); } catch {}
+        if (!shuttingDown) {
+          parentPort.postMessage({ type: 'persistence', status: persist.status() });
+          probeTimer = setTimeout(probe, 2000);
+        }
+      }
+      if (persist.enabled && persist.check) probeTimer = setTimeout(probe, 2000);
     });
   })().catch(error => {
+    if (persist?.enabled && persist.status) {
+      parentPort.postMessage({ type: 'persistence-blocked', error: safeError(error) });
+      return; // retain HTTP liveness, block every CRM API, require restart after repair
+    }
     parentPort.postMessage({ type: 'startup-error', error: error.stack || String(error) });
     process.exit(1);
   });

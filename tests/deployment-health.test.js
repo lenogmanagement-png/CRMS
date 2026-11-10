@@ -11,6 +11,7 @@ const { once } = require('node:events');
 async function fixture(t, { restore, server, entrypoint = 'start.js' }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-health-'));
   fs.copyFileSync(path.join(__dirname, '../start.js'), path.join(directory, 'start.js'));
+  fs.copyFileSync(path.join(__dirname, '../persistence-config.js'), path.join(directory, 'persistence-config.js'));
   fs.writeFileSync(path.join(directory, 'persist.js'), restore);
   fs.writeFileSync(path.join(directory, 'server.js'), server);
   fs.mkdirSync(path.join(directory, 'public'));

@@ -31,7 +31,10 @@ runtime dependencies and the native SQLite binding. It does not open `crm.db`,
 start the server or connect to PostgreSQL. Dependencies install during the build
 so runtime startup can open its health-check port immediately through `start.js`.
 Use the existing Node.js 20 environment for both phases. Production persistence
-still uses the existing `DATABASE_URL` secret and database snapshot mechanism.
+uses `CRM_SNAPSHOT_DATABASE_URL` when explicitly configured, otherwise
+`DATABASE_URL`. The override must identify an existing, verified populated
+PostgreSQL snapshot database. Both connections use the standard `pg` driver;
+retain the provider's connection parameters, including its TLS requirements.
 
 `start.js` opens the public listener before starting a worker that owns the CRM,
 SQLite and PostgreSQL restore/synchronization. This keeps synchronous database
@@ -40,11 +43,16 @@ or module initialization from blocking health responses. `GET`/`HEAD /` return
 they serve the cached CRM HTML without database or per-request filesystem work.
 `/api/health` is a database-independent liveness endpoint. `/api/ready` returns
 503 until the real application and persistence initialization have completed,
-then 200. Other routes return 503 while starting and are streamed to the worker
-once ready, preserving authentication, uploads and exports. Startup failures
-are logged and terminate the process; they are not hidden behind a permanent
-healthy placeholder. Shutdown drains requests and asks the persistence layer
-to flush pending changes.
+then 200. Persistence health is checked in the background every two seconds;
+failed or stale checks make readiness false and block CRM APIs with 503. The
+health endpoint uses cached state and never waits for PostgreSQL. Required
+persistence startup failures retain HTTP liveness with an explicit unavailable
+state and 503 readiness; they require a restart after configuration/data repair.
+Unexpected worker crashes still terminate the process. Other routes are streamed
+to the worker once ready, preserving authentication, uploads and exports.
+Shutdown drains requests, waits for queued persistence work, flushes pending
+changes and closes PostgreSQL and SQLite. Flush failures or shutdown timeouts
+exit unsuccessfully instead of reporting a successful shutdown.
 
 Run and publishing both use `npm start`. Running `node server.js` also delegates
 to the health listener before loading dependencies or initializing the database.
@@ -58,6 +66,133 @@ workspace or production databases.
 If publishing fails, retain the first error from Publishing → Logs, including
 the phase and command. A successful local build does not verify production
 Secrets, database connectivity or Replit's publish/promotion step.
+
+### Production snapshot recovery safeguards
+
+Persistence is required whenever `REPLIT_DEPLOYMENT` is set or `CRM_PERSIST=1`.
+A missing URL never silently disables durability in production. Development
+normally continues using local SQLite with persistence disabled.
+
+Unapproved startup never creates `crm_snapshot`, inserts its first row, or falls
+back to bundled SQLite when the snapshot is missing. It requires an existing
+`public.crm_snapshot` row with `id=1`, a positive bigint version and a valid,
+populated CRM SQLite image. Integrity and core-table checks run before touching
+the local database. A consistent local backup, including committed WAL changes,
+is saved under a private `crm-before-restore-*` directory before replacement.
+These backups are ignored by Git; they are recovery artifacts, not deployment
+storage. Container-local backups must be exported before discarding a container.
+
+Snapshot updates use the existing advisory lock plus a version-checked UPDATE,
+never an upsert. Missing, rolled-back or conflicting snapshots stop persistence
+instead of recreating or overwriting the authoritative row. Newer schemas are
+rejected when an older worker cannot preserve their tables/columns. Local API
+operations are serialized while holding the cross-instance lock. Mutation
+responses finish only after their snapshot flush succeeds; streamed responses
+are aborted on flush failure. This favors data safety over API concurrency.
+Pending edits remain in the working SQLite copy when a flush fails. Preserve
+that working copy before restarting an affected instance if edits are pending.
+
+Logs identify the configured variable, provider classification, hostname,
+connection/restoration state, snapshot version and failure code. Driver error
+messages, SQL parameter values, usernames, passwords and connection URLs are
+not logged. `/api/ready` exposes persistence state/error codes, not credentials.
+
+Read-only metadata inventory (no CRM record values):
+
+```sh
+node scripts/audit-persistence.js
+node scripts/audit-persistence.js --postgres
+```
+
+The first command inspects local database files and WAL/SHM metadata, with
+integrity checks, table/collection counts, timestamps, schema hashes and SQLite
+PRAGMA versions. The second additionally inspects the configured PostgreSQL
+snapshot using a read-only connection/transaction. Neither imports the server or
+invokes restoration. Optional directory arguments select other accessible
+locations. Cache, browser and agent-state directories are excluded by default.
+
+The 10 November 2026 inventory found:
+
+| Source | Integrity | Tables / SQLite schema_version | Relevant differences |
+| --- | --- | --- | --- |
+| Workspace `crm.db` plus `crm.db-wal` (86,552 bytes) and `crm.db-shm` | OK | 35 / 50 | 3 users; 1,869 trading entries; 55 tender collection entries; 0 opportunities; latest collection update 5 November, user update 10 November |
+| `backups/crm-before-tender-new-only-2026-10-26T08-37-50-193Z.db` | OK | 30 / 1 | 3 users; 1,869 trading entries; 45 tender collection entries; 10 opportunities; latest user update 26 October |
+| `backups/equipment-rates-2026-10-15T00-35-41-393Z/equipment-rates.sqlite` | OK | 4 / 4 | Module-only archive: 92 rate items and 124 versions; not a complete CRM backup |
+| Git release `d7fcd73a`, 6 November; build `d4842fef-4700-4cf8-805c-749d92b37b3d` | OK | 35 / 50 | 3 users; 57 activity rows; 55 tender entries; 0 opportunities; 1,869 trading entries |
+| Git release `01dfd6d9`, 29 October; build `061b426d-c2a4-49fe-95b6-e9b90b6d513d` | OK | 32 / 45 | 3 users; 55 activity rows; 55 tender entries; 10 opportunities; 1,869 trading entries |
+| Workspace Helium `heliumdb` | Read-only connection succeeded | No application tables | No `public.crm_snapshot` table |
+
+All three SQLite files have `user_version=0`; `schema_version` is SQLite's
+schema-change counter, not an application migration version. A newer file is not
+necessarily a superset of an older backup. Do not merge or choose these sources
+solely by timestamp. No additional CRM database/dump was found in accessible
+temporary directories; production container files and settings were not exposed
+to this workspace. Seventeen historical published SQLite/WAL bundles from
+1 October through 6 November were also compared using isolated temporary copies;
+all passed integrity checks. Their table counts range from 3 to 35. These release
+artifacts do not establish the latest production runtime state. Workspace activity
+has 61 rows, versus 57 in the latest recorded publish bundle.
+
+### Self-service production reconnection
+
+1. In this project's Replit Database selector and Publishing settings, identify
+   the production database/binding and inspect Production app secrets privately.
+   The development hostname `helium` is not a production endpoint to copy into
+   deployment settings. No production database in the selector does not prove
+   a previously used external database was deleted.
+2. Check any existing managed/external PostgreSQL connection with the read-only
+   audit command, compare its snapshot version and data counts/timestamps against
+   known live activity, and confirm which dataset is authoritative. If the
+   snapshot is unavailable, preserve and compare any accessible previous
+   deployment SQLite working copy (including WAL) before replacing that instance.
+3. Back up the verified source and retain existing users, permissions, report
+   configuration, integration credentials and LOS settings. Review the older
+   opportunities/rates archive differences explicitly; do not silently merge them.
+4. Prefer reconnecting the existing populated database. Set only the appropriate
+   Production app secret/binding: `CRM_SNAPSHOT_DATABASE_URL` can explicitly
+   select the verified endpoint without changing workspace `DATABASE_URL`.
+5. If no populated production database exists, approve the frozen recovery source
+   before provisioning/import. The prepared artifact is
+   `deployment-recovery/selected.sqlite`; its exact hash and private backup
+   directory are in `deployment-recovery/manifest.json`. Only after owner approval,
+   add Production app secret `CRM_RECOVERY_APPROVED_SHA256` with that hash, enable
+   **Create production database**, and leave development-data copying disabled.
+   Keep the selected artifact in the published source. The build verifies its
+   bytes when approval is supplied; runtime also verifies integrity and records.
+   Replit supplies production `DATABASE_URL`; do not manually supply the workspace
+   `helium` URL. A stale `CRM_SNAPSHOT_DATABASE_URL` overrides the managed variable,
+   so retain that override only when it identifies the verified database to reuse.
+   Production explicitly refuses the development hostname `helium`.
+   The approved initializer uses one transaction and advisory lock, refuses
+   unrelated database contents, and never replaces an existing snapshot. It
+   records a recovery receipt so a later missing row cannot silently reseed from
+   stale backup data. No recovery approval is currently configured. The frozen
+   current dataset excludes OPP-021; the draft is separately preserved in the
+   timestamped private backup bundle. No October records were merged into it.
+6. After source approval and connection/data validation, review generated
+   publishing SQL carefully, especially with an empty development PostgreSQL
+   schema. Retain the build/run commands above. Republish manually only when the
+   recovery source is approved and the database/connection settings are reviewed.
+   Require approved-initialization (only for a new database), restoration/ready log events,
+   HTTP 200 on `/`, HTTP 200 with `ready:true` on `/api/ready`, healthy required
+   persistence, existing-user access and unchanged LOS workflows. A root 200 alone
+   is insufficient to accept the release. Verify persistence across a controlled
+   restart before declaring recovery complete. Remove the one-time recovery
+   approval from publishing settings after success; later releases should require
+   the existing production snapshot. Download the private backup bundle to durable
+   storage before discarding the workspace. The live production-only dataset and
+   external LOS integration have not been verified from this workspace.
+
+Replit reference: [development and production databases](https://docs.replit.com/features/data-and-storage/development-and-production)
+and [publishing database changes](https://docs.replit.com/features/data-and-storage/publish-database-changes).
+
+`tests/persistence-safety.test.js` uses synthetic SQLite records and a disposable
+PostgreSQL cluster under the OS temporary directory. It never reads inherited
+database credentials. It covers rejected initialization, invalid snapshots,
+restoration/backups, exact bigint versions, conflicts, outages, API readiness,
+mutation acknowledgement, process restarts, shutdown failures, approved first
+provisioning, recovery receipts, and refusal of unapproved/altered artifacts. PostgreSQL
+`initdb`/`pg_ctl` binaries are required for these integration cases.
 
 ## How it works
 

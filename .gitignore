@@ -3,3 +3,9 @@
 
 # Local CRM database backups contain private business data.
 /backups/crm-before-tender-*.db*
+
+# Private working-copy backups made before a validated production restore.
+/crm-before-restore-*/
+
+# Private, timestamped recovery bundles (the selected deployment asset is separate).
+/backups/production-recovery-*

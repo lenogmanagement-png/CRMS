@@ -21,7 +21,7 @@ test('full CRM process restart preserves rate revisions, unrelated data and perm
     const exited = once(processHandle, 'exit'); processHandle.kill('SIGTERM'); await exited;
   };
   t.after(async () => {await stop(); fs.rmSync(folder, {recursive: true, force: true});});
-  for (const name of ['trading-analytics.js','trading-po-margin-source.js','reports.js','reports-model.js','reports-export.js','swec-code.js','swec-code-import.js','tender-import.js','bapteec-inquiry.js','bapteec-bom.js','server.js', 'persist.js', 'admin.js', 'equipment.js', 'equipment-rates.js', 'equipment-rate-workbook.js', 'customer-po.js','customer-po-performance.js', 'supplier-po.js', 'supplier-po-performance.js', 'trading-po-margin.js', 'trading-po-margin-model.js']) fs.copyFileSync(path.join(root, name), path.join(folder, name));
+  for (const name of ['start.js','persistence-config.js','trading-analytics.js','trading-po-margin-source.js','reports.js','reports-model.js','reports-export.js','swec-code.js','swec-code-import.js','tender-import.js','bapteec-inquiry.js','bapteec-bom.js','server.js', 'persist.js', 'admin.js', 'equipment.js', 'equipment-rates.js', 'equipment-rate-workbook.js', 'customer-po.js','customer-po-performance.js', 'supplier-po.js', 'supplier-po-performance.js', 'trading-po-margin.js', 'trading-po-margin-model.js']) fs.copyFileSync(path.join(root, name), path.join(folder, name));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(folder, 'node_modules'), 'dir');
   fs.symlinkSync(path.join(root, 'public'), path.join(folder, 'public'), 'dir');
   fs.cpSync(path.join(root,'swec-reference'),path.join(folder,'swec-reference'),{recursive:true});
@@ -38,11 +38,11 @@ test('full CRM process restart preserves rate revisions, unrelated data and perm
   const port = listener.address().port; await new Promise(resolve => listener.close(resolve));
   const base = 'http://127.0.0.1:' + port;
   const start = async () => {
-    processHandle = spawn(process.execPath, [path.join(folder, 'server.js')], {cwd: folder, env: {...process.env, PORT: String(port), ADMIN_EMAILS: ''}, stdio: ['ignore', 'pipe', 'pipe']});
+    processHandle = spawn(process.execPath, [path.join(folder, 'server.js')], {cwd: folder, env: {...process.env, PORT: String(port), ADMIN_EMAILS: '', CRM_PERSIST: '0', REPLIT_DEPLOYMENT: '', DATABASE_URL: '', CRM_SNAPSHOT_DATABASE_URL: ''}, stdio: ['ignore', 'pipe', 'pipe']});
     let output = ''; processHandle.stdout.on('data', chunk => {output += chunk;}); processHandle.stderr.on('data', chunk => {output += chunk;});
     for (let i = 0; i < 100; i++) {
       if (processHandle.exitCode !== null) throw new Error('CRM startup failed: ' + output);
-      try {if ((await fetch(base + '/api/health')).ok) return;} catch {}
+      try {if ((await fetch(base + '/api/ready')).ok) return;} catch {}
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     throw new Error('CRM startup timed out: ' + output);

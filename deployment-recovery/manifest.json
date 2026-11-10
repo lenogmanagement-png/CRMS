@@ -1,0 +1,78 @@
+{
+  "backupDirectory": "backups/production-recovery-2026-11-10T03-36-57-768Z",
+  "file": "deployment-recovery/selected.sqlite",
+  "sha256": "8f28598b4c8942bea79d62f8704011b1b841dec46140fd26594dcd3625a9910c",
+  "bytes": 5746688,
+  "integrity": "ok",
+  "tables": 35,
+  "userVersion": 0,
+  "counts": {
+    "activity_log": 61,
+    "app_users": 3,
+    "bapteec_bom_imports": 5,
+    "bapteec_bom_records": 936,
+    "bapteec_bom_revisions": 936,
+    "bapteec_inquiry_imports": 1,
+    "bapteec_inquiry_keys": 169,
+    "bapteec_inquiry_records": 169,
+    "bapteec_inquiry_revisions": 169,
+    "bapteec_inquiry_settings": 0,
+    "commercial_report_config": 1,
+    "commercial_reports": 0,
+    "customer_po_imports": 1,
+    "customer_po_records": 278,
+    "customer_po_revisions": 0,
+    "equipment_rate_imports": 0,
+    "equipment_rate_items": 0,
+    "equipment_rate_versions": 0,
+    "kv_store": 13,
+    "po_monitoring_entity_preferences": 1,
+    "po_monitoring_formats": 1,
+    "po_monitoring_imports": 1,
+    "po_monitoring_records": 749,
+    "po_monitoring_revisions": 0,
+    "supplier_po_imports": 1,
+    "supplier_po_records": 588,
+    "supplier_po_revisions": 0,
+    "swec_code_imports": 0,
+    "swec_code_records": 228,
+    "swec_code_sources": 1,
+    "tender_masterlist_imports": 1,
+    "tenders": 45,
+    "trading_deals": 1869,
+    "trading_po_margin_review_history": 0,
+    "trading_po_margin_reviews": 0
+  },
+  "collections": {
+    "lenog_crm_clients": {
+      "count": 10,
+      "updatedUTC": "2026-10-08T03:09:50.588Z"
+    },
+    "lenog_crm_contacts": {
+      "count": 8,
+      "updatedUTC": "2026-10-14T06:54:10.507Z"
+    },
+    "lenog_crm_opps": {
+      "count": 0,
+      "updatedUTC": "2026-11-05T07:13:25.065Z"
+    },
+    "lenog_crm_tenders": {
+      "count": 55,
+      "updatedUTC": "2026-10-26T08:47:07.862Z"
+    },
+    "lenog_crm_proposals": {
+      "count": 5,
+      "updatedUTC": "2026-10-08T03:09:50.685Z"
+    },
+    "lenog_crm_visits_v3": {
+      "count": 12,
+      "updatedUTC": "2026-10-08T03:09:50.691Z"
+    },
+    "lenog_crm_trading": {
+      "count": 1869,
+      "updatedUTC": "2026-10-08T03:09:51.108Z"
+    }
+  },
+  "productionDataVerified": false,
+  "approvalGranted": false
+}

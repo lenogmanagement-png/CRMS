@@ -7,6 +7,11 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 
 function checkDeployment() {
+  // Approval binds a release to the exact frozen artifact, never mutable crm.db.
+  // This check reads bytes only and makes no database connection.
+  if (process.env.CRM_RECOVERY_APPROVED_SHA256) {
+    require('../snapshot-recovery').approvedSnapshot(process.env.CRM_RECOVERY_APPROVED_SHA256);
+  }
   let scripts = 0;
   for (const directory of [root, path.join(root, 'public')]) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
