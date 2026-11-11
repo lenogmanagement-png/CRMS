@@ -8,7 +8,7 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 
-async function fixture(t, { restore, server, entrypoint = 'start.js' }) {
+async function fixture(t, { restore, server, entrypoint = 'start.js', env = {} }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-health-'));
   fs.copyFileSync(path.join(__dirname, '../start.js'), path.join(directory, 'start.js'));
   fs.copyFileSync(path.join(__dirname, '../persistence-config.js'), path.join(directory, 'persistence-config.js'));
@@ -23,7 +23,7 @@ async function fixture(t, { restore, server, entrypoint = 'start.js' }) {
   await new Promise(resolve => listener.close(resolve));
   const child = spawn(process.execPath, [path.join(directory, entrypoint)], {
     cwd: directory,
-    env: { ...process.env, PORT: String(port), DATABASE_URL: '', CRM_PERSIST: '0', REPLIT_DEPLOYMENT: '' },
+    env: { ...process.env, PORT: String(port), DATABASE_URL: '', CRM_PERSIST: '0', REPLIT_DEPLOYMENT: '', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -107,6 +107,70 @@ test('root health responds during slow synchronous initialization and busy CRM r
   assert.equal((await f.request('/')).status, 200);
   assert.equal((await f.request('/api/health')).status, 200);
   assert.equal(await (await blocked).text(), 'finished');
+});
+
+test('a stalled development worker becomes unready and recovers after the event loop resumes', { timeout: 30000 }, async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>{console.log('Fixture stalled');const end=Date.now()+14000;while(Date.now()<end){}res.end('recovered');};`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  const request = fetch((await f.request('/api/ready')).url.replace('/api/ready','/api/stall'));
+  await f.waitOutput('Fixture stalled');
+  await new Promise(resolve => setTimeout(resolve, 12500));
+  assert.equal((await f.request('/api/health')).status, 200);
+  assert.equal((await f.request('/api/ready')).status, 503);
+  assert.equal(await (await request).text(), 'recovered');
+  for (let i=0; i<30; i++) {
+    if ((await f.request('/api/ready')).status===200) return;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.fail('Worker did not recover readiness');
+});
+
+test('a silent upstream times out with a safe response and later requests still work', async t => {
+  const f = await fixture(t, {
+    env: { CRM_PROXY_IDLE_TIMEOUT_MS: '200' },
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>{if(req.url==='/api/hang')return;res.end('working');};`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  const response = await f.request('/api/hang');
+  assert.equal(response.status,504);
+  assert.match((await response.json()).error,/check.*before.*retry/i);
+  assert.equal(await (await f.request('/api/working')).text(),'working');
+  assert.match(f.output(),/upstream-timeout/);
+});
+
+test('repeated service errors emit a threshold event without logging identity or query values', async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>{res.writeHead(503);res.end('temporarily unavailable');};`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  for(let i=0;i<5;i++) {
+    const response=await f.request('/api/auth/login?private=do-not-log',{headers:{'X-User-Email':'do-not-log@example.test'}});
+    assert.equal(response.status,503);await response.text();
+  }
+  await f.waitOutput('http-5xx-threshold');
+  assert.match(f.output(),/"category":"auth"/);
+  assert.equal(f.output().includes('do-not-log'),false);
+});
+
+test('readiness detects SQLite probe errors and recovers without replacing the database', async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `let broken=false;exports.db={prepare:()=>({get:()=>{if(broken)throw Object.assign(Error('private fixture SQL'),{code:'SQLITE_IOERR'});return {ready:1};}})};exports.app=(req,res)=>{broken=true;setTimeout(()=>{broken=false;},4000);res.end('ok');};`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  await f.request('/api/break');
+  await new Promise(resolve=>setTimeout(resolve,2200));
+  const response=await f.request('/api/ready');
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).database.code,'SQLITE_IOERR');
+  assert.equal(f.output().includes('private fixture SQL'),false);
+  await new Promise(resolve=>setTimeout(resolve,4200));
+  assert.equal((await f.request('/api/ready')).status,200);
 });
 
 test('root health remains available while PostgreSQL restore is pending, without marking APIs ready', async t => {

@@ -314,6 +314,7 @@ app.delete("/api/store/:key", (req, res) => {
 
 // start.js (the published app) opens the port itself before the database is
 // ready, so health checks pass while startup finishes; it just needs the app.
+app.use(require('./runtime-errors'));
 if (process.env.REPLIT_DEPLOYMENT) db.pragma('query_only = OFF');
 module.exports = { app, db };
 }

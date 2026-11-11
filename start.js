@@ -13,9 +13,13 @@ if (isMainThread) {
   let persisted = required();
   let persistence = { required: persisted, healthy: !persisted, status: persisted ? 'starting' : 'disabled', code: null };
   let persistenceCheckedAt = 0, startupBlocked = false;
+  let database = { healthy: false, code: null }, workerCheckedAt = 0;
+  const configuredTimeout = Number(process.env.CRM_PROXY_IDLE_TIMEOUT_MS);
+  const proxyIdleTimeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 100 ? configuredTimeout : 60000;
+  let errorWindow = Date.now(), errorCount = 0;
 
   function available() {
-    return ready && !stopping && (!persistence.required || (persistence.healthy && Date.now() - persistenceCheckedAt < 12000));
+    return ready && !stopping && database.healthy && Date.now() - workerCheckedAt < 12000 && (!persistence.required || (persistence.healthy && Date.now() - persistenceCheckedAt < 12000));
   }
 
   function fail(error) {
@@ -34,7 +38,17 @@ if (isMainThread) {
     res.end(body);
   }
   const listener = http.createServer((req, res) => {
+    const started = Date.now();
     const pathname = req.url.split('?')[0];
+    // Do not log emails, record identifiers, query strings, or request bodies.
+    const category = pathname.startsWith('/api/auth/') ? 'auth' : pathname.startsWith('/api/') ? 'api' : 'page';
+    res.on('finish', () => {
+      if (res.statusCode < 500) return;
+      if (Date.now() - errorWindow >= 60000) { errorWindow = Date.now(); errorCount = 0; }
+      errorCount++;
+      console.error('crm:', JSON.stringify({ event: 'http-service-error', category, status: res.statusCode, durationMs: Date.now() - started }));
+      if (errorCount % 5 === 0) console.error('crm:', JSON.stringify({ event: 'http-5xx-threshold', count: errorCount, windowMs: 60000 }));
+    });
     const read = req.method === 'GET' || req.method === 'HEAD';
     const serving = available();
     if (read && pathname === '/') {
@@ -54,12 +68,13 @@ if (isMainThread) {
         status: serving ? 'ready' : startupBlocked || ready ? 'unavailable' : 'starting',
         db: path.join(__dirname, 'crm.db'),
         persisted,
+        database: { ...database, healthy: database.healthy && Date.now() - workerCheckedAt < 12000 },
         persistence: { ...persistence, healthy: persistence.healthy && (!persistence.required || Date.now() - persistenceCheckedAt < 12000) },
       });
     }
     if (!serving) {
       res.setHeader('Retry-After', '2');
-      return json(res, 503, { error: 'The CRM is not ready. Required persistence may be unavailable.' });
+      return json(res, 503, { error: 'The CRM is temporarily unavailable. Please wait a moment and refresh.' });
     }
 
     // Preserve methods, query strings, authentication headers, binary uploads
@@ -72,6 +87,14 @@ if (isMainThread) {
     upstream.on('error', () => {
       if (!res.headersSent) json(res, 502, { error: 'The CRM request could not be completed. Please retry.' });
       else res.destroy();
+    });
+    // An inactivity timeout also covers a worker that accepts a request but
+    // never responds. Never retry a mutation: it may already have committed.
+    upstream.setTimeout(proxyIdleTimeout, () => {
+      console.error('crm:', JSON.stringify({ event: 'upstream-timeout', category }));
+      if (!res.headersSent) json(res, 504, { error: 'The CRM request timed out. Check the current record before retrying any change.' });
+      else res.destroy();
+      upstream.destroy();
     });
     req.on('aborted', () => upstream.destroy());
     res.on('close', () => { if (!res.writableFinished) upstream.destroy(); });
@@ -91,7 +114,12 @@ if (isMainThread) {
         persisted = message.persisted;
         if (message.persistence) persistence = message.persistence;
         persistenceCheckedAt = Date.now();
+        database = message.database || { healthy: true, code: null };
+        workerCheckedAt = Date.now();
         announceReady();
+      } else if (message.type === 'database') {
+        database = message.status;
+        workerCheckedAt = Date.now();
       } else if (message.type === 'persistence') {
         persistence = message.status;
         persistenceCheckedAt = Date.now();
@@ -110,6 +138,7 @@ if (isMainThread) {
     if (stopping) return;
     stopping = true;
     ready = false;
+    console.log('crm:', JSON.stringify({ event: 'shutdown', signal }));
     // Drain public requests before flushing the existing persistence layer.
     listener.close(() => {
       if (worker) worker.postMessage({ type: 'shutdown' });
@@ -148,13 +177,21 @@ if (isMainThread) {
       parentPort.postMessage({ type: 'ready', port: internalServer.address().port, persisted: persist.enabled, persistence: persist.status?.() });
       async function probe() {
         if (shuttingDown) return;
-        try { await persist.check(); } catch {}
+        let health = { healthy: true, code: null };
+        try {
+          if (database?.prepare) database.prepare('SELECT 1 AS ready').get();
+        } catch (error) {
+          health = { healthy: false, ...safeError(error) };
+          console.error('crm:', JSON.stringify({ event: 'database-probe-failed', code: health.code }));
+        }
+        parentPort.postMessage({ type: 'database', status: health });
+        if (persist.enabled && persist.check) try { await persist.check(); } catch {}
         if (!shuttingDown) {
-          parentPort.postMessage({ type: 'persistence', status: persist.status() });
+          if (persist.status) parentPort.postMessage({ type: 'persistence', status: persist.status() });
           probeTimer = setTimeout(probe, 2000);
         }
       }
-      if (persist.enabled && persist.check) probeTimer = setTimeout(probe, 2000);
+      probeTimer = setTimeout(probe, 2000);
     });
   })().catch(error => {
     if (persist?.enabled && persist.status) {

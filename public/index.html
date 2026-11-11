@@ -1911,7 +1911,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
     if(email){
       var r=syncJSON('POST','/api/auth/login',{email:email,silent:true});
       if(r.status===200&&r.data.user) window.__LENOG_USER__=r.data.user;
-      else { rawRemove(SESSION_KEY); window.__LENOG_AUTH_ERROR__=r.data.error||''; }
+      else if(r.status===401||r.status===403) { rawRemove(SESSION_KEY); window.__LENOG_AUTH_ERROR__=r.data.error||''; }
+      else { window.__LENOG_AUTH_ERROR__='The CRM is temporarily unavailable. Your sign-in is saved. Please wait a moment and refresh.'; }
     }
   }catch(e){ window.__LENOG_SYNC__.error=String(e&&e.message||e); }
   var USER=window.__LENOG_USER__;

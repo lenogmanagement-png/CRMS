@@ -54,6 +54,80 @@ Shutdown drains requests, waits for queued persistence work, flushes pending
 changes and closes PostgreSQL and SQLite. Flush failures or shutdown timeouts
 exit unsuccessfully instead of reporting a successful shutdown.
 
+Readiness also requires a responsive worker and a successful read-only SQLite
+probe. In development as well as production, probes run every two seconds; a
+worker heartbeat older than twelve seconds makes `/api/ready` return 503. The
+`database` field reports probe health. `/api/health` remains a liveness check;
+neither liveness nor the startup page's HTTP 200 proves CRM availability.
+SQLite busy/locked and storage errors return safe JSON without driver messages,
+with transient errors mapped to 503. The proxy has a 60-second inactivity timeout
+(`CRM_PROXY_IDLE_TIMEOUT_MS` can override it, minimum 100ms); streamed responses
+remain active while data moves. A timed-out mutation is never retried
+automatically and may already have committed: check the record before retrying.
+Structured `crm:` logs include service errors, authentication service failures,
+timeouts, database probe errors, shutdown and a threshold event for every five
+5xx responses in a sixty-second counting window. They omit identity, request
+bodies, record paths and query values. Process crashes continue to log and exit;
+these logs detect termination but do not provide an external restart supervisor.
+
+Saved browser identity survives temporary login 5xx responses and is revalidated
+on refresh; 401/403 still clear it and block access. Existing authentication uses
+an email allowlist, local storage and `X-User-Email`, not signed server sessions.
+There is no cookie lifetime, token renewal, server-side logout revocation or LOS
+SSO redirect implementation to test. Changing that identity model requires a
+separate authentication integration; no accounts or permissions are rewritten.
+
+### Stability regression and monitoring
+
+`npm test` includes isolated access, static assets, four-user concurrency,
+repeated login/logout, SQLite locking, committed-write crash recovery and restart
+tests. Write and failure simulations use a temporary consistent backup of
+`crm.db`; every source table is hashed to verify preservation. Run browser
+coverage using an existing external Playwright installation (no new runtime
+dependency):
+
+```sh
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright-core CHROMIUM_PATH=/repl/tools/bin/chromium npm test
+npm run build
+```
+
+Browser coverage includes clean login for existing users, dashboard/module
+navigation, reload persistence, logout/login, simulated 503/401 login responses
+and offline/online recovery. Without `PLAYWRIGHT_MODULE`, that browser subtest is
+explicitly skipped. Production migration rehearsals retain their separate
+verified-backup opt-in. No test restarts the shared development process.
+Startup/backend changes and cached homepage changes need the next approved
+development restart; editing files does not update the already-running worker.
+
+Recommended monitoring (configuration only; no service enabled by these checks):
+
+| Signal | Recommended check and alert |
+| --- | --- |
+| Development public URL | Check exact current hostname `/` and `/api/ready` every 60 seconds during expected working hours; 15-second timeout; alert after 3 consecutive failures and record recovery. Require CRM HTML on `/`, and HTTP 200 plus JSON `ok:true`, `ready:true` on readiness. |
+| Production URL | Independently check `https://lenog-crms.replit.app/` and `/api/ready` every 60 seconds; 30-second timeout for cold startup; alert after 3 consecutive failures. Keep production recovery separate. |
+| Repeated HTTP errors | Alert on `http-5xx-threshold` (5 errors/60 seconds), or a sustained 5xx rate over 5% with at least 20 requests in 5 minutes. Include 500/502/503/504 and platform errors. |
+| Authentication service errors | Alert on `http-service-error` with `category:auth` and 5xx; distinguish service failure from expected access denials (401/403). Never log or store sign-in identities in monitoring. |
+| Worker/database/process failure | Alert on persistent readiness failure, `database-probe-failed`, `upstream-timeout`, startup failure, unexpected worker exit or a missing external heartbeat. Correlate CPU, memory and request latency with logs. |
+
+Replit's [Monitoring](https://docs.replit.com/features/publishing/monitoring-a-deployment)
+supports published-app uptime, HTTP statuses, latency, resources and logs.
+[Monitoring Agent](https://docs.replit.com/features/publishing/monitoring-agent)
+can alert on errors and latency; recommend monitoring alerts and production
+email notifications at High severity and above, with Auto-fix and Auto-republish
+off. Exact custom thresholds above are recommendations for a compatible
+external checker/log monitor, not claimed Replit UI controls. Uptime checks
+require a paid plan; assess existing entitlement before enabling anything.
+An external `/api/ready` check is needed because a root-only check can report
+success while initialization or the backend is unavailable.
+
+[Development URLs](https://docs.replit.com/core-concepts/project-editor/app-setup/development-urls)
+are temporary, depend on the active workspace and may change. Private preview
+and collaborator access may prevent external monitors from reaching the app;
+preserve access controls and use supported scoped development access tokens
+where needed. A stopped/sleeping workspace cannot provide dependable employee
+uptime, and a monitor cannot guarantee keeping it awake. No monitoring,
+production settings, preview privacy or deployment type is changed here.
+
 Run and publishing both use `npm start`. Running `node server.js` also delegates
 to the health listener before loading dependencies or initializing the database.
 Importing `server.js` still exports the app and database for isolated server tests.
