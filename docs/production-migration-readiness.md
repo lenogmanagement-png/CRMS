@@ -159,9 +159,17 @@ injected into the deployment automatically. The published CRM now stops at
    then **delete** `LENOG_MIGRATION_DATABASE_URL` from workspace Secrets.
 4. Production app secrets: add the 5 `CRM_EXPECTED_PRODUCTION_*` pins from the
    import report (keep Replit's `DATABASE_URL`), plus `SSO_*`.
-5. The Replit-provided credential is the database owner (no separate runtime
+5. Verified 2026-11-12 (read-only pre-inspection, exit 0): database `neondb`,
+   port 5432, PostgreSQL 16.15, 0 relations; client TLS 1.3 with the
+   certificate verified for the host (Neon's proxy terminates TLS, so the
+   server-side `pg_stat_ssl` shows false); durability mode `neon-safekeepers`
+   (`fsync=off` by Neon design, `synchronous_commit=on`,
+   `synchronous_standby_names=walproposer`, `neon.safekeepers` set). Any other
+   `fsync=off` server is still refused. Pins: `CRM_EXPECTED_PRODUCTION_HOST=`
+   the host above, `_PORT=5432`, `_DATABASE=neondb`.
+6. The Replit-provided credential is the database owner (no separate runtime
    role) — an accepted deviation from the least-privilege plan.
-6. **Every publish:** read "Generated migrations to apply to production
+7. **Every publish:** read "Generated migrations to apply to production
    database". Development has no tables, so any statement touching
    `crm_snapshot` or `crm_recovery_receipts` (e.g. `DROP TABLE`) must be
    **cancelled** — approving it deletes the CRM data and cannot be recalled.

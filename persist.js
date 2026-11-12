@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { configuration, connectionStatus, safeError, assertProductionConnection } = require('./persistence-config');
+const { configuration, connectionStatus, safeError, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL } = require('./persistence-config');
 const { digest, inspectDatabase, validateSnapshot } = require('./snapshot-validation');
 const config = configuration();
 const enabled = config.required;
@@ -67,7 +67,9 @@ async function remote(client, withData = false) {
       const identity = await client.query("SELECT current_database() AS name, pg_backend_pid() AS backend_pid, current_setting('fsync') AS fsync, current_setting('synchronous_commit') AS synchronous_commit, EXISTS(SELECT 1 FROM public.crm_recovery_receipts WHERE snapshot_sha256=$1) AS approved", [config.expectedReceipt]);
       if (writer && identity.rows[0]?.backend_pid !== writerPID) { writerLost = true; throw fault('CRM_PRODUCTION_LEASE_LOST'); }
       if (identity.rows[0]?.name !== config.expectedDatabase || !identity.rows[0]?.approved) throw fault('CRM_PRODUCTION_DATABASE_IDENTITY_MISMATCH');
-      if (identity.rows[0]?.fsync !== 'on' || !['on', 'remote_apply'].includes(identity.rows[0]?.synchronous_commit)) throw fault('CRM_DATABASE_DURABILITY_UNVERIFIED');
+      if (!assessDurability((await client.query(DURABILITY_SQL)).rows[0], config.host).ok) throw fault('CRM_DATABASE_DURABILITY_UNVERIFIED');
+      const transport = assessTransport(client, config.host);
+      if (!transport.ok) throw fault(transport.code);
     } catch (error) {
       throw fault(error.code?.startsWith('CRM_') ? error.code : 'CRM_PRODUCTION_DATABASE_UNVERIFIED');
     }

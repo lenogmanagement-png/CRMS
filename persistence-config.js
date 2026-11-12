@@ -36,6 +36,39 @@ function assertProductionConnection(config) {
   if (config.host !== config.expectedHost || config.port !== config.expectedPort || config.database !== config.expectedDatabase) fail('CRM_PRODUCTION_DATABASE_IDENTITY_MISMATCH');
 }
 
+// ── Durability ──────────────────────────────────────────────────────────────
+// Standard PostgreSQL: fsync=on and synchronous commit. The single exception
+// is Neon (the provider behind Replit's managed production database): its
+// compute node is stateless with fsync=off by design, and a commit is
+// acknowledged only after WAL reaches the replicated safekeepers. That is
+// accepted ONLY when every Neon signal is present; any other fsync=off server
+// is refused. Query: SELECT current_setting('fsync'), current_setting(
+// 'synchronous_commit'), current_setting('synchronous_standby_names'),
+// current_setting('neon.safekeepers', true)
+const DURABILITY_SQL = "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_commit') AS synchronous_commit, current_setting('full_page_writes') AS full_page_writes, current_setting('synchronous_standby_names') AS synchronous_standby_names, current_setting('neon.safekeepers', true) AS neon_safekeepers";
+function assessDurability(settings, host) {
+  const s = settings || {};
+  const syncCommit = ['on', 'remote_apply'].includes(s.synchronous_commit);
+  if (s.fsync === 'on' && syncCommit) return { ok: true, mode: 'local-fsync' };
+  const neonHost = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.neon\.tech$/i.test(host || '') && !/pooler/i.test(host || '');
+  if (neonHost && syncCommit && s.synchronous_standby_names === 'walproposer' && typeof s.neon_safekeepers === 'string' && s.neon_safekeepers.trim())
+    return { ok: true, mode: 'neon-safekeepers' };
+  return { ok: false, code: 'CRM_DATABASE_DURABILITY_UNVERIFIED' };
+}
+
+// ── Transport security ─────────────────────────────────────────────────────
+// Verified on the client side of the actual connection: managed providers
+// terminate TLS at a proxy, so the server's pg_stat_ssl cannot see it.
+// Loopback fixtures (tests) are the only exemption.
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+function assessTransport(client, host) {
+  const stream = client && client.connection && client.connection.stream;
+  const encrypted = !!(stream && stream.encrypted), verified = !!(stream && stream.encrypted && stream.authorized);
+  if (encrypted && verified) return { ok: true, encrypted, verified, protocol: stream.getProtocol ? stream.getProtocol() : null };
+  if (LOOPBACK.has(host)) return { ok: true, encrypted, verified, loopback: true };
+  return { ok: false, encrypted, verified, code: encrypted ? 'CRM_DATABASE_TLS_CERTIFICATE_UNVERIFIED' : 'CRM_DATABASE_TLS_NOT_IN_USE' };
+}
+
 function connectionStatus(config = configuration()) {
   return { production: config.production, selectedSource: config.source, selectedHost: config.host, provider: config.provider, valid: config.valid, databaseURLConfigured: config.databaseURLConfigured, snapshotOverrideConfigured: config.snapshotOverrideConfigured };
 }
@@ -45,4 +78,4 @@ function safeError(error) {
   return { code: /^[A-Z0-9_]{1,64}$/.test(error?.code || '') ? error.code : 'CRM_PERSISTENCE_ERROR' };
 }
 
-module.exports = { required, configuration, connectionStatus, safeError, assertProductionConnection };
+module.exports = { required, configuration, connectionStatus, safeError, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL };

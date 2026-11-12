@@ -52,9 +52,10 @@ test('destination inspection: refuses unsafe endpoints, requires empty, verifies
     assert.ok(!JSON.stringify([helium, pooled]).includes('u:p@'), 'credentials never printed');
   });
 
-  await t.test('pre: empty, durable target passes except TLS (local fixture has no TLS); occupied target blocks', async () => {
+  await t.test('pre: empty, durable loopback target passes; occupied target blocks', async () => {
     const r = await inspect({ phase: 'pre', connectionString: url('lenog_crm_production'), ...pins('lenog_crm_production') });
-    assert.deepEqual(r.blocking, ['CRM_TARGET_TLS_NOT_IN_USE']); assert.equal(r.facts.userRelations, 0); assert.equal(r.facts.fsync, 'on'); assert.equal(r.facts.readOnlySession, 'on');
+    assert.deepEqual(r.blocking, []); assert.equal(r.ready, true); assert.equal(r.facts.userRelations, 0); assert.equal(r.facts.fsync, 'on'); assert.equal(r.facts.durabilityMode, 'local-fsync');
+    assert.equal(r.facts.clientTLS.loopbackExempt, true); assert.equal(r.facts.readOnlySession, 'on');
     const occupied = await inspect({ phase: 'pre', connectionString: url('occupied'), ...pins('occupied') });
     assert.ok(occupied.blocking.includes('CRM_MIGRATION_TARGET_NOT_EMPTY'));
   });
@@ -64,7 +65,7 @@ test('destination inspection: refuses unsafe endpoints, requires empty, verifies
     const imported = await migrateSnapshot({ source, output: path.join(dir, 'import.json'), execute: true, approvedSHA256: approved, connectionString: url('lenog_crm_production'), ...pins('lenog_crm_production') });
     assert.equal(imported.status, 'IMPORTED');
     const ok = await inspect({ phase: 'post', connectionString: url('lenog_crm_production'), ...pins('lenog_crm_production'), source, approvedSHA256: approved });
-    assert.deepEqual(ok.blocking, ['CRM_TARGET_TLS_NOT_IN_USE']); assert.equal(ok.facts.snapshotVersion, '1'); assert.deepEqual(ok.facts.tableDifferences, []); assert.equal(ok.facts.committedSHA256, approved);
+    assert.deepEqual(ok.blocking, []); assert.equal(ok.facts.snapshotVersion, '1'); assert.deepEqual(ok.facts.tableDifferences, []); assert.equal(ok.facts.committedSHA256, approved);
     assert.ok((await inspect({ phase: 'post', connectionString: url('lenog_crm_production'), ...pins('lenog_crm_production'), source, approvedSHA256: '0'.repeat(64) })).blocking.includes('CRM_TARGET_RECEIPT_MISSING'));
     const c = new Client({ host: '127.0.0.1', port, user: 'fixture', database: 'lenog_crm_production' }); await c.connect();
     const before = sha((await c.query('SELECT data FROM public.crm_snapshot')).rows[0].data);

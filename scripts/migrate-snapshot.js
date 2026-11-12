@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
 const { validateSnapshot } = require('../snapshot-validation');
-const { configuration, assertProductionConnection, safeError } = require('../persistence-config');
+const { configuration, assertProductionConnection, safeError, assessDurability, assessTransport, DURABILITY_SQL } = require('../persistence-config');
 const { initializeApprovedSnapshot } = require('../snapshot-recovery');
 const fault = code => Object.assign(new Error(code), { code });
 
@@ -37,7 +37,9 @@ async function migrateSnapshot({ source, output, execute = false, approvedSHA256
       await client.query('BEGIN READ ONLY');
       const identity = (await client.query("SELECT current_database() AS name,current_setting('fsync') AS fsync,current_setting('synchronous_commit') AS synchronous_commit")).rows[0];
       if (identity.name !== expectedDatabase) throw fault('CRM_PRODUCTION_DATABASE_IDENTITY_MISMATCH');
-      if (identity.fsync !== 'on' || identity.synchronous_commit !== 'on') throw fault('CRM_DATABASE_DURABILITY_UNVERIFIED');
+      if (!assessDurability((await client.query(DURABILITY_SQL)).rows[0], config.host).ok) throw fault('CRM_DATABASE_DURABILITY_UNVERIFIED');
+      const transport = assessTransport(client, config.host);
+      if (!transport.ok) throw fault(transport.code);
       const objects = await client.query("SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','f','S') LIMIT 1");
       if (objects.rows.length) throw fault('CRM_MIGRATION_TARGET_NOT_EMPTY');
       await client.query('ROLLBACK');

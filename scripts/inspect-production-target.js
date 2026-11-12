@@ -17,7 +17,7 @@
 //   [--source approved.sqlite --approved-sha256 HEX]   (post only)
 const fs = require('node:fs');
 const { Client } = require('pg');
-const { configuration, safeError } = require('../persistence-config');
+const { configuration, safeError, assessDurability, assessTransport, DURABILITY_SQL } = require('../persistence-config');
 const { validateSnapshot } = require('../snapshot-validation');
 const crypto = require('node:crypto');
 
@@ -43,10 +43,14 @@ async function inspect({ phase, connectionString, expectedHost, expectedPort = '
     await client.connect();
     await client.query('BEGIN READ ONLY');
     const id = (await client.query("SELECT current_database() AS db, current_setting('server_version_num')::int AS version, current_setting('fsync') AS fsync, current_setting('synchronous_commit') AS sync, current_setting('full_page_writes') AS fpw, current_setting('transaction_read_only') AS ro, COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()), false) AS tls")).rows[0];
-    Object.assign(facts, { serverVersionNum: id.version, tls: id.tls, fsync: id.fsync, synchronousCommit: id.sync, fullPageWrites: id.fpw, readOnlySession: id.ro });
+    const durability = assessDurability((await client.query(DURABILITY_SQL)).rows[0], c.host);
+    const transport = assessTransport(client, c.host);
+    Object.assign(facts, { serverVersionNum: id.version, serverSideTLS: id.tls, clientTLS: { encrypted: transport.encrypted, certificateVerified: transport.verified, protocol: transport.protocol || null, loopbackExempt: !!transport.loopback },
+      fsync: id.fsync, synchronousCommit: id.sync, fullPageWrites: id.fpw, durabilityMode: durability.mode || null, readOnlySession: id.ro });
     if (id.db !== expectedDatabase) blocking.push('CRM_PRODUCTION_DATABASE_IDENTITY_MISMATCH');
-    if (!id.tls) blocking.push('CRM_TARGET_TLS_NOT_IN_USE');
-    if (id.fsync !== 'on' || id.fpw !== 'on' || !['on', 'remote_apply'].includes(id.sync)) blocking.push('CRM_DATABASE_DURABILITY_UNVERIFIED');
+    if (!transport.ok) blocking.push(transport.code);
+    if (!durability.ok) blocking.push(durability.code);
+    else if (durability.mode === 'local-fsync' && id.fpw !== 'on') blocking.push('CRM_DATABASE_DURABILITY_UNVERIFIED');
     if (id.version < 140000) warnings.push('CRM_TARGET_POSTGRES_OLDER_THAN_14');
     const relations = (await client.query("SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','f','S') ORDER BY 1,2")).rows;
     facts.userRelations = relations.length;
