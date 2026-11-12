@@ -137,6 +137,35 @@ Not performed: anything against a real production database (none exists).
 10. End the freeze **in production only**; announce that the workspace CRM is
     no longer the working system.
 
+## 5b. Replit-managed production database (provisioned 2026-11-12)
+
+Replit created the production database at publish. It is Replit-managed
+PostgreSQL on a Neon **direct** endpoint
+(`ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech`), separate from
+the development database (`helium`/`heliumdb`), and its `DATABASE_URL` is
+injected into the deployment automatically. The published CRM now stops at
+`CRM_PRODUCTION_DATABASE_UNVERIFIED` (identity pins not yet set) — correct.
+
+1. Make the connection available to the workspace **for the migration only**:
+   Secrets → add `LENOG_MIGRATION_DATABASE_URL` = the production `DATABASE_URL`
+   (copy from Publishing → Production app secrets). Never paste it into chat or files.
+2. Read-only identity and emptiness check (value never printed):
+   ```sh
+   replit secrets exec --keys LENOG_MIGRATION_DATABASE_URL -- node scripts/inspect-production-target.js \
+     --phase pre --connection-env LENOG_MIGRATION_DATABASE_URL \
+     --expected-host ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech --expected-port <port> --expected-database <name>
+   ```
+3. After Step 1 approvals: import and post-inspect the same way (§5 steps 4–5),
+   then **delete** `LENOG_MIGRATION_DATABASE_URL` from workspace Secrets.
+4. Production app secrets: add the 5 `CRM_EXPECTED_PRODUCTION_*` pins from the
+   import report (keep Replit's `DATABASE_URL`), plus `SSO_*`.
+5. The Replit-provided credential is the database owner (no separate runtime
+   role) — an accepted deviation from the least-privilege plan.
+6. **Every publish:** read "Generated migrations to apply to production
+   database". Development has no tables, so any statement touching
+   `crm_snapshot` or `crm_recovery_receipts` (e.g. `DROP TABLE`) must be
+   **cancelled** — approving it deletes the CRM data and cannot be recalled.
+
 ## 6. Rollback
 
 - Before live writes: stop the new deployment, keep the destination and
