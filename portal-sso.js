@@ -38,13 +38,17 @@ function safeUrl(value, problems, name, required) {
 
 function configuration(env = process.env) {
   const problems = [];
-  const mode = MODES.includes(env.CRM_AUTH_MODE) ? env.CRM_AUTH_MODE : 'legacy';
+  // Contract names (docs/crm-sso-contract.md) are primary; CRM_OIDC_* remain accepted.
+  const pick = (a, b) => env[a] || env[b] || '';
+  const ssoIssuer = pick('SSO_ISSUER', 'CRM_OIDC_ISSUER');
+  // Configuring the LENOG Portal OIDC client implies Portal-only sign-in.
+  const mode = MODES.includes(env.CRM_AUTH_MODE) ? env.CRM_AUTH_MODE : (env.SSO_ISSUER ? 'portal' : 'legacy');
   if (env.CRM_AUTH_MODE && !MODES.includes(env.CRM_AUTH_MODE)) problems.push('CRM_AUTH_MODE_INVALID');
   const sso = mode !== 'legacy';
   // Two supported Portal mechanisms; either or both may be configured:
   //   launch — Portal-signed JWT delivered by form POST (CRM_PORTAL_*)
   //   oidc   — OIDC authorization code + PKCE against the Portal IdP (CRM_OIDC_*)
-  const oidcRequested = sso && !!env.CRM_OIDC_ISSUER;
+  const oidcRequested = sso && !!ssoIssuer;
   const launchRequested = sso && (!oidcRequested || !!(env.CRM_PORTAL_ISSUER || env.CRM_PORTAL_AUDIENCE || env.CRM_PORTAL_JWT_SECRET || env.CRM_PORTAL_JWT_PUBLIC_KEY));
   const alg = env.CRM_PORTAL_JWT_ALG || 'HS256';
   if (launchRequested && !ALGS[alg]) problems.push('CRM_PORTAL_JWT_ALG_UNSUPPORTED');
@@ -60,7 +64,7 @@ function configuration(env = process.env) {
       if ((alg === 'RS256' && type !== 'rsa') || (alg === 'ES256' && type !== 'ec')) { key = null; problems.push('CRM_PORTAL_JWT_PUBLIC_KEY_TYPE_MISMATCH'); }
     } catch { problems.push('CRM_PORTAL_JWT_PUBLIC_KEY_INVALID'); }
   }
-  const sessionSecret = env.CRM_SESSION_SECRET || '';
+  const sessionSecret = env.CRM_SESSION_SECRET || env.SESSION_SECRET || '';
   if (sso && Buffer.byteLength(sessionSecret) < 32) problems.push('CRM_SESSION_SECRET_WEAK_OR_MISSING');
   const issuer = env.CRM_PORTAL_ISSUER || '';
   const audience = env.CRM_PORTAL_AUDIENCE || '';
@@ -68,22 +72,25 @@ function configuration(env = process.env) {
   if (launchRequested && !audience) problems.push('CRM_PORTAL_AUDIENCE_MISSING');
   let oidc = null;
   if (oidcRequested) {
-    const oidcIssuer = safeUrl(env.CRM_OIDC_ISSUER, problems, 'CRM_OIDC_ISSUER', true).replace(/\/$/, '') ? String(env.CRM_OIDC_ISSUER) : '';
+    // Issuer is compared exactly (no trailing-slash normalisation).
+    const oidcIssuer = safeUrl(ssoIssuer, problems, 'CRM_OIDC_ISSUER', true) ? ssoIssuer : '';
     const discoveryUrl = safeUrl(env.CRM_OIDC_DISCOVERY_URL, problems, 'CRM_OIDC_DISCOVERY_URL', false) || (oidcIssuer ? oidcIssuer.replace(/\/$/, '') + '/.well-known/openid-configuration' : '');
-    const redirectUri = safeUrl(env.CRM_OIDC_REDIRECT_URI, problems, 'CRM_OIDC_REDIRECT_URI', true);
-    if (redirectUri && new URL(redirectUri).pathname !== '/api/auth/oidc/callback') problems.push('CRM_OIDC_REDIRECT_URI_PATH_INVALID');
-    const clientId = env.CRM_OIDC_CLIENT_ID || '';
+    const redirectUri = safeUrl(pick('SSO_REDIRECT_URI', 'CRM_OIDC_REDIRECT_URI'), problems, 'CRM_OIDC_REDIRECT_URI', true);
+    if (redirectUri && new URL(redirectUri).pathname !== '/api/auth/lenog/callback') problems.push('CRM_OIDC_REDIRECT_URI_PATH_INVALID');
+    const clientId = pick('SSO_CLIENT_ID', 'CRM_OIDC_CLIENT_ID');
     if (!clientId) problems.push('CRM_OIDC_CLIENT_ID_MISSING');
-    const tokenAuth = env.CRM_OIDC_TOKEN_AUTH || (env.CRM_OIDC_CLIENT_SECRET ? 'client_secret_basic' : 'none');
-    if (!['client_secret_basic', 'client_secret_post', 'none'].includes(tokenAuth)) problems.push('CRM_OIDC_TOKEN_AUTH_INVALID');
-    if (tokenAuth !== 'none' && !env.CRM_OIDC_CLIENT_SECRET) problems.push('CRM_OIDC_CLIENT_SECRET_MISSING');
+    const clientSecret = pick('SSO_CLIENT_SECRET', 'CRM_OIDC_CLIENT_SECRET');
+    // The LENOG Portal registers confidential clients only.
+    const tokenAuth = env.CRM_OIDC_TOKEN_AUTH || 'client_secret_basic';
+    if (!['client_secret_basic', 'client_secret_post'].includes(tokenAuth)) problems.push('CRM_OIDC_TOKEN_AUTH_INVALID');
+    if (!clientSecret) problems.push('CRM_OIDC_CLIENT_SECRET_MISSING');
     const scopes = (env.CRM_OIDC_SCOPES || 'openid email profile').split(/\s+/).filter(Boolean);
     if (!scopes.includes('openid')) problems.push('CRM_OIDC_SCOPES_MISSING_OPENID');
-    oidc = { issuer: oidcIssuer, discoveryUrl, redirectUri, clientId, clientSecret: env.CRM_OIDC_CLIENT_SECRET || '', tokenAuth, scopes,
+    oidc = { issuer: oidcIssuer, discoveryUrl, redirectUri, clientId, clientSecret, tokenAuth, scopes,
       emailClaim: env.CRM_OIDC_EMAIL_CLAIM || 'email',
       postLogoutRedirectUri: safeUrl(env.CRM_OIDC_POST_LOGOUT_REDIRECT_URI, problems, 'CRM_OIDC_POST_LOGOUT_REDIRECT_URI', false) };
   }
-  const portalUrl = safeUrl(env.CRM_PORTAL_URL, problems, 'CRM_PORTAL_URL', sso);
+  const portalUrl = safeUrl(pick('SSO_PORTAL_URL', 'CRM_PORTAL_URL'), problems, 'CRM_PORTAL_URL', sso);
   const loginUrl = safeUrl(env.CRM_PORTAL_LOGIN_URL, problems, 'CRM_PORTAL_LOGIN_URL', false) || portalUrl;
   const logoutUrl = safeUrl(env.CRM_PORTAL_LOGOUT_URL, problems, 'CRM_PORTAL_LOGOUT_URL', false) || '';
   const int = (v, d, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : d; };

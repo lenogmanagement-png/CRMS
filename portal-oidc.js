@@ -2,11 +2,12 @@
 // OIDC authorization-code client for LENOG Portal sign-in (RFC 6749 + PKCE
 // RFC 7636 S256 + OpenID Connect Core). Used only when CRM_OIDC_ISSUER is set.
 //
-//   GET /api/auth/oidc/login     → 302 to the Portal authorize endpoint
-//   GET /api/auth/oidc/callback  → code exchange, ID token verification
+//   GET /api/auth/lenog/login     → 302 to the Portal authorize endpoint
+//   GET /api/auth/lenog/callback  → code exchange, ID token verification
+// Matches docs/crm-sso-contract.md (LENOG Portal / LOS OIDC provider).
 //
 // state, nonce and the PKCE verifier live in a short-lived, HMAC-signed,
-// HttpOnly cookie scoped to /api/auth/oidc. The ID token is verified against
+// HttpOnly cookie scoped to /api/auth/lenog. The ID token is verified against
 // the issuer's JWKS (RS256/ES256; HS256 only with a client secret), with
 // exact iss, aud/azp, exp/iat and nonce checks. Nonces are single use.
 const crypto = require('node:crypto');
@@ -69,9 +70,9 @@ function create(oidc, { sessionKey, now = () => Math.floor(Date.now() / 1000), f
     const url = new URL(d.authorization_endpoint);
     for (const [k, v] of Object.entries({ response_type: 'code', client_id: oidc.clientId, redirect_uri: oidc.redirectUri, scope: oidc.scopes.join(' '), state, nonce, code_challenge: challenge, code_challenge_method: 'S256' })) url.searchParams.set(k, v);
     const body = Buffer.from(JSON.stringify({ s: state, n: nonce, v: verifier, r: returnTo, exp: now() + STATE_TTL })).toString('base64url');
-    return { location: url.toString(), cookie: `${STATE_COOKIE}=${body}.${mac(body)}; Path=/api/auth/oidc; HttpOnly; Secure; SameSite=Lax; Max-Age=${STATE_TTL}` };
+    return { location: url.toString(), cookie: `${STATE_COOKIE}=${body}.${mac(body)}; Path=/api/auth/lenog; HttpOnly; Secure; SameSite=Lax; Max-Age=${STATE_TTL}` };
   }
-  const clearStateCookie = () => `${STATE_COOKIE}=; Path=/api/auth/oidc; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+  const clearStateCookie = () => `${STATE_COOKIE}=; Path=/api/auth/lenog; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
   function readState(req) {
     let raw = '';
@@ -89,6 +90,10 @@ function create(oidc, { sessionKey, now = () => Math.floor(Date.now() / 1000), f
     let header, claims; try { header = b64json(parts[0]); claims = b64json(parts[1]); } catch { fail('CRM_OIDC_ID_TOKEN_MALFORMED'); }
     const data = Buffer.from(parts[0] + '.' + parts[1]), sig = Buffer.from(parts[2], 'base64url');
     if (header.crit) fail('CRM_OIDC_ID_TOKEN_ALG_REJECTED');
+    // An access token (typ at+jwt) must never be accepted as an ID token.
+    if (header.typ != null && String(header.typ).toLowerCase() !== 'jwt') fail('CRM_OIDC_ID_TOKEN_TYPE_INVALID');
+    const advertised = (await discover()).id_token_signing_alg_values_supported;
+    if (Array.isArray(advertised) && !advertised.includes(header.alg)) fail('CRM_OIDC_ID_TOKEN_ALG_REJECTED');
     if (header.alg === 'HS256') {
       if (!oidc.clientSecret) fail('CRM_OIDC_ID_TOKEN_ALG_REJECTED');
       const expected = crypto.createHmac('sha256', oidc.clientSecret).update(data).digest();
@@ -114,13 +119,17 @@ function create(oidc, { sessionKey, now = () => Math.floor(Date.now() / 1000), f
     const email = String(claims[oidc.emailClaim] || '').trim().toLowerCase();
     if (!EMAIL_RE.test(email)) fail('CRM_OIDC_ID_TOKEN_EMAIL_MISSING');
     if (claims.email_verified === false) fail('CRM_OIDC_ID_TOKEN_EMAIL_UNVERIFIED');
-    return { email, sub: claims.sub == null ? null : String(claims.sub), exp: claims.exp };
+    if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) fail('CRM_OIDC_ID_TOKEN_SUB_MISSING');
+    return { email, sub: claims.sub, exp: claims.exp };
   }
 
   async function complete(req) {
-    if (req.query.error) fail('CRM_OIDC_AUTHORIZATION_DENIED');
+    if (req.query.error) fail(req.query.error === 'access_denied' ? 'CRM_OIDC_ACCESS_DENIED' : req.query.error === 'login_required' ? 'CRM_OIDC_LOGIN_REQUIRED' : 'CRM_OIDC_AUTHORIZATION_DENIED');
     const st = readState(req);
     if (typeof req.query.state !== 'string' || !safeEq(req.query.state, st.s)) fail('CRM_OIDC_STATE_MISMATCH');
+    const d0 = await discover();
+    // RFC 9207: the issuer identifies who answered (mix-up attack defence).
+    if (d0.authorization_response_iss_parameter_supported ? req.query.iss !== oidc.issuer : (req.query.iss != null && req.query.iss !== oidc.issuer)) fail('CRM_OIDC_RESPONSE_ISSUER_INVALID');
     if (typeof req.query.code !== 'string' || !req.query.code || req.query.code.length > 4096) fail('CRM_OIDC_CODE_MISSING');
     const d = await discover();
     const form = new URLSearchParams({ grant_type: 'authorization_code', code: req.query.code, redirect_uri: oidc.redirectUri, code_verifier: st.v, client_id: oidc.clientId });
@@ -128,6 +137,7 @@ function create(oidc, { sessionKey, now = () => Math.floor(Date.now() / 1000), f
     if (oidc.tokenAuth === 'client_secret_basic') headers.Authorization = 'Basic ' + Buffer.from(encodeURIComponent(oidc.clientId) + ':' + encodeURIComponent(oidc.clientSecret)).toString('base64');
     if (oidc.tokenAuth === 'client_secret_post') form.set('client_secret', oidc.clientSecret);
     const { status, data } = await getJSON(d.token_endpoint, { method: 'POST', headers, body: form.toString() });
+    if (status === 400 && data && data.error === 'invalid_grant') fail('CRM_OIDC_CODE_EXPIRED'); // 60 s single-use codes
     if (status !== 200 || !data || !data.id_token) fail('CRM_OIDC_TOKEN_EXCHANGE_FAILED');
     const identity = await verifyIdToken(data.id_token, st.n);
     return { identity, nonce: st.n, returnTo: st.r };

@@ -99,6 +99,23 @@ module.exports = function installAdmin(app, db) {
     isRevoked: (sid, t) => !!readAuthState(t).revoked[hashId(sid)],
   };
   const sso = require("./portal-sso").create(process.env, undefined, ssoStore);
+  // Portal account links (docs/crm-sso-contract.md: link by `sub` first, then
+  // lowercased email on the first sign-in only; store `sub`). Kept under a
+  // reserved kv_store key: no schema change, durable in the snapshot.
+  const SSO_LINKS_KEY = "lenog_crm_sso_links";
+  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY]);
+  const readLinks = () => { try { return JSON.parse((authState.get.get(SSO_LINKS_KEY) || {}).value || "{}").links || {}; } catch { return {}; } };
+  const linkIdentity = db.transaction((sub, email) => {
+    const links = readLinks();
+    if (links[sub]) return { email: links[sub].email, linked: false };
+    // A CRM account already linked to a different Portal identity is never re-linked by email.
+    if (Object.entries(links).some(([s, l]) => s !== sub && l.email === email)) return { conflict: true };
+    const row = q.getUser.get(email);
+    if (!row || !row.active) return { email, linked: false }; // access check below rejects it; nothing stored
+    links[sub] = { email, linkedAt: new Date().toISOString() };
+    authState.put.run(SSO_LINKS_KEY, JSON.stringify({ v: 1, links }), new Date().toISOString());
+    return { email, linked: true };
+  });
   const oidc = sso.config.configured && sso.config.oidc
     ? require("./portal-oidc").create(sso.config.oidc, { sessionKey: sso.config.sessionKey })
     : null;
@@ -199,7 +216,7 @@ module.exports = function installAdmin(app, db) {
     return res.status(401).json({
       error: expired ? "Your session has expired. Sign in again through the LENOG Portal." : "Sign in required",
       code,
-      ...(sso.config.sso && (oidc || sso.config.loginUrl) ? { loginUrl: oidc ? "/api/auth/oidc/login" : sso.config.loginUrl } : {}),
+      ...(sso.config.sso && (oidc || sso.config.loginUrl) ? { loginUrl: oidc ? "/api/auth/lenog/login" : sso.config.loginUrl } : {}),
     });
   };
   const requireUser = (req, res, next) => {
@@ -238,7 +255,7 @@ module.exports = function installAdmin(app, db) {
   // ── Auth ───────────────────────────────────────────────────────────────────
   app.get("/api/auth/status", (req, res) => {
     const info = sso.publicInfo();
-    if (info.portal) { info.portal.oidcLogin = oidc ? "/api/auth/oidc/login" : null; info.portal.launch = !!(sso.config.configured && sso.config.launchEnabled); }
+    if (info.portal) { info.portal.oidcLogin = oidc ? "/api/auth/lenog/login" : null; info.portal.launch = !!(sso.config.configured && sso.config.launchEnabled); }
     res.json({ setupRequired: sso.config.mode !== "portal" && setupAllowed && q.countUsers.get().n === 0, modules: MODULES, ...info });
   });
 
@@ -298,7 +315,7 @@ module.exports = function installAdmin(app, db) {
   // With a valid Portal session the IdP returns straight to the callback, so
   // the user sees no CRM or Portal sign-in screen. Failures render a static
   // page (never an automatic redirect), so no redirect loop is possible.
-  app.get("/api/auth/oidc/login", async (req, res) => {
+  app.get("/api/auth/lenog/login", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!sso.config.sso || !sso.config.oidc) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
     if (!oidc) return launchPage(res, 503, "Portal sign-in unavailable", "Portal sign-in is not fully configured on this CRM. Contact an administrator.");
@@ -311,7 +328,7 @@ module.exports = function installAdmin(app, db) {
       launchPage(res, 503, "Portal sign-in unavailable", "The LENOG Portal sign-in service could not be reached. Please try again shortly.");
     }
   });
-  app.get("/api/auth/oidc/callback", async (req, res) => {
+  app.get("/api/auth/lenog/callback", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     if (!oidc) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
@@ -323,17 +340,27 @@ module.exports = function installAdmin(app, db) {
     } catch (e) {
       console.error("crm:", JSON.stringify({ event: "oidc-rejected", code: e.code || "CRM_OIDC_ERROR" }));
       res.setHeader("Set-Cookie", clear);
-      const denied = e.code === "CRM_OIDC_AUTHORIZATION_DENIED";
-      return launchPage(res, e.code && e.code.startsWith("CRM_OIDC_STATE") ? 400 : 401, denied ? "Portal sign-in not completed" : "Sign-in not accepted",
-        denied ? "The LENOG Portal did not complete sign-in. Open the CRM again from the Portal." : "This sign-in attempt is invalid or has expired. Open the CRM again from the LENOG Portal.");
+      const pages = {
+        CRM_OIDC_ACCESS_DENIED: [403, "No access to LENOG CRM", "Your LENOG Portal account has not been given access to LENOG CRM. Ask a Portal administrator for access."],
+        CRM_OIDC_LOGIN_REQUIRED: [401, "Sign in to the LENOG Portal", "Sign in to the LENOG Portal first, then open LENOG CRM from your systems."],
+        CRM_OIDC_AUTHORIZATION_DENIED: [401, "Portal sign-in not completed", "The LENOG Portal did not complete sign-in. Open the CRM again from the Portal."],
+        CRM_OIDC_CODE_EXPIRED: [401, "Sign-in expired", "This sign-in took too long or was already used. Open LENOG CRM again from the Portal."],
+        CRM_OIDC_STATE_EXPIRED: [400, "Sign-in expired", "This sign-in attempt expired. Open LENOG CRM again from the Portal."],
+      };
+      const [status, title, message] = pages[e.code] || [e.code && e.code.startsWith("CRM_OIDC_STATE") ? 400 : 401, "Sign-in not accepted", "This sign-in attempt is invalid or has expired. Open the CRM again from the LENOG Portal."];
+      return launchPage(res, status, title, message);
     }
-    const row = q.getUser.get(result.identity.email);
-    if (!row || !row.active) {
+    const link = linkIdentity(result.identity.sub, result.identity.email);
+    const row = link.conflict ? null : q.getUser.get(link.email);
+    if (link.conflict || !row || !row.active) {
       res.setHeader("Set-Cookie", clear);
+      if (link.conflict) return launchPage(res, 403, "CRM account already linked", "This CRM account is linked to a different LENOG Portal identity. Contact a CRM administrator.");
       return launchPage(res, 403, row ? "CRM access disabled" : "No CRM access", row ? "Your CRM access has been disabled. Contact a CRM administrator." : "Your LENOG Portal account is not on the CRM access list. Ask a CRM administrator to add you.");
     }
     const user = toUser(row);
-    const { cookie } = sso.issueSession(result.identity);
+    // The session names the linked CRM account; roles come only from the CRM.
+    const { cookie } = sso.issueSession({ email: user.email, sub: result.identity.sub });
+    if (link.linked) log(user, "admin", "update", `${user.name} linked to ${sso.config.portalName} account (first sign-in)`);
     log(user, null, "login", `${user.name} signed in via ${sso.config.portalName}`);
     res.setHeader("Set-Cookie", [cookie, clear]);
     res.redirect(303, sso.safeReturnPath(result.returnTo));
@@ -466,7 +493,7 @@ module.exports = function installAdmin(app, db) {
   app.get("/api/store", (req, res) => {
     const data = {};
     for (const row of kvAll.all()) {
-      if (row.key === AUTH_STATE_KEY) continue; // internal security state, never sent to browsers
+      if (RESERVED_KEYS.has(row.key)) continue; // internal security state, never sent to browsers
       const meta = KEY_MODULE[row.key] || { module: "admin" };
       if (req.user.perms[meta.module].view) data[row.key] = require('./demo-record-policy').visibleValue(row.key, row.value);
     }
@@ -476,7 +503,7 @@ module.exports = function installAdmin(app, db) {
   // Registered before server.js's own /api/store handlers, so it runs first.
   function storeGuard(req, res, next) {
     const key = req.params.key;
-    if (key === AUTH_STATE_KEY) return res.status(403).json({ error: "This setting cannot be changed here" });
+    if (RESERVED_KEYS.has(key)) return res.status(403).json({ error: "This setting cannot be changed here" });
     const meta = KEY_MODULE[key] || { module: "admin", noun: "setting" };
     if (!req.user.perms[meta.module].edit)
       return res.status(403).json({ error: `No edit access to ${MODULE_LABEL[meta.module]}` });

@@ -23,13 +23,17 @@ test('complete production configuration passes without exposing values', () => {
 });
 
 test('OIDC-only Portal configuration passes the preflight', () => {
-  const env = { ...GOOD, CRM_PORTAL_JWT_SECRET: '', CRM_PORTAL_ISSUER: '', CRM_PORTAL_AUDIENCE: '', CRM_PORTAL_JWT_ALG: '',
-    CRM_OIDC_ISSUER: 'https://portal.example.test', CRM_OIDC_CLIENT_ID: 'lenog-crm', CRM_OIDC_CLIENT_SECRET: 'c'.repeat(40),
-    CRM_OIDC_REDIRECT_URI: 'https://lenog-crms.replit.app/api/auth/oidc/callback' };
+  // Exactly the docs/crm-sso-contract.md variables (+ SESSION_SECRET); CRM_AUTH_MODE derived.
+  const env = { ...GOOD, CRM_AUTH_MODE: '', CRM_PORTAL_JWT_SECRET: '', CRM_PORTAL_ISSUER: '', CRM_PORTAL_AUDIENCE: '', CRM_PORTAL_JWT_ALG: '', CRM_PORTAL_URL: '', CRM_SESSION_SECRET: '',
+    SESSION_SECRET: 'w'.repeat(40), SSO_ISSUER: 'https://lenog-operating-system.replit.app/api', SSO_CLIENT_ID: 'crm-client', SSO_CLIENT_SECRET: 'c'.repeat(40),
+    SSO_REDIRECT_URI: 'https://lenog-crms.replit.app/api/auth/lenog/callback', SSO_PORTAL_URL: 'https://lenog-operating-system.replit.app/app' };
   const r = quiet(() => check(env, VM));
-  assert.deepEqual(r.blocking, []); assert.ok(!JSON.stringify(r).includes('c'.repeat(40)));
-  const missing = quiet(() => check({ ...env, CRM_OIDC_CLIENT_ID: '' }, VM));
-  assert.ok(missing.blocking.includes('CRM_OIDC_CLIENT_ID_MISSING'));
+  assert.deepEqual(r.blocking, []); assert.deepEqual(r.warnings, []); assert.equal(r.authMode, 'portal');
+  assert.ok(!JSON.stringify(r).includes('c'.repeat(40)));
+  assert.ok(quiet(() => check({ ...env, SSO_CLIENT_ID: '' }, VM)).blocking.includes('CRM_OIDC_CLIENT_ID_MISSING'));
+  assert.ok(quiet(() => check({ ...env, SSO_CLIENT_SECRET: '' }, VM)).blocking.includes('CRM_OIDC_CLIENT_SECRET_MISSING'));
+  assert.ok(quiet(() => check({ ...env, SSO_REDIRECT_URI: 'https://x.replit.dev/api/auth/lenog/callback' }, VM)).warnings.includes('CRM_SSO_REDIRECT_URI_NOT_PRODUCTION_HOST'));
+  assert.ok(quiet(() => check({ ...env, CRM_PORTAL_ISSUER: 'i', CRM_PORTAL_AUDIENCE: 'a', CRM_PORTAL_JWT_SECRET: 'p'.repeat(40) }, VM)).warnings.includes('CRM_PORTAL_LAUNCH_TOKEN_ENABLED_CONTRACT_REQUIRES_DISABLED'));
 });
 
 test('current workspace-style configuration is reported with precise blocking codes', () => {

@@ -99,8 +99,9 @@ deployment type or production secrets here.
    non-empty targets; never creates databases.
 3. **Production secrets** (Deployments → production only): `DATABASE_URL`
    (runtime role), `CRM_EXPECTED_PRODUCTION_HOST/PORT/DATABASE/SNAPSHOT_SHA256/SCHEMA_SHA256`
-   from the import report; Portal SSO values (`docs/portal-sso-contract-crm.md` §6)
-   with `CRM_AUTH_MODE=hybrid`. Must be absent: `CRM_SNAPSHOT_DATABASE_URL`,
+   from the import report; Portal SSO: `SSO_ISSUER`, `SSO_CLIENT_ID`,
+   `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, `SSO_PORTAL_URL`, `SESSION_SECRET`
+   (see `docs/crm-sso-contract.md`). Must be absent: `CRM_SNAPSHOT_DATABASE_URL`,
    `CRM_RECOVERY_APPROVED_SHA256`, `CRM_ALLOW_INITIAL_SETUP`, `CRM_PORTAL_ALLOW_GET_LAUNCH`.
 4. **Deployment type.** Current: `cloudrun` (Autoscale). Required: one always-on
    instance (Reserved VM) — the CRM allows exactly one writer. Keep the same

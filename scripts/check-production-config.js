@@ -27,6 +27,8 @@ function check(env = process.env, replitConfig = readReplit()) {
   else if (sso.mode === 'hybrid') warnings.push('CRM_AUTH_MODE_HYBRID_TRUSTS_LEGACY_HEADER');
   for (const p of sso.problems) blocking.push(p);
   if (sso.allowGetLaunch) warnings.push('CRM_PORTAL_GET_LAUNCH_ENABLED_TOKENS_IN_URLS');
+  if (sso.oidc && sso.oidc.redirectUri && new URL(sso.oidc.redirectUri).host !== 'lenog-crms.replit.app') warnings.push('CRM_SSO_REDIRECT_URI_NOT_PRODUCTION_HOST');
+  if (sso.launchEnabled && sso.oidc) warnings.push('CRM_PORTAL_LAUNCH_TOKEN_ENABLED_CONTRACT_REQUIRES_DISABLED');
   if (sso.sso && env.CRM_SESSION_SECRET && env.CRM_SESSION_SECRET === env.CRM_PORTAL_JWT_SECRET) blocking.push('CRM_SESSION_SECRET_MUST_DIFFER_FROM_PORTAL_SECRET');
 
   const target = (replitConfig.match(/deploymentTarget\s*=\s*"([^"]+)"/) || [])[1] || 'unknown';
