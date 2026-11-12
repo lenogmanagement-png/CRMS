@@ -19,10 +19,11 @@ function approvedSnapshot(approval, validate, file = selectedFile) {
 // Called only after explicit approval of this exact frozen snapshot. All writes
 // are inside one transaction; existing records and unrelated databases are never
 // replaced. An existing snapshot always takes precedence over the recovery file.
-async function initializeApprovedSnapshot(pool, { approval, validate, file = selectedFile, host }) {
+async function initializeApprovedSnapshot(pool, { approval, validate, file = selectedFile, host, database, expectedHost }) {
   const data = approvedSnapshot(approval, validate, file);
   if (!data) return false;
-  if (host === 'helium') throw fault('CRM_RECOVERY_DEVELOPMENT_DATABASE_FORBIDDEN');
+  // Only an explicitly pinned Replit production database (never heliumdb) may be on `helium`.
+  if (require('./persistence-config').isDevelopmentDatabase({ host, database, expectedHost })) throw fault('CRM_RECOVERY_DEVELOPMENT_DATABASE_FORBIDDEN');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
