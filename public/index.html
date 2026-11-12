@@ -4,6 +4,7 @@
 <script src="/tender-performance-model.js"></script>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>LENOG Group CRM</title>
+<link rel="icon" type="image/png" href="/lenog-logo.png">
 <link rel="stylesheet" href="/equipment.css">
 <link rel="stylesheet" href="/bapteec-bom.css">
 <link rel="stylesheet" href="/bapteec-inquiry.css">
@@ -648,17 +649,21 @@ input,select,button,textarea{font-family:var(--font-sans)}
    Measured from ui-references/: sidebar #05392c, active pill ≈ white 14%,
    white 52px header with #e2e4e9 border, #f3f4f6 content. Layout only; the
    CRM's views, data and business styles are unchanged. */
-:root{--shell-sb-bg:#05392c;--shell-sb-w:224px;--shell-sb-rail:64px;--shell-hd-h:52px;--shell-hd-border:#e2e4e9;--shell-content:#f3f4f6;--shell-ink:#1f2937;--shell-muted:#6b7280}
+:root{--shell-sb-bg:#05392c;--shell-sb-w:236px;--shell-sb-rail:64px;--shell-hd-h:52px;--shell-hd-border:#e2e4e9;--shell-content:#f3f4f6;--shell-ink:#1f2937;--shell-muted:#6b7280}
 .crm{height:100vh;background:var(--shell-content)}
 .main{background:var(--shell-content)}
 /* Sidebar */
 .sidebar{width:var(--shell-sb-w);background:var(--shell-sb-bg);overflow-x:hidden;transition:width .18s ease;padding-bottom:12px}
-.sb-brand{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);min-height:var(--shell-hd-h);display:flex;align-items:center}
-.sb-logo{gap:10px;margin:0;min-width:0}
+.sb-brand{box-sizing:border-box;height:var(--shell-hd-h);padding:0 12px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;flex-shrink:0}
+/* Official LENOG logo (ui-references/Standardized Logo.png, unmodified). Height
+   44 px renders the mark at ~25 px, as in HSEMS; aspect ratio preserved. */
+.sb-logo-img{display:block;height:44px;width:auto;aspect-ratio:82/92;object-fit:contain;flex-shrink:0;image-rendering:auto}
+.adm-gate-logo{display:block;height:40px;width:auto;aspect-ratio:82/92;object-fit:contain;flex-shrink:0}
+.sb-logo{gap:8px;margin:0;min-width:0}
 .sb-logo-mark{width:30px;height:30px;border-radius:8px;font-size:12px;letter-spacing:.02em}
 .sb-titles{min-width:0}
 .sb-name{font-size:14.5px;font-weight:700;color:#fff;line-height:1.15;white-space:nowrap}
-.sb-tag{font-size:10.5px;color:rgba(255,255,255,.72);margin-top:2px;line-height:1.2}
+.sb-tag{font-size:10.5px;color:rgba(255,255,255,.72);margin-top:2px;line-height:1.2;white-space:nowrap}
 .nav-gl{font-size:10.5px;letter-spacing:.07em;color:rgba(255,255,255,.5);padding:16px 20px 6px;font-weight:600}
 .ni{margin:1px 10px;padding:8px 10px;gap:10px;border-radius:8px;border:1px solid transparent;font-size:13px;color:rgba(255,255,255,.86);transition:background .12s ease,color .12s ease}
 .ni:hover{background:rgba(255,255,255,.07);color:#fff}
@@ -698,7 +703,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 /* Desktop: collapse to an icon rail */
 @media (min-width:901px){
   .crm.sb-collapsed .sidebar{width:var(--shell-sb-rail)}
-  .crm.sb-collapsed .sb-brand{justify-content:center;padding:12px 0}
+  .crm.sb-collapsed .sb-brand{justify-content:center;padding:0}
   .crm.sb-collapsed .sb-titles,.crm.sb-collapsed .nav-gl{display:none}
   .crm.sb-collapsed .ni{font-size:0;gap:0;justify-content:center;padding:9px 0;margin:2px 10px}
   .crm.sb-collapsed .ni i{font-size:18px}
@@ -724,7 +729,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
 <div class="crm">
   <aside class="sidebar" id="app-sidebar" aria-label="CRM navigation">
-    <div class="sb-brand"><div class="sb-logo"><div class="sb-logo-mark" aria-hidden="true">LG</div><div class="sb-titles"><div class="sb-name">Lenog CRM</div><div class="sb-tag">Commercial Management System</div></div></div></div>
+    <div class="sb-brand"><div class="sb-logo"><img class="sb-logo-img" src="/lenog-logo.png" alt="LENOG" width="82" height="92" decoding="async"><div class="sb-titles"><div class="sb-name">LENOG Group</div><div class="sb-tag">Commercial Management System</div></div></div></div>
     <div class="nav-gl">Overview</div>
     <div class="ni active" data-v="dashboard"><i class="ti ti-layout-dashboard"></i>Dashboard</div>
     <div class="nav-gl">Shared resources</div>
@@ -5056,7 +5061,7 @@ async function showGate(){
   if(AUTH.authMode==='portal'){
     const g=document.createElement('div');g.className='adm-gate';
     g.innerHTML=`<div class="adm-gate-box">
-      <div class="adm-gate-brand"><div class="sb-logo-mark">LG</div><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
+      <div class="adm-gate-brand"><img class="adm-gate-logo" src="/lenog-logo.png" alt="LENOG" width="82" height="92"><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
       <h3>Sign in</h3>
       <p>The CRM uses ${esc(P.name||'LENOG Portal')} sign-in. Open the CRM from the Portal's Systems list, or use the button below.</p>
       ${portalBtn||'<p>Portal sign-in is not configured. Contact an administrator.</p>'}
@@ -5069,7 +5074,7 @@ async function showGate(){
   }
   const g=document.createElement('div');g.className='adm-gate';
   g.innerHTML=`<form class="adm-gate-box" id="adm-gate-form">
-    <div class="adm-gate-brand"><div class="sb-logo-mark">LG</div><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
+    <div class="adm-gate-brand"><img class="adm-gate-logo" src="/lenog-logo.png" alt="LENOG" width="82" height="92"><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
     <h3>${setup?'Set up administrator':'Sign in'}</h3>
     <p>${setup?'No users exist yet. You will be the first administrator and can then add everyone else under Admin → Access.':'Enter your work email. You need to be on the access list — ask an administrator if you are not.'}</p>
     ${setup?'<label for="adm-g-name">Full name</label><input class="adm-inp" id="adm-g-name" required autocomplete="name">':''}
