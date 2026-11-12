@@ -25,24 +25,12 @@ function configuration(env = process.env) {
     expectedDatabase: env.CRM_EXPECTED_PRODUCTION_DATABASE || '', expectedReceipt: env.CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256 || '', expectedSchema: env.CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256 || '' };
 }
 
-// The development database is `heliumdb` on Replit's internal `helium` host and
-// is always refused. Replit's own production database may also live on that
-// host; it is accepted ONLY when explicitly pinned (CRM_EXPECTED_PRODUCTION_HOST
-// =helium) and its name is not `heliumdb`. The database-name, schema and
-// approved-import receipt pins are still verified on connect, so the
-// development database can never pass.
-function isDevelopmentDatabase({ host, database, expectedHost }) {
-  if (database === 'heliumdb') return true;
-  if (/^helium\.?$/i.test(host || '')) return !(host === 'helium' && expectedHost === 'helium');
-  return false;
-}
-
 function assertProductionConnection(config) {
   const fail = code => { throw Object.assign(new Error(code), { code }); };
   if (!config.production) return;
   if (config.snapshotOverrideConfigured) fail('CRM_PRODUCTION_OVERRIDE_FORBIDDEN');
   if (config.routingOverrideConfigured) fail('CRM_PRODUCTION_CONNECTION_PARAMETERS_FORBIDDEN');
-  if (isDevelopmentDatabase(config)) fail('CRM_DEVELOPMENT_DATABASE_FORBIDDEN');
+  if (/^helium\.?$/i.test(config.host || '') || config.database === 'heliumdb') fail('CRM_DEVELOPMENT_DATABASE_FORBIDDEN');
   if (/pooler|pgbouncer/i.test(config.host || '')) fail('CRM_PRODUCTION_DIRECT_CONNECTION_REQUIRED');
   if (!config.expectedHost || !config.expectedDatabase || !/^[a-f0-9]{64}$/.test(config.expectedReceipt) || !/^[a-f0-9]{64}$/.test(config.expectedSchema)) fail('CRM_PRODUCTION_DATABASE_UNVERIFIED');
   if (config.host !== config.expectedHost || config.port !== config.expectedPort || config.database !== config.expectedDatabase) fail('CRM_PRODUCTION_DATABASE_IDENTITY_MISMATCH');
@@ -57,4 +45,4 @@ function safeError(error) {
   return { code: /^[A-Z0-9_]{1,64}$/.test(error?.code || '') ? error.code : 'CRM_PERSISTENCE_ERROR' };
 }
 
-module.exports = { required, configuration, connectionStatus, safeError, assertProductionConnection, isDevelopmentDatabase };
+module.exports = { required, configuration, connectionStatus, safeError, assertProductionConnection };

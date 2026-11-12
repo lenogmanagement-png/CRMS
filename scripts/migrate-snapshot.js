@@ -43,7 +43,7 @@ async function migrateSnapshot({ source, output, execute = false, approvedSHA256
       await client.query('ROLLBACK');
     } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
     const validate = data => validateSnapshot(data, { expectedSHA256: approvedSHA256, expectedManifest: manifest });
-    const initialized = await initializeApprovedSnapshot(pool, { file: source, approval: approvedSHA256, validate, host: config.host, database: config.database, expectedHost: config.expectedHost });
+    const initialized = await initializeApprovedSnapshot(pool, { file: source, approval: approvedSHA256, validate, host: config.host });
     if (!initialized) throw fault('CRM_MIGRATION_TARGET_NOT_EMPTY');
     const committed = (await pool.query('SELECT version,data FROM public.crm_snapshot WHERE id=1')).rows[0];
     const destination = validate(committed.data);

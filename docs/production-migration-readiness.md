@@ -137,31 +137,6 @@ Not performed: anything against a real production database (none exists).
 10. End the freeze **in production only**; announce that the workspace CRM is
     no longer the working system.
 
-## 5b. Replit-managed production database route (chosen)
-
-1. Publishing → Database settings: **Create production database = ON**;
-   **Set up production database with current development data = OFF**.
-2. Provisioning publish (approved): Replit creates the database only when
-   publishing. The CRM then starts, finds no verified snapshot and **fails
-   closed (503, no writes)**: nothing is initialised or copied. If the Publish
-   pane shows generated migration SQL, it must be empty; cancel if it is not.
-3. Publishing → Production app secrets → `DATABASE_URL`: note **host and
-   database name only**. Host `helium` with database `heliumdb` = development
-   → stop. Any other database name → continue. Pin it:
-   `CRM_EXPECTED_PRODUCTION_HOST=helium`, `CRM_EXPECTED_PRODUCTION_DATABASE=<name>`,
-   `CRM_EXPECTED_PRODUCTION_PORT=<port>`.
-4. Freeze, capture, approve, off-platform backup (§5 step 2), then from the
-   workspace shell with the production URL in `LENOG_MIGRATION_DATABASE_URL`
-   (shell only): pre-inspect → import → post-inspect (§5 steps 3–6; TLS is a
-   warning, not a block, on Replit's internal `helium` network).
-5. Add `CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256` / `_SCHEMA_SHA256` from the
-   import report and the `SSO_*` Secrets; `npm run check:production` = 0;
-   republish (approved). `/api/ready` must be 200.
-6. **Every later publish:** read "Generated migrations to apply to production
-   database". Development has no tables, so any statement touching
-   `crm_snapshot` or `crm_recovery_receipts` (e.g. `DROP TABLE`) must be
-   **cancelled** — approving it would delete the CRM data and cannot be recalled.
-
 ## 6. Rollback
 
 - Before live writes: stop the new deployment, keep the destination and
