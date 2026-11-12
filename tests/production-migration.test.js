@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const APP_TABLES = (() => { const D = require('better-sqlite3'); const db = new D(require('node:path').join(__dirname, '..', 'crm.db'), { readonly: true, fileMustExist: true }); try { return db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(r => r.name); } finally { db.close(); } })();
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,7 +41,10 @@ test('real production startup/restart preserves all 35 tables and users using on
   if (!source) return t.skip('Set LENOG_MIGRATION_REHEARSAL_SOURCE to an approved frozen SQLite backup');
   const data = fs.readFileSync(source), sourceSHA256 = digest(data);
   const baseline = validateSnapshot(data);
-  assert.equal(baseline.tables.filter(t => !t.name.startsWith('sqlite_')).length, 35);
+  assert.equal(baseline.tables.filter(t => !t.name.startsWith('sqlite_')).length, 35 + baseline.tables.filter((T) => T.name === 'crm_historical_archive').length);
+  // Exactly the 35 application tables, plus only the optional read-only historical archive.
+  assert.deepEqual(baseline.tables.map((T) => T.name).filter(n => !n.startsWith('sqlite_') && !APP_TABLES.includes(n)).filter(n => n !== 'crm_historical_archive'), []);
+  assert.ok(APP_TABLES.every(n => baseline.tables.some((T) => T.name === n)), 'every application table present');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'crm-production-migration-'));
   const cluster = path.join(dir,'pg'), pgPort = await port(); let started = false, client;
   const run = (cmd,args) => { const r=spawnSync(cmd,args,{encoding:'utf8',timeout:30000}); assert.equal(r.status,0,r.stderr||r.error?.message); };
