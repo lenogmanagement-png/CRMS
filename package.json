@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/check-deployment.js",
     "test": "node --test tests/*.test.js",
-    "start": "ADMIN_EMAILS=${ADMIN_EMAILS:-faiq@lenog.com.my} node start.js"
+    "start": "ADMIN_EMAILS=${ADMIN_EMAILS:-faiq@lenog.com.my} node start.js",
+    "check:production": "node scripts/check-production-config.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",

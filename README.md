@@ -319,6 +319,21 @@ the committed image and emits the required runtime pins. Existing targets and
 reports are never overwritten. If a connection fails during COMMIT, inspect the
 target; do not blindly retry an import.
 
+Before publishing, run the offline preflight with the candidate production
+environment loaded: `npm run check:production`. It evaluates the settings as a
+published deployment would (database URL shape and identity pins, forbidden
+recovery/setup/override flags, `CRM_AUTH_MODE=portal` and every Portal SSO
+value, deployment target) and prints only codes, never values. It opens no
+database and makes no network connection. Exit code 0 means no blocking codes.
+
+**Replit-managed production database caution.** Replit publishing generates
+SQL to make the production schema match development. The workspace development
+database is empty, so a Replit-managed production database holding
+`crm_snapshot`/`crm_recovery_receipts` could be proposed for `DROP TABLE` on a
+later publish. Prefer a dedicated external managed PostgreSQL (direct endpoint),
+which Replit's publish migrations do not manage, or review every generated
+publishing statement and refuse any drop.
+
 Before manual publishing approval, reconcile historical records, export and test
 an off-platform backup, verify the actual production target/receipt, and require
 healthy `/api/ready`, existing-user/permission checks, record/attachment checks
