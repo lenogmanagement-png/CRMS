@@ -757,9 +757,9 @@ Configuration (secrets via Replit Secrets, never committed):
 | `CRM_SESSION_TTL_SECONDS` | no | CRM session lifetime, 300–86400 (default 28800 = 8 h). |
 
 Launch contract: the Portal sends the user to
-`POST /api/auth/portal/launch` (form field `token`, preferred) or
-`GET /api/auth/portal/launch?token=…`, optionally with a same-origin relative
-`return_to`. Required claims: `iss`, `aud`, `exp`, `iat`, `jti` (single use),
+`POST /api/auth/portal/launch` (form field `token`), optionally with a
+same-origin relative `return_to`. Tokens in URLs are refused (`GET` → 405)
+unless `CRM_PORTAL_ALLOW_GET_LAUNCH=1` is explicitly set. Required claims: `iss`, `aud`, `exp`, `iat`, `jti` (single use),
 and the email claim; `nbf` and `sub` are honoured if present and
 `email_verified:false` is rejected. Unknown or disabled accounts get 403 with a
 Back to Portal link. Expired/revoked sessions return 401 with

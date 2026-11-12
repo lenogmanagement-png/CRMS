@@ -28,7 +28,7 @@ Verified in a real browser (cross-site auto-submitted form POST): exactly one
 | --- | --- |
 | Launch URL | `https://lenog-crms.replit.app/api/auth/portal/launch` |
 | Preferred method | `POST`, `application/x-www-form-urlencoded`, field `token` (token never appears in URLs, logs or Referer) |
-| Fallback method | `GET ?token=…` (supported; use only if the Portal cannot POST) |
+| Query-string tokens | **Refused by default** (`GET` → 405; a `?token=` on `POST` is ignored). `CRM_PORTAL_ALLOW_GET_LAUNCH=1` re-enables `GET ?token=` only if the Portal truly cannot POST — not recommended |
 | Optional field | `return_to` — same-origin relative path, e.g. `/`; anything else falls back to `/` |
 | Health | `GET /api/ready` → 200 `{"ready":true}` when usable; 503 otherwise |
 

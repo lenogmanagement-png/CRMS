@@ -209,8 +209,12 @@ test('portal mode: SSO links existing accounts, rejects unauthorized access, pre
     const silent = await request('/api/auth/login', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: admin.email, silent: true }) });
     assert.equal(silent.status, 200, 'page silent revalidation works with session');
     assert.equal((await request('/api/auth/portal/launch', launchForm(token))).status, 401, 'replay rejected');
-    const get = await request('/api/auth/portal/launch?token=' + jwt({ email: admin.email }) + '&return_to=' + encodeURIComponent('/?v=proposals'));
-    assert.equal(get.status, 303); assert.equal(get.headers.get('location'), '/?v=proposals');
+    const get = await request('/api/auth/portal/launch?token=' + jwt({ email: admin.email }));
+    assert.equal(get.status, 405, 'token in a URL refused by default'); assert.equal(get.headers.get('set-cookie'), null);
+    const viaQuery = await request('/api/auth/portal/launch?token=' + jwt({ email: admin.email }), launchForm(''));
+    assert.equal(viaQuery.status, 401, 'query-string token ignored on POST');
+    const ret = await request('/api/auth/portal/launch', launchForm(jwt({ email: admin.email }), { return_to: '/?v=proposals' }));
+    assert.equal(ret.status, 303); assert.equal(ret.headers.get('location'), '/?v=proposals');
   });
 
   await t.test('identity mismatch, cross-origin writes and forged cookies are rejected', async () => {
@@ -334,13 +338,19 @@ test('browser: Portal launch opens the CRM with Back to Portal; no session shows
   await page.addInitScript(() => {
     new MutationObserver(() => { if (document.querySelector('.adm-gate')) window.__GATE_SEEN__ = true; }).observe(document, { childList: true, subtree: true });
   });
-  const launchResponse = await page.goto(base + '/api/auth/portal/launch?token=' + jwt({ email: admin.email }));
-  assert.equal(launchResponse.request().redirectedFrom()?.url().includes('/api/auth/portal/launch'), true, 'single redirect from launch');
+  // The Portal page auto-submits the launch form (the supported delivery).
+  await page.route('https://portal.example.test/launch-crm', route => route.fulfill({ contentType: 'text/html',
+    body: `<form id="f" method="post" action="${base}/api/auth/portal/launch"><input type="hidden" name="token" value="${jwt({ email: admin.email })}"></form><script>document.getElementById('f').submit()</script>` }));
+  const landed = page.waitForResponse(r => r.url() === base + '/' && r.request().resourceType() === 'document');
+  await page.goto('https://portal.example.test/launch-crm');
+  const launchResponse = await landed;
+  assert.equal(launchResponse.request().redirectedFrom()?.method(), 'POST', 'single redirect from the POST launch');
+  assert.ok(launchResponse.request().redirectedFrom().url().endsWith('/api/auth/portal/launch'), 'no token in the launch URL');
   assert.equal(launchResponse.request().redirectedFrom().redirectedFrom(), null, 'no redirect chain');
   assert.equal(new URL(page.url()).pathname, '/');
   await page.waitForTimeout(1500);
-  assert.deepEqual(navs, ['/'], 'one navigation, no reloads or bounces');
-  assert.deepEqual(portalHits, [], 'no round-trip to the Portal during normal launch');
+  assert.deepEqual(navs, ['/launch-crm', '/'], 'Portal page then dashboard; no reloads or bounces');
+  assert.deepEqual(portalHits.filter(u => !u.endsWith('/launch-crm')), [], 'no round-trip to the Portal after launch');
   assert.equal(await page.evaluate(() => !!window.__GATE_SEEN__), false, 'no intermediate sign-in screen');
   await page.waitForSelector('#lenog-back-portal', { timeout: 15000 });
   assert.equal(await page.getAttribute('#lenog-back-portal', 'href'), 'https://portal.example.test/');

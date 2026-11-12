@@ -71,6 +71,8 @@ function configuration(env = process.env) {
     emailClaim: env.CRM_PORTAL_EMAIL_CLAIM || 'email',
     tokenMaxAge: int(env.CRM_PORTAL_TOKEN_MAX_AGE_SECONDS, 300, 30, 900),
     sessionTtl: int(env.CRM_SESSION_TTL_SECONDS, 28800, 300, 86400),
+    // Tokens in URLs leak into history, logs and Referer: POST only by default.
+    allowGetLaunch: env.CRM_PORTAL_ALLOW_GET_LAUNCH === '1',
     sessionKey: sessionSecret ? crypto.createHash('sha256').update('lenog-crm-session\0' + sessionSecret).digest() : null,
     problems,
     configured: sso && problems.length === 0,

@@ -49,4 +49,5 @@ test('each unsafe or missing production setting blocks', () => {
   }
   const hybrid = quiet(() => check({ ...GOOD, CRM_AUTH_MODE: 'hybrid' }, VM));
   assert.ok(hybrid.warnings.includes('CRM_AUTH_MODE_HYBRID_TRUSTS_LEGACY_HEADER'));
+  assert.ok(quiet(() => check({ ...GOOD, CRM_PORTAL_ALLOW_GET_LAUNCH: '1' }, VM)).warnings.includes('CRM_PORTAL_GET_LAUNCH_ENABLED_TOKENS_IN_URLS'));
 });

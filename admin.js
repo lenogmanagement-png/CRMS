@@ -263,7 +263,11 @@ module.exports = function installAdmin(app, db) {
     res.setHeader("Referrer-Policy", "no-referrer");
     if (!sso.config.sso) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
     if (!sso.config.configured) return launchPage(res, 503, "Portal sign-in unavailable", "Portal sign-in is not fully configured on this CRM. Contact an administrator.");
-    const token = (req.body && req.body.token) || req.query.token;
+    // Form POST body only by default; a token in the query string is ignored
+    // on POST and refused on GET unless CRM_PORTAL_ALLOW_GET_LAUNCH=1.
+    if (req.method === "GET" && !sso.config.allowGetLaunch)
+      return launchPage(res.set("Allow", "POST"), 405, "Open the CRM from the LENOG Portal", "This sign-in link must be opened from the LENOG Portal.");
+    const token = req.method === "POST" ? req.body && req.body.token : req.query.token;
     let identity;
     try { identity = sso.verifyLaunchToken(token); }
     catch (e) {
@@ -278,7 +282,7 @@ module.exports = function installAdmin(app, db) {
     log(user, null, "login", `${user.name} signed in via ${sso.config.portalName}`);
     res.setHeader("Set-Cookie", cookie);
     res.setHeader("Cache-Control", "no-store");
-    res.redirect(303, sso.safeReturnPath((req.body && req.body.return_to) || req.query.return_to));
+    res.redirect(303, sso.safeReturnPath(req.method === "POST" ? req.body && req.body.return_to : req.query.return_to));
   }
   app.post("/api/auth/portal/launch", launchBody, launch);
   app.get("/api/auth/portal/launch", launch);
