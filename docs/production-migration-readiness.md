@@ -1,127 +1,148 @@
-# LENOG CRM — production migration readiness (prepared 2026-11-12)
+# LENOG CRM — production database readiness and migration procedure
 
-Status: **source prepared and verified; NOT migrated.** No production database
-exists yet, nothing has been imported, published or reconfigured. This file
-holds no record contents or secrets. Detailed procedure, roles and grants:
-`backups/production-recovery-2026-11-10T07-46-36Z-readiness/CONTROLLED-PRODUCTION-MIGRATION.txt`.
+Status (2026-11-12): **source captured and verified; destination not
+provisioned; NOT migrated, NOT published.** Inventory and checksums:
+`docs/production-database-inventory.md`. Background on roles, grants and
+rollback: `backups/production-recovery-2026-11-10T07-46-36Z-readiness/CONTROLLED-PRODUCTION-MIGRATION.txt`.
+This file holds no record contents or secrets.
 
-## 0. Live-use finding
+## 0. Live-use finding (blocking)
 
-The workspace (development) CRM is in active business use: at 01:29–01:30
-UTC on 2026-11-12 an access-listed user imported trading quotes (1,869 →
-2,389; 1 import, 26 updates, 2 creates audited). Any capture is therefore
-stale as soon as staff edit again. A short, announced write freeze is
-mandatory before the final capture, and edits must not continue in the
-workspace after cutover (or they will be missing from production).
+The workspace (development) CRM is in daily business use. On 2026-11-12
+staff imported trading quotes (01:29–01:30 UTC; 1,869 → 2,389) and customer
+PO / PO-monitoring data (01:43–02:00 UTC; 278 → 306 and 749 → 802). Every
+capture goes stale at the next edit. An **announced write freeze** is
+mandatory for the final capture, and after cutover staff must work only in
+production (later workspace edits would not reach production).
 
-## 1. Sources (private, git-ignored, workspace only)
+## 1. Architecture (unchanged)
 
-Folder: `backups/production-recovery-2026-11-12T01-38-16Z-candidate/` (current). The earlier
-`…00-58-21Z-candidate/` is retained but **stale** (see §0).
+The CRM runs on SQLite inside the container; one PostgreSQL row
+(`public.crm_snapshot`) holds the durable image, with an initialization
+receipt (`public.crm_recovery_receipts`). Production refuses to start without
+a verified snapshot, refuses the development database (`helium`/`heliumdb`),
+pooled endpoints and routing overrides, and allows one writer at a time.
 
-| File | SHA-256 | Purpose |
-| --- | --- | --- |
-| `lenog-crm-2026-11-12T01-38-16Z.sqlite` | `cac5fbd9310b0383ff7d3579fbbcc563a21802a3297b56267b7c2de106eb671c` | Consistent copy of live `crm.db` at 01:38 UTC (identical content) |
-| `lenog-crm-with-archive-2026-11-12T01-38-16Z.sqlite` | `e3c10dd110b11e84b8f6af782a5de8b1d414ec26e60d6554036cc2eaf3908d1a` | **Recommended migration source** (pending freeze/recapture): the copy + `crm_historical_archive` |
-| `*.sha256`, `*.manifest.json`, `offline-manifest*.json`, `source-inventory.json` | — | Checksums, build manifest, offline import plans, cross-source inventory |
+## 2. Current source (private, git-ignored)
 
-Other preserved copies (unchanged): pre-proposal-removal backup
-`backups/proposal-cleanup-2026-11-12T00-30-08-540303Z/`, 11-10 readiness and
-recovery bundles, 10-26 archive, 10-15 equipment-rate archive.
+Folder `backups/production-recovery-2026-11-12T02-13-11Z-candidate/`:
 
-## 2. What the recommended source contains
+| File | SHA-256 |
+| --- | --- |
+| `lenog-crm-2026-11-12T02-13-11Z.sqlite` (capture of live `crm.db`) | `a3325a06f64c3490d734a49d2e2966a9de6bac3596a58544b73450572b065209` |
+| `lenog-crm-with-archive-2026-11-12T02-13-11Z.sqlite` (**migration source**) | `7de84cec5adc67e866551b7dfbb9f5cbacc841620f3160477df797ed3a10834f` |
 
-Live application data (35 tables, identical to `crm.db`; all IDs, statuses,
-relationships and audit rows unchanged): clients 10, contacts 8,
-opportunities 1 (OPP-022), proposals 0, tenders 55 (legacy table 45),
-trading quotations 2,389 (legacy trading_deals table 1,869), visits 12, customer POs 278,
-supplier POs 588, PO monitoring 749, BAPTEEC BOM 936 / inquiry 169,
-SWEC codes 228, users 4 (4 active, 3 admin, permissions unchanged), audit 116.
+Valid only while no CRM edits happen after 02:13 UTC; otherwise recapture
+(§5 step 2). Earlier candidates (00:58, 01:38) are retained and stale; they
+contain no records missing from the current capture. Other preserved copies:
+pre-proposal-removal backup, 11-10 readiness/recovery bundles, 10-26 archive,
+10-15 equipment-rate archive.
 
-Historical archive (`crm_historical_archive`, 229 rows, read-only records):
+Contents: all 35 application tables identical to live `crm.db` (IDs,
+statuses, relationships, users/permissions, audit unchanged) plus the
+read-only `crm_historical_archive` (229 rows: 10 historical opportunities
+OPP-006…020 and the OPP-021 draft with original statuses; equipment-rate
+archive 2 imports / 92 items / 124 versions, BLOBs byte-for-byte). Nothing
+archived is placed in live collections or tables. Not re-added: 5 dummy
+proposals removed with approval on 11-12 (backup retained).
 
-| Kind | Rows | Source |
-| --- | --- | --- |
-| opportunity | 10 (OPP-006, 008, 009, 011, 014, 015, 016, 018, 019, 020) | 10-26 archive |
-| opportunity-draft | 1 (OPP-021) | preserved draft |
-| equipment-rate imports / items / versions | 2 / 92 / 124 | 10-15 equipment archive |
+## 3. Verification performed (workspace / isolated — not production)
 
-Each row keeps the original identifier, status and full record JSON (with a
-per-row SHA-256), source file and source checksum; workbook BLOBs are stored
-byte-for-byte. Archived opportunities are **not** in the live opportunities
-collection and archived rates are **not** in the live rate tables, so nothing
-historical becomes active. There is no UI for the archive yet; it is queryable
-by administrators in the database.
+- Capture identical to live `crm.db` table by table; integrity `ok`; 0 FK
+  violations (8 declared); restore into a fresh file identical.
+- Archive rows match the 11-10 reconciliation list field by field; BLOBs
+  byte-identical; CRM snapshot validator accepts the file (37 tables).
+- **Full procedure dry run on isolated, disposable PostgreSQL 16** with the
+  real migration source: pre-inspection (empty, durable; only TLS flagged —
+  the local fixture has no TLS) → approved `--execute` import →
+  post-inspection (version 1, 37 tables, 0 table differences, committed image
+  = approved SHA-256) → repeat import refused (`CRM_MIGRATION_TARGET_NOT_EMPTY`).
+- Production rehearsals (crash, redeploy, reconnection, single-writer
+  handover, restart) on isolated PostgreSQL with this source: pass.
+- `scripts/inspect-production-target.js` refuses the workspace
+  `DATABASE_URL` (`CRM_DEVELOPMENT_DATABASE_FORBIDDEN`) **without connecting**.
 
-Deliberately not re-added: 5 dummy proposals PRO-2025-029/035/039/043/047
-(removal approved 2026-11-12; pre-removal backup retained). The equipment
-archive's 2 audit rows are already in live `activity_log` (IDs 38, 42).
+Not performed: anything against a real production database (none exists).
 
-## 3. Verification performed (workspace, simulated production)
+## 4. Approvals required
 
-- Integrity `ok`, 0 foreign-key violations (8 declared), CRM snapshot validator accepts.
-- Independent field-by-field comparison of all 229 archive rows against the
-  11-10 reconciliation list: all match; workbook BLOBs byte-identical.
-- All 35 base tables hash-identical to live `crm.db`.
-- Restore test (SQLite online backup → fresh file): identical, table by table.
-- Production rehearsals on isolated disposable PostgreSQL (crash, redeploy,
-  reconnection, single-writer handover, restart): 10/10 on the 01:38
-  archive-inclusive source (and on the earlier sources).
-- Offline import plan generated (`PLANNED`, no database created).
+1. Dataset: live data + the 229 archived historical records; dummy proposals stay removed.
+2. Write-freeze window and owner.
+3. Final migration source approved by its SHA-256 (after §5 step 2).
+4. Off-platform backup verified (downloaded, checksum checked, restored once).
+5. Destination provisioned and identified (host, port, database), with backup/PITR; cost approved.
+6. Single always-on instance (Reserved VM); cost approved.
+7. Manual publishing approval.
 
-Not yet performed (requires the real destination): actual import, read-only
-verification of the committed production image, production `/api/ready`.
+## 5. Exact procedure (operator; each step only after its approval)
 
-## 4. Approvals required before migration
+1. **Provision** (Replit UI or external provider console — not possible from
+   the workspace): an EMPTY dedicated PostgreSQL 16 database
+   `lenog_crm_production`, **direct TLS endpoint** (not a pooler), PITR/backups
+   on, separate migration and runtime roles (runtime: CONNECT, USAGE,
+   SELECT/UPDATE on `crm_snapshot`, SELECT on `crm_recovery_receipts`).
+   Recommended: an external managed provider — Replit's publish step
+   generates SQL to make a Replit-managed production schema match the (empty)
+   development database and could propose dropping the snapshot tables. If a
+   Replit-managed database is used, refuse every generated `DROP`.
+2. **Freeze and capture** (≈2 minutes, workspace shell):
+   ```sh
+   TS=$(date -u +%Y-%m-%dT%H-%M-%SZ); D=backups/production-recovery-$TS-final; mkdir -m 700 $D
+   node -e 'const D=require("better-sqlite3");const s=new D("crm.db",{readonly:true});s.backup(process.argv[1]).then(()=>{s.close();const b=new D(process.argv[1]);b.pragma("journal_mode = DELETE");b.close()})' $D/lenog-crm-$TS.sqlite
+   H=backups/production-recovery-2026-11-10T07-46-36Z-readiness/historical
+   node scripts/build-archive-migration-source.js --base $D/lenog-crm-$TS.sqlite \
+     --opportunities backups/crm-before-tender-new-only-2026-10-26T08-37-50-193Z.db \
+     --equipment backups/equipment-rates-2026-10-15T00-35-41-393Z/equipment-rates.sqlite \
+     --draft $H/OPP-021-preserved.json --output $PWD/$D/lenog-crm-with-archive-$TS.sqlite
+   (cd $D && sha256sum *.sqlite > SHA256SUMS && cat SHA256SUMS)
+   ```
+   Approve the `-with-archive-` file by its SHA-256. Download it with
+   `SHA256SUMS` off-platform; verify and restore once.
+3. **Pre-inspect** (read-only). Supply the migration role only in this shell:
+   `export LENOG_MIGRATION_DATABASE_URL=…` (never in `DATABASE_URL`, files or chat).
+   ```sh
+   node scripts/inspect-production-target.js --phase pre --connection-env LENOG_MIGRATION_DATABASE_URL \
+     --expected-host <host> --expected-port <port> --expected-database lenog_crm_production
+   ```
+   Must exit 0 (empty, TLS, durable, identity matches).
+4. **Import** (once):
+   ```sh
+   node scripts/migrate-snapshot.js --execute --source <approved file> --approved-sha256 <sha> \
+     --connection-env LENOG_MIGRATION_DATABASE_URL --expected-host <host> --expected-port <port> \
+     --expected-database lenog_crm_production --output <new report path>
+   ```
+   Stdout shows `status` only; the **report file** holds `destinationSHA256`
+   and `runtimePins`. If the connection drops near COMMIT, run step 5 — never
+   retry blindly (the tool refuses non-empty targets).
+5. **Post-inspect** (read-only): as step 3 with `--phase post --source
+   <approved file> --approved-sha256 <sha>`. Must exit 0: version 1, receipt
+   present, committed image = approved SHA-256, 0 table differences.
+6. **Clean up**: `unset LENOG_MIGRATION_DATABASE_URL`; revoke or rotate the
+   migration role's password; keep the report file private.
+7. **Production Secrets** (Deployments, production only):
+   - `DATABASE_URL` = runtime role, direct TLS endpoint
+   - `CRM_EXPECTED_PRODUCTION_HOST`, `_PORT`, `_DATABASE`, `_SNAPSHOT_SHA256`, `_SCHEMA_SHA256` = `runtimePins` from the report
+   - SSO: `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, `SSO_PORTAL_URL`, `SESSION_SECRET` (`docs/crm-sso-contract.md`)
+   - Must be **absent**: `CRM_SNAPSHOT_DATABASE_URL`, `CRM_RECOVERY_APPROVED_SHA256`,
+     `CRM_ALLOW_INITIAL_SETUP`, `CRM_PERSIST=0`, `CRM_PORTAL_ALLOW_GET_LAUNCH`, `LENOG_MIGRATION_DATABASE_URL`
+   - Leave the workspace (development) `DATABASE_URL` unchanged.
+8. **Deployment**: single always-on instance (Reserved VM), same project and
+   URL `https://lenog-crms.replit.app/`; build `npm ci --omit=dev --no-audit
+   --no-fund && npm run build`; run `npm start`; port 5000; health `/api/ready`.
+   `npm run check:production` with the production values must exit 0.
+9. **Publish** (approved), then verify: `/api/ready` 200 with healthy
+   persistence; counts in `docs/production-database-inventory.md`;
+   users/permissions; customer/supplier POs, quotations, tenders, workbook
+   downloads; a controlled restart; LOS pilot sign-in (contract §6).
+10. End the freeze **in production only**; announce that the workspace CRM is
+    no longer the working system.
 
-1. Freeze CRM edits, recapture, rebuild with
-   `scripts/build-archive-migration-source.js`, and approve that final file by
-   its SHA-256. The 01:38 file above is only valid if no edits happen after it.
-2. Off-platform copy: download the source + `.sha256`, verify, restore once.
-3. Destination provisioned and identified (below).
+## 6. Rollback
 
-## 5. Replit / database configuration (manual, may incur cost — needs approval)
-
-Not possible from the workspace: there is no Replit CLI/API for provisioning,
-deployment type or production secrets here.
-
-1. **Database.** Recommended: a dedicated external managed PostgreSQL 16 with a
-   direct (non-pooled) TLS endpoint, point-in-time restore, separate migration
-   and runtime roles, database name e.g. `lenog_crm_production`. Replit's
-   publish step does not manage external databases. If a Replit-managed
-   production database is used instead, review every publish-time SQL
-   statement and refuse any `DROP` (the development database is empty, so a
-   schema diff could target the snapshot tables).
-2. **Import** (runbook steps 8–10): `node scripts/migrate-snapshot.js --execute
-   --source <final approved file> --approved-sha256 <its SHA-256> --connection-env
-   LENOG_MIGRATION_DATABASE_URL --expected-host … --expected-port …
-   --expected-database lenog_crm_production --output <new report>`. Refuses
-   non-empty targets; never creates databases.
-3. **Production secrets** (Deployments → production only): `DATABASE_URL`
-   (runtime role), `CRM_EXPECTED_PRODUCTION_HOST/PORT/DATABASE/SNAPSHOT_SHA256/SCHEMA_SHA256`
-   from the import report; Portal SSO: `SSO_ISSUER`, `SSO_CLIENT_ID`,
-   `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, `SSO_PORTAL_URL`, `SESSION_SECRET`
-   (see `docs/crm-sso-contract.md`). Must be absent: `CRM_SNAPSHOT_DATABASE_URL`,
-   `CRM_RECOVERY_APPROVED_SHA256`, `CRM_ALLOW_INITIAL_SETUP`, `CRM_PORTAL_ALLOW_GET_LAUNCH`.
-4. **Deployment type.** Current: `cloudrun` (Autoscale). Required: one always-on
-   instance (Reserved VM) — the CRM allows exactly one writer. Keep the same
-   project and `https://lenog-crms.replit.app/`. Build `npm ci --omit=dev
-   --no-audit --no-fund && npm run build`, run `npm start`, port 5000.
-5. `npm run check:production` with the production values must exit 0.
-
-## 6. Cutover and verification
-
-Freeze edits → final capture if anything changed → import → read-only verify →
-set secrets → publish (approved) → `/api/ready` 200 → check users/permissions,
-counts above, customer/supplier POs, quotations, tenders, workbook downloads →
-fresh-container restart → Portal pilot launch → `CRM_AUTH_MODE=portal`.
-
-## 7. Rollback
-
-- Before live writes: stop the new deployment; keep the destination and logs;
-  revert configuration. The workspace `crm.db` and all backups stay untouched.
+- Before live writes: stop the new deployment, keep the destination and
+  logs, revert configuration. Workspace `crm.db` and all backups untouched.
 - After live writes: freeze/drain; export the **latest** production snapshot
   first; prefer a code-only rollback against that latest data. Never restore
-  the 11-12 source over newer records. If needed, restore/PITR into a separate
-  recovery database, reconcile, and get approval before switching.
-- Keep the public URL unchanged throughout.
+  an older capture over newer records. If needed, restore/PITR into a
+  separate recovery database, reconcile, approve, then switch.
+- The public URL stays unchanged throughout.
