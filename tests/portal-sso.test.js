@@ -354,7 +354,9 @@ test('browser: Portal launch opens the CRM with Back to Portal; no session shows
   assert.equal(await page.evaluate(() => !!window.__GATE_SEEN__), false, 'no intermediate sign-in screen');
   await page.waitForSelector('#lenog-back-portal', { timeout: 15000 });
   assert.equal(await page.getAttribute('#lenog-back-portal', 'href'), 'https://portal.example.test/');
-  assert.match(await page.textContent('#lenog-back-portal'), /Back to LENOG Portal/);
+  assert.equal((await page.textContent('#lenog-back-portal')).trim(), 'Home', 'standard shell Home button');
+  assert.match(await page.getAttribute('#lenog-back-portal', 'title'), /Back to LENOG Portal/);
+  assert.equal(await page.getAttribute('#lenog-back-portal', 'target'), null, 'same tab');
   assert.equal(await page.locator('.adm-gate').count(), 0, 'signed in, no gate');
   const user = await page.evaluate(() => window.__LENOG_USER__ && window.__LENOG_USER__.email);
   assert.equal(user, admin.email);

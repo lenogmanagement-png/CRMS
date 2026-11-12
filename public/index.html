@@ -643,13 +643,88 @@ input,select,button,textarea{font-family:var(--font-sans)}
 .mom-card-badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-top:3px;width:fit-content}
 </style>
 <link rel="stylesheet" href="/tender-import.css">
+<style id="lenog-shell">
+/* ── LENOG Portal standard application shell (HRMS / HSEMS / TMS) ─────────
+   Measured from ui-references/: sidebar #05392c, active pill ≈ white 14%,
+   white 52px header with #e2e4e9 border, #f3f4f6 content. Layout only; the
+   CRM's views, data and business styles are unchanged. */
+:root{--shell-sb-bg:#05392c;--shell-sb-w:224px;--shell-sb-rail:64px;--shell-hd-h:52px;--shell-hd-border:#e2e4e9;--shell-content:#f3f4f6;--shell-ink:#1f2937;--shell-muted:#6b7280}
+.crm{height:100vh;background:var(--shell-content)}
+.main{background:var(--shell-content)}
+/* Sidebar */
+.sidebar{width:var(--shell-sb-w);background:var(--shell-sb-bg);overflow-x:hidden;transition:width .18s ease;padding-bottom:12px}
+.sb-brand{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);min-height:var(--shell-hd-h);display:flex;align-items:center}
+.sb-logo{gap:10px;margin:0;min-width:0}
+.sb-logo-mark{width:30px;height:30px;border-radius:8px;font-size:12px;letter-spacing:.02em}
+.sb-titles{min-width:0}
+.sb-name{font-size:14.5px;font-weight:700;color:#fff;line-height:1.15;white-space:nowrap}
+.sb-tag{font-size:10.5px;color:rgba(255,255,255,.72);margin-top:2px;line-height:1.2}
+.nav-gl{font-size:10.5px;letter-spacing:.07em;color:rgba(255,255,255,.5);padding:16px 20px 6px;font-weight:600}
+.ni{margin:1px 10px;padding:8px 10px;gap:10px;border-radius:8px;border:1px solid transparent;font-size:13px;color:rgba(255,255,255,.86);transition:background .12s ease,color .12s ease}
+.ni:hover{background:rgba(255,255,255,.07);color:#fff}
+.ni.active{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.12);color:#fff;font-weight:600}
+.ni i{font-size:17px;width:18px;text-align:center}
+.ni:focus-visible,.ah-icon:focus-visible,.ah-home:focus-visible,.ah-user-btn:focus-visible{outline:2px solid #6dc6b0;outline-offset:2px}
+/* Header */
+.app-header{height:var(--shell-hd-h);flex-shrink:0;background:#fff;border-bottom:1px solid var(--shell-hd-border);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px 0 12px}
+.ah-l,.ah-r{display:flex;align-items:center;gap:4px;min-width:0}
+.ah-icon{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;color:#4b5563;cursor:pointer;padding:0}
+.ah-icon:hover{background:#f3f4f6;color:var(--shell-ink)}
+.ah-icon i{font-size:19px}
+.ah-home{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:8px;color:#4b5563;text-decoration:none;font-size:13px;font-weight:500}
+.ah-home:hover{background:#f3f4f6;color:var(--shell-sb-bg)}
+.ah-home i{font-size:17px}
+.ah-user{position:relative}
+.ah-user-btn{display:flex;align-items:center;gap:9px;border:none;background:none;padding:4px 8px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--shell-ink);max-width:340px}
+.ah-user-btn:hover{background:#f3f4f6}
+.ah-avatar{width:30px;height:30px;flex-shrink:0;border-radius:50%;background:#e6f2ef;border:1px solid #c7dcd7;color:var(--shell-sb-bg);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.ah-user-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;min-width:0}
+.ah-name{font-size:13px;font-weight:500;color:var(--shell-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.ah-role{font-size:10.5px;color:var(--shell-muted);white-space:nowrap}
+.ah-caret{font-size:15px;color:var(--shell-muted)}
+.ah-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:240px;max-width:320px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.12);padding:6px;z-index:90}
+.ah-menu-head{padding:8px 10px 10px;border-bottom:1px solid #f0f1f3;margin-bottom:4px}
+.ah-menu-name{font-size:13px;font-weight:600;color:var(--shell-ink)}
+.ah-menu-email{font-size:12px;color:var(--shell-muted);margin-top:2px;word-break:break-all}
+.ah-menu-role{font-size:11px;color:var(--shell-sb-bg);margin-top:6px}
+.ah-signout{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border:none;background:none;border-radius:6px;font-size:13px;color:#b42318;cursor:pointer;text-align:left}
+.ah-signout:hover{background:#fef3f2}
+.ah-signout i{font-size:16px}
+/* Page bar (title, date, entity filter) sits on the content background */
+.topbar{height:auto;min-height:0;background:transparent;border-bottom:none;padding:16px 20px 2px;flex-wrap:wrap;row-gap:8px}
+.tb-title{font-size:16px;font-weight:600;color:var(--c-text-primary)}
+.ca{padding:14px 20px 20px}
+.app-sb-backdrop{display:none}
+/* Desktop: collapse to an icon rail */
+@media (min-width:901px){
+  .crm.sb-collapsed .sidebar{width:var(--shell-sb-rail)}
+  .crm.sb-collapsed .sb-brand{justify-content:center;padding:12px 0}
+  .crm.sb-collapsed .sb-titles,.crm.sb-collapsed .nav-gl{display:none}
+  .crm.sb-collapsed .ni{font-size:0;gap:0;justify-content:center;padding:9px 0;margin:2px 10px}
+  .crm.sb-collapsed .ni i{font-size:18px}
+  .crm.sb-collapsed .ni span,.crm.sb-collapsed .ni .shared-tag,.crm.sb-collapsed .ni .nbadge{display:none}
+}
+/* Tablet and mobile: off-canvas sidebar */
+@media (max-width:900px){
+  .crm .sidebar{position:fixed;top:0;left:0;bottom:0;z-index:70;width:264px;transform:translateX(-100%);transition:transform .2s ease}
+  .crm.sb-open .sidebar{transform:none;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .crm.sb-open .app-sb-backdrop{display:block;position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:60}
+  .app-header{padding:0 10px 0 6px}
+  .topbar{padding:12px 14px 2px}
+  .ca{padding:12px 14px 16px}
+}
+@media (max-width:560px){
+  .ah-user-text,.ah-caret{display:none}
+  .ah-menu{right:-6px}
+}
+@media (prefers-reduced-motion:reduce){.sidebar,.crm .sidebar,.ni{transition:none}}
+</style>
 </head>
 <body>
 
-<div class="proto-banner"><strong>LENOG GROUP CRM</strong> &nbsp;·&nbsp; UI PROTOTYPE v2.1 &nbsp;·&nbsp; 30 MAY 2026 &nbsp;·&nbsp; CONFIDENTIAL</div>
 <div class="crm">
-  <aside class="sidebar">
-    <div class="sb-brand"><div class="sb-logo"><div class="sb-logo-mark">LG</div><div><div class="sb-name">LENOG Group</div></div></div><div class="sb-tag">Commercial Management System</div></div>
+  <aside class="sidebar" id="app-sidebar" aria-label="CRM navigation">
+    <div class="sb-brand"><div class="sb-logo"><div class="sb-logo-mark" aria-hidden="true">LG</div><div class="sb-titles"><div class="sb-name">Lenog CRM</div><div class="sb-tag">Commercial Management System</div></div></div></div>
     <div class="nav-gl">Overview</div>
     <div class="ni active" data-v="dashboard"><i class="ti ti-layout-dashboard"></i>Dashboard</div>
     <div class="nav-gl">Shared resources</div>
@@ -676,9 +751,29 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="nav-gl adm-only">Admin</div>
     <div class="ni adm-only" data-v="admin-access"><i class="ti ti-shield-lock"></i>Access</div>
     <div class="ni adm-only" data-v="admin-log"><i class="ti ti-history"></i>Activities Log</div>
-    <div class="sb-foot"><div style="display:flex;align-items:center;gap:9px;"><div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;">CCO</div><div><div style="font-size:11px;font-weight:600;color:#fff;">CCO — Full access</div><div style="font-size:10px;color:rgba(255,255,255,.4);">LENOG Group · 3 entities</div></div></div></div>
-  </aside>
+</aside>
+  <div class="app-sb-backdrop" id="app-sb-backdrop" aria-hidden="true"></div>
   <div class="main">
+    <header class="app-header">
+      <div class="ah-l">
+        <button class="ah-icon" id="app-sb-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><i class="ti ti-layout-sidebar"></i></button>
+        <!-- Home = return to LENOG Portal (same tab). Dashboard = CRM's own dashboard (sidebar). -->
+        <a class="ah-home" id="lenog-back-portal" href="https://lenog-operating-system.replit.app/app" title="Back to LENOG Portal" aria-label="Home — back to LENOG Portal"><i class="ti ti-home"></i><span>Home</span></a>
+      </div>
+      <div class="ah-r">
+        <div class="ah-user" id="app-user" hidden>
+          <button class="ah-user-btn" id="app-user-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-user-menu">
+            <span class="ah-avatar" id="app-user-avatar" aria-hidden="true"><i class="ti ti-user"></i></span>
+            <span class="ah-user-text"><span class="ah-name" id="app-user-name"></span><span class="ah-role" id="app-user-role"></span></span>
+            <i class="ti ti-chevron-down ah-caret" aria-hidden="true"></i>
+          </button>
+          <div class="ah-menu" id="app-user-menu" role="menu" hidden>
+            <div class="ah-menu-head"><div class="ah-menu-name" id="app-user-menu-name"></div><div class="ah-menu-email" id="app-user-menu-email"></div><div class="ah-menu-role" id="app-user-menu-role"></div></div>
+            <button type="button" role="menuitem" class="ah-signout" onclick="admSignOut()"><i class="ti ti-logout"></i>Sign out</button>
+          </div>
+        </div>
+      </div>
+    </header>
     <div class="topbar">
       <div class="tb-l"><span class="tb-title" id="tbar">Dashboard</span><span class="tb-date" id="current-date"></span></div>
       <div id="entity-sel-wrap" class="entity-sel">
@@ -689,7 +784,6 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div class="esp" data-e="sp"><span class="ed" style="background:#6DC6B0;"></span>SP</div>
       </div>
       <div id="shared-sel-wrap" style="display:none;" class="shared-badge"><i class="ti ti-share" style="font-size:13px;"></i>Shared resource — all 3 entities</div>
-      <div class="tb-r"><span style="position:relative;cursor:pointer;"><i class="ti ti-bell" style="font-size:17px;color:var(--c-text-secondary);"></i><span class="notif-dot"></span></span><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--brand-dark);font-weight:500;"><span style="width:7px;height:7px;border-radius:50%;background:var(--brand-primary);display:inline-block;"></span>LENOG Group</span></div>
     </div>
     <div class="ca">
       <!-- REPORT MODAL -->
@@ -1988,15 +2082,15 @@ input,select,button,textarea{font-family:var(--font-sans)}
       });
     };
   }
-  // "Back to Portal" in the top bar when a Portal URL is configured.
+  // Header "Home" returns to the LENOG Portal home in the same tab. The markup
+  // defaults to the verified Portal home (docs/crm-sso-contract.md); a
+  // configured Portal URL (SSO_PORTAL_URL / CRM_PORTAL_URL) takes precedence.
   function portalLink(){
-    var p=AUTH.portal; if(!p||!p.url)return;
-    var bar=document.querySelector('.topbar .tb-r'); if(!bar||document.getElementById('lenog-back-portal'))return;
-    var a=document.createElement('a'); a.id='lenog-back-portal'; a.href=p.url; a.rel='noopener';
-    a.style.cssText='display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--brand-dark);border:1px solid var(--c-border-tertiary);border-radius:6px;padding:4px 9px;text-decoration:none;margin-right:6px;';
-    a.innerHTML='<i class="ti ti-arrow-left" style="font-size:13px;"></i>';
-    a.appendChild(document.createTextNode('Back to '+(p.name||'Portal')));
-    bar.insertBefore(a,bar.firstChild);
+    var a=document.getElementById('lenog-back-portal'); if(!a)return;
+    var p=AUTH.portal; if(!p||!p.url||!/^https?:\/\//.test(p.url))return;
+    a.href=p.url;
+    var label='Back to '+(p.name||'LENOG Portal');
+    a.title=label; a.setAttribute('aria-label','Home — '+label.charAt(0).toLowerCase()+label.slice(1));
   }
   if(typeof document!=='undefined'){ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',portalLink); else portalLink(); }
   localStorage.setItem=function(k,v){ if(!MSET[k]){rawSet(k,v);return;} if(!allowed(k))return; rawSet(k,v); push(k,v); };
@@ -5037,15 +5131,17 @@ if(hiddenNav.length){
     if(!any)h.style.display='none';});
   try{renderDashboard();renderActivities();}catch(e){}
 }
-const foot=document.querySelector('.sb-foot');
-if(foot){
+// Header profile (standard LENOG shell): the signed-in user's own name,
+// initials and role; the menu keeps the existing sign-out.
+{
   const editable=Object.keys(MODULE_LABEL).filter(m=>canEdit(m)&&m!=='admin');
   const role=canEdit('admin')?'Administrator':editable.length?'Edit: '+editable.map(m=>MODULE_LABEL[m]).join(', '):'View only';
-  foot.innerHTML=`<div style="display:flex;align-items:center;gap:9px;">
-    <div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#fff;flex-shrink:0;">${esc(initials(USER.name))}</div>
-    <div style="min-width:0;flex:1;"><div style="font-size:11px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(USER.name)}</div>
-    <div style="font-size:10px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(role)}">${esc(role)}</div></div>
-    <button onclick="admSignOut()" title="Sign out" style="background:none;border:none;color:rgba(255,255,255,.55);cursor:pointer;font-size:16px;padding:2px;"><i class="ti ti-logout"></i></button></div>`;
+  const set=(id,v,title)=>{const el=document.getElementById(id);if(el){el.textContent=v;if(title)el.title=title;}};
+  set('app-user-avatar',initials(USER.name));
+  set('app-user-name',USER.name,USER.name);
+  set('app-user-role',canEdit('admin')?'Administrator':editable.length?'Editor':'View only',role);
+  set('app-user-menu-name',USER.name);set('app-user-menu-email',USER.email);set('app-user-menu-role',role);
+  const box=document.getElementById('app-user');if(box)box.hidden=false;
 }
 const ro=document.createElement('span');ro.className='adm-ro';ro.id='adm-ro';ro.innerHTML='<i class="ti ti-eye"></i>View only';
 document.querySelector('.tb-l')?.appendChild(ro);
@@ -5232,5 +5328,40 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-performance-ui.js"></script>
 <link rel="stylesheet" href="/reports.css">
 <script src="/reports-ui.js"></script>
+<script>
+// LENOG shell behaviour: sidebar collapse (desktop rail / mobile drawer) and
+// the user menu. No data or authentication logic here.
+(function(){
+  var crm=document.querySelector('.crm'),btn=document.getElementById('app-sb-toggle'),side=document.getElementById('app-sidebar');
+  if(!crm||!btn||!side)return;
+  var KEY='lenog_crm_sidebar',mq=window.matchMedia('(max-width: 900px)');
+  function sync(){
+    var collapsed=mq.matches?!crm.classList.contains('sb-open'):crm.classList.contains('sb-collapsed');
+    var label=(collapsed?'Expand':'Collapse')+' sidebar';
+    btn.setAttribute('aria-expanded',String(!collapsed));btn.setAttribute('aria-label',label);btn.title=label;
+  }
+  try{if(localStorage.getItem(KEY)==='collapsed')crm.classList.add('sb-collapsed');}catch(e){}
+  btn.addEventListener('click',function(){
+    if(mq.matches)crm.classList.toggle('sb-open');
+    else{var c=crm.classList.toggle('sb-collapsed');try{localStorage.setItem(KEY,c?'collapsed':'expanded');}catch(e){}}
+    sync();
+  });
+  var backdrop=document.getElementById('app-sb-backdrop');
+  if(backdrop)backdrop.addEventListener('click',function(){crm.classList.remove('sb-open');sync();});
+  side.addEventListener('click',function(e){if(mq.matches&&e.target.closest('.ni')){crm.classList.remove('sb-open');sync();}});
+  (mq.addEventListener?mq.addEventListener.bind(mq,'change'):mq.addListener.bind(mq))(function(){crm.classList.remove('sb-open');sync();});
+  // Tooltips for the collapsed icon rail (labels only; nothing renamed).
+  side.querySelectorAll('.ni').forEach(function(n){if(!n.title){var t=Array.prototype.filter.call(n.childNodes,function(c){return !(c.classList&&(c.classList.contains('shared-tag')||c.classList.contains('nbadge')));}).map(function(c){return c.textContent;}).join(' ').replace(/\s+/g,' ').trim();if(t)n.title=t;}});
+  sync();
+  var ub=document.getElementById('app-user-btn'),um=document.getElementById('app-user-menu');
+  if(ub&&um){
+    var close=function(){um.hidden=true;ub.setAttribute('aria-expanded','false');};
+    ub.addEventListener('click',function(e){e.stopPropagation();um.hidden=!um.hidden;ub.setAttribute('aria-expanded',String(!um.hidden));});
+    document.addEventListener('click',function(e){if(!um.hidden&&!um.contains(e.target)&&e.target!==ub)close();});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!um.hidden){close();ub.focus();}});
+  }
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&crm.classList.contains('sb-open')){crm.classList.remove('sb-open');sync();btn.focus();}});
+})();
+</script>
 </body>
 </html>
