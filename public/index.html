@@ -4947,7 +4947,18 @@ async function showGate(){
   try{const r=await fetch('/api/auth/status');setup=(await r.json()).setupRequired;}catch(e){}
   const AUTH=window.__LENOG_AUTH__||{authMode:'legacy'},P=AUTH.portal||{};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const portalBtn=AUTH.authMode!=='legacy'&&P.loginUrl?`<a class="btn btn-add" id="adm-g-portal" href="${esc(P.loginUrl)}" style="display:block;text-align:center;text-decoration:none;">Sign in with ${esc(P.name||'LENOG Portal')}</a>`:'';
+  const portalHref=P.oidcLogin?P.oidcLogin+'?return_to='+encodeURIComponent(location.pathname+location.search):P.loginUrl;
+  const portalBtn=AUTH.authMode!=='legacy'&&portalHref?`<a class="btn btn-add" id="adm-g-portal" href="${esc(portalHref)}" style="display:block;text-align:center;text-decoration:none;">Sign in with ${esc(P.name||'LENOG Portal')}</a>`:'';
+  // OIDC: with a valid Portal session the IdP returns straight to the CRM, so
+  // go there directly instead of showing a sign-in screen. At most one
+  // automatic attempt per minute (no loops); disabled accounts are not retried.
+  if(AUTH.authMode==='portal'&&P.oidcLogin&&!/disabled/i.test(window.__LENOG_AUTH_ERROR__||'')){
+    let last=0;try{last=Number(sessionStorage.getItem('lenog_oidc_attempt'))||0;}catch(e){}
+    if(Date.now()-last>60000){
+      try{sessionStorage.setItem('lenog_oidc_attempt',String(Date.now()));}catch(e){}
+      location.replace(portalHref);return;
+    }
+  }
   if(AUTH.authMode==='portal'){
     const g=document.createElement('div');g.className='adm-gate';
     g.innerHTML=`<div class="adm-gate-box">

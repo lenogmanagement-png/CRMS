@@ -22,6 +22,16 @@ test('complete production configuration passes without exposing values', () => {
   for (const secret of ['pw@', 'p'.repeat(40), 's'.repeat(40)]) assert.ok(!text.includes(secret));
 });
 
+test('OIDC-only Portal configuration passes the preflight', () => {
+  const env = { ...GOOD, CRM_PORTAL_JWT_SECRET: '', CRM_PORTAL_ISSUER: '', CRM_PORTAL_AUDIENCE: '', CRM_PORTAL_JWT_ALG: '',
+    CRM_OIDC_ISSUER: 'https://portal.example.test', CRM_OIDC_CLIENT_ID: 'lenog-crm', CRM_OIDC_CLIENT_SECRET: 'c'.repeat(40),
+    CRM_OIDC_REDIRECT_URI: 'https://lenog-crms.replit.app/api/auth/oidc/callback' };
+  const r = quiet(() => check(env, VM));
+  assert.deepEqual(r.blocking, []); assert.ok(!JSON.stringify(r).includes('c'.repeat(40)));
+  const missing = quiet(() => check({ ...env, CRM_OIDC_CLIENT_ID: '' }, VM));
+  assert.ok(missing.blocking.includes('CRM_OIDC_CLIENT_ID_MISSING'));
+});
+
 test('current workspace-style configuration is reported with precise blocking codes', () => {
   const r = quiet(() => check({ DATABASE_URL: 'postgresql://u:pw@helium/heliumdb?sslmode=disable' }, 'deploymentTarget = "cloudrun"'));
   assert.equal(r.ready, false);

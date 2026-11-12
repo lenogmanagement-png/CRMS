@@ -140,3 +140,43 @@ change, not just values:
 - Existing HRMS/CMS/HSEMS/TMS/SOP launch and auth tests unchanged.
 
 CRM-side equivalents already pass in `tests/portal-sso.test.js`.
+
+## 10. OIDC option (implemented in CRM; Portal values pending)
+
+If the LENOG Portal is an OpenID Connect provider, use this instead of (or in
+addition to) the launch token. Implementation: `portal-oidc.js`; tests:
+`tests/portal-oidc.test.js` (simulated IdP + real browser).
+
+| Item | CRM requirement |
+| --- | --- |
+| Flow | Authorization code + PKCE (S256), `state` and `nonce` always sent |
+| Portal tile / launch URL | `https://lenog-crms.replit.app/api/auth/oidc/login` (optional `?return_to=/path`) |
+| Redirect URI to register | `https://lenog-crms.replit.app/api/auth/oidc/callback` (exact match) |
+| Discovery | `<issuer>/.well-known/openid-configuration` (or `CRM_OIDC_DISCOVERY_URL`); its `issuer` must equal `CRM_OIDC_ISSUER` exactly; endpoints HTTPS |
+| Client authentication | `client_secret_basic` (default with a secret), `client_secret_post`, or `none` (public client + PKCE) |
+| Scopes | `openid email profile` (configurable; `openid` required) |
+| ID token | RS256 or ES256 verified via JWKS (`kid`, rotation supported); HS256 only with the client secret; `iss` exact, `aud` contains client id, `azp` = client id when present/multiple audiences, `exp`/`iat`/`nbf`, `nonce` single use |
+| Identity | `email` claim (configurable) → existing CRM account; `email_verified:false` rejected; `sub` recorded |
+| Logout | CRM session revoked, then `CRM_PORTAL_LOGOUT_URL` or the IdP `end_session_endpoint` (`client_id`, optional `post_logout_redirect_uri`) |
+| Seamless UX | Valid Portal session → IdP returns immediately → CRM dashboard, no sign-in screen. Opening the CRM URL directly with no CRM session auto-starts this once per minute; any refusal shows a static page (no loop). |
+
+CRM environment variables (production secrets):
+
+```
+CRM_AUTH_MODE=hybrid                      # → portal after pilot
+CRM_OIDC_ISSUER=<PORTAL>
+CRM_OIDC_CLIENT_ID=<PORTAL registration, e.g. lenog-crm>
+CRM_OIDC_CLIENT_SECRET=<PORTAL, Secrets only; omit for a public client>
+CRM_OIDC_REDIRECT_URI=https://lenog-crms.replit.app/api/auth/oidc/callback
+CRM_OIDC_TOKEN_AUTH=<client_secret_basic|client_secret_post|none, optional>
+CRM_OIDC_SCOPES=<optional, default "openid email profile">
+CRM_OIDC_EMAIL_CLAIM=<optional, default email>
+CRM_OIDC_DISCOVERY_URL=<optional>
+CRM_OIDC_POST_LOGOUT_REDIRECT_URI=<optional>
+CRM_PORTAL_URL=<PORTAL home>                # Back to Portal
+CRM_PORTAL_LOGOUT_URL=<optional override>
+CRM_SESSION_SECRET=<generate, CRM-only>
+```
+
+The CRM worker must be able to reach the Portal's discovery, token and JWKS
+endpoints over HTTPS (outbound from the Replit deployment).

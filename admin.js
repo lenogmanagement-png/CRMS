@@ -99,6 +99,10 @@ module.exports = function installAdmin(app, db) {
     isRevoked: (sid, t) => !!readAuthState(t).revoked[hashId(sid)],
   };
   const sso = require("./portal-sso").create(process.env, undefined, ssoStore);
+  const oidc = sso.config.configured && sso.config.oidc
+    ? require("./portal-oidc").create(sso.config.oidc, { sessionKey: sso.config.sessionKey })
+    : null;
+  const portalLogoutUrl = () => sso.config.logoutUrl || (oidc && oidc.logoutUrl()) || sso.config.portalUrl || null;
   db.exec(`
     CREATE TABLE IF NOT EXISTS app_users (
       email     TEXT PRIMARY KEY,
@@ -195,7 +199,7 @@ module.exports = function installAdmin(app, db) {
     return res.status(401).json({
       error: expired ? "Your session has expired. Sign in again through the LENOG Portal." : "Sign in required",
       code,
-      ...(sso.config.sso && sso.config.loginUrl ? { loginUrl: sso.config.loginUrl } : {}),
+      ...(sso.config.sso && (oidc || sso.config.loginUrl) ? { loginUrl: oidc ? "/api/auth/oidc/login" : sso.config.loginUrl } : {}),
     });
   };
   const requireUser = (req, res, next) => {
@@ -233,7 +237,9 @@ module.exports = function installAdmin(app, db) {
 
   // ── Auth ───────────────────────────────────────────────────────────────────
   app.get("/api/auth/status", (req, res) => {
-    res.json({ setupRequired: sso.config.mode !== "portal" && setupAllowed && q.countUsers.get().n === 0, modules: MODULES, ...sso.publicInfo() });
+    const info = sso.publicInfo();
+    if (info.portal) { info.portal.oidcLogin = oidc ? "/api/auth/oidc/login" : null; info.portal.launch = !!(sso.config.configured && sso.config.launchEnabled); }
+    res.json({ setupRequired: sso.config.mode !== "portal" && setupAllowed && q.countUsers.get().n === 0, modules: MODULES, ...info });
   });
 
   // Current Portal session (cookie) → user. Lets a fresh browser start without
@@ -263,6 +269,7 @@ module.exports = function installAdmin(app, db) {
     res.setHeader("Referrer-Policy", "no-referrer");
     if (!sso.config.sso) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
     if (!sso.config.configured) return launchPage(res, 503, "Portal sign-in unavailable", "Portal sign-in is not fully configured on this CRM. Contact an administrator.");
+    if (!sso.config.launchEnabled) return launchPage(res, 404, "Use Portal sign-in", "This CRM signs in through the LENOG Portal sign-in service, not launch links.");
     // Form POST body only by default; a token in the query string is ignored
     // on POST and refused on GET unless CRM_PORTAL_ALLOW_GET_LAUNCH=1.
     if (req.method === "GET" && !sso.config.allowGetLaunch)
@@ -286,6 +293,51 @@ module.exports = function installAdmin(app, db) {
   }
   app.post("/api/auth/portal/launch", launchBody, launch);
   app.get("/api/auth/portal/launch", launch);
+
+  // ── LENOG Portal OIDC (authorization code + PKCE) ──────────────────────────
+  // With a valid Portal session the IdP returns straight to the callback, so
+  // the user sees no CRM or Portal sign-in screen. Failures render a static
+  // page (never an automatic redirect), so no redirect loop is possible.
+  app.get("/api/auth/oidc/login", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!sso.config.sso || !sso.config.oidc) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
+    if (!oidc) return launchPage(res, 503, "Portal sign-in unavailable", "Portal sign-in is not fully configured on this CRM. Contact an administrator.");
+    try {
+      const { location, cookie } = await oidc.begin(sso.safeReturnPath(req.query.return_to));
+      res.setHeader("Set-Cookie", cookie);
+      res.redirect(302, location);
+    } catch (e) {
+      console.error("crm:", JSON.stringify({ event: "oidc-begin-failed", code: e.code || "CRM_OIDC_ERROR" }));
+      launchPage(res, 503, "Portal sign-in unavailable", "The LENOG Portal sign-in service could not be reached. Please try again shortly.");
+    }
+  });
+  app.get("/api/auth/oidc/callback", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (!oidc) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
+    const clear = oidc.clearStateCookie();
+    let result;
+    try {
+      result = await oidc.complete(req);
+      if (!ssoStore.consume("oidc-nonce:" + result.nonce, result.identity.exp + 600, Math.floor(Date.now() / 1000))) throw Object.assign(new Error(), { code: "CRM_OIDC_NONCE_REPLAYED" });
+    } catch (e) {
+      console.error("crm:", JSON.stringify({ event: "oidc-rejected", code: e.code || "CRM_OIDC_ERROR" }));
+      res.setHeader("Set-Cookie", clear);
+      const denied = e.code === "CRM_OIDC_AUTHORIZATION_DENIED";
+      return launchPage(res, e.code && e.code.startsWith("CRM_OIDC_STATE") ? 400 : 401, denied ? "Portal sign-in not completed" : "Sign-in not accepted",
+        denied ? "The LENOG Portal did not complete sign-in. Open the CRM again from the Portal." : "This sign-in attempt is invalid or has expired. Open the CRM again from the LENOG Portal.");
+    }
+    const row = q.getUser.get(result.identity.email);
+    if (!row || !row.active) {
+      res.setHeader("Set-Cookie", clear);
+      return launchPage(res, 403, row ? "CRM access disabled" : "No CRM access", row ? "Your CRM access has been disabled. Contact a CRM administrator." : "Your LENOG Portal account is not on the CRM access list. Ask a CRM administrator to add you.");
+    }
+    const user = toUser(row);
+    const { cookie } = sso.issueSession(result.identity);
+    log(user, null, "login", `${user.name} signed in via ${sso.config.portalName}`);
+    res.setHeader("Set-Cookie", [cookie, clear]);
+    res.redirect(303, sso.safeReturnPath(result.returnTo));
+  });
 
   // First-run only: the first person to sign in becomes the administrator.
   app.post("/api/auth/setup", (req, res) => {
@@ -322,7 +374,8 @@ module.exports = function installAdmin(app, db) {
   app.post("/api/auth/logout", requireUser, (req, res) => {
     log(req.user, null, "logout", `${req.user.name} signed out`);
     if (req.session) { sso.revoke(req.session); res.setHeader("Set-Cookie", sso.clearCookie()); }
-    res.json({ ok: true, ...(sso.config.sso && sso.config.logoutUrl ? { logoutUrl: sso.config.logoutUrl } : {}) });
+    const logoutUrl = sso.config.sso ? portalLogoutUrl() : null;
+    res.json({ ok: true, ...(logoutUrl ? { logoutUrl } : {}) });
   });
 
   // Everything else under /api needs a signed-in user.

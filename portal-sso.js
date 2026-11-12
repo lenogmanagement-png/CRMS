@@ -41,14 +41,19 @@ function configuration(env = process.env) {
   const mode = MODES.includes(env.CRM_AUTH_MODE) ? env.CRM_AUTH_MODE : 'legacy';
   if (env.CRM_AUTH_MODE && !MODES.includes(env.CRM_AUTH_MODE)) problems.push('CRM_AUTH_MODE_INVALID');
   const sso = mode !== 'legacy';
+  // Two supported Portal mechanisms; either or both may be configured:
+  //   launch — Portal-signed JWT delivered by form POST (CRM_PORTAL_*)
+  //   oidc   — OIDC authorization code + PKCE against the Portal IdP (CRM_OIDC_*)
+  const oidcRequested = sso && !!env.CRM_OIDC_ISSUER;
+  const launchRequested = sso && (!oidcRequested || !!(env.CRM_PORTAL_ISSUER || env.CRM_PORTAL_AUDIENCE || env.CRM_PORTAL_JWT_SECRET || env.CRM_PORTAL_JWT_PUBLIC_KEY));
   const alg = env.CRM_PORTAL_JWT_ALG || 'HS256';
-  if (!ALGS[alg]) problems.push('CRM_PORTAL_JWT_ALG_UNSUPPORTED');
+  if (launchRequested && !ALGS[alg]) problems.push('CRM_PORTAL_JWT_ALG_UNSUPPORTED');
   let key = null;
-  if (sso && ALGS[alg] === 'hmac') {
+  if (launchRequested && ALGS[alg] === 'hmac') {
     const secret = env.CRM_PORTAL_JWT_SECRET || '';
     if (Buffer.byteLength(secret) < 32) problems.push('CRM_PORTAL_JWT_SECRET_WEAK_OR_MISSING');
     else key = Buffer.from(secret);
-  } else if (sso && ALGS[alg]) {
+  } else if (launchRequested && ALGS[alg]) {
     try {
       key = crypto.createPublicKey(String(env.CRM_PORTAL_JWT_PUBLIC_KEY || '').replace(/\\n/g, '\n'));
       const type = key.asymmetricKeyType;
@@ -59,14 +64,32 @@ function configuration(env = process.env) {
   if (sso && Buffer.byteLength(sessionSecret) < 32) problems.push('CRM_SESSION_SECRET_WEAK_OR_MISSING');
   const issuer = env.CRM_PORTAL_ISSUER || '';
   const audience = env.CRM_PORTAL_AUDIENCE || '';
-  if (sso && !issuer) problems.push('CRM_PORTAL_ISSUER_MISSING');
-  if (sso && !audience) problems.push('CRM_PORTAL_AUDIENCE_MISSING');
+  if (launchRequested && !issuer) problems.push('CRM_PORTAL_ISSUER_MISSING');
+  if (launchRequested && !audience) problems.push('CRM_PORTAL_AUDIENCE_MISSING');
+  let oidc = null;
+  if (oidcRequested) {
+    const oidcIssuer = safeUrl(env.CRM_OIDC_ISSUER, problems, 'CRM_OIDC_ISSUER', true).replace(/\/$/, '') ? String(env.CRM_OIDC_ISSUER) : '';
+    const discoveryUrl = safeUrl(env.CRM_OIDC_DISCOVERY_URL, problems, 'CRM_OIDC_DISCOVERY_URL', false) || (oidcIssuer ? oidcIssuer.replace(/\/$/, '') + '/.well-known/openid-configuration' : '');
+    const redirectUri = safeUrl(env.CRM_OIDC_REDIRECT_URI, problems, 'CRM_OIDC_REDIRECT_URI', true);
+    if (redirectUri && new URL(redirectUri).pathname !== '/api/auth/oidc/callback') problems.push('CRM_OIDC_REDIRECT_URI_PATH_INVALID');
+    const clientId = env.CRM_OIDC_CLIENT_ID || '';
+    if (!clientId) problems.push('CRM_OIDC_CLIENT_ID_MISSING');
+    const tokenAuth = env.CRM_OIDC_TOKEN_AUTH || (env.CRM_OIDC_CLIENT_SECRET ? 'client_secret_basic' : 'none');
+    if (!['client_secret_basic', 'client_secret_post', 'none'].includes(tokenAuth)) problems.push('CRM_OIDC_TOKEN_AUTH_INVALID');
+    if (tokenAuth !== 'none' && !env.CRM_OIDC_CLIENT_SECRET) problems.push('CRM_OIDC_CLIENT_SECRET_MISSING');
+    const scopes = (env.CRM_OIDC_SCOPES || 'openid email profile').split(/\s+/).filter(Boolean);
+    if (!scopes.includes('openid')) problems.push('CRM_OIDC_SCOPES_MISSING_OPENID');
+    oidc = { issuer: oidcIssuer, discoveryUrl, redirectUri, clientId, clientSecret: env.CRM_OIDC_CLIENT_SECRET || '', tokenAuth, scopes,
+      emailClaim: env.CRM_OIDC_EMAIL_CLAIM || 'email',
+      postLogoutRedirectUri: safeUrl(env.CRM_OIDC_POST_LOGOUT_REDIRECT_URI, problems, 'CRM_OIDC_POST_LOGOUT_REDIRECT_URI', false) };
+  }
   const portalUrl = safeUrl(env.CRM_PORTAL_URL, problems, 'CRM_PORTAL_URL', sso);
   const loginUrl = safeUrl(env.CRM_PORTAL_LOGIN_URL, problems, 'CRM_PORTAL_LOGIN_URL', false) || portalUrl;
-  const logoutUrl = safeUrl(env.CRM_PORTAL_LOGOUT_URL, problems, 'CRM_PORTAL_LOGOUT_URL', false) || portalUrl;
+  const logoutUrl = safeUrl(env.CRM_PORTAL_LOGOUT_URL, problems, 'CRM_PORTAL_LOGOUT_URL', false) || '';
   const int = (v, d, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : d; };
   return {
-    mode, sso, alg, key, issuer, audience, portalUrl, loginUrl, logoutUrl,
+    mode, sso, alg, key, issuer, audience, portalUrl, loginUrl, logoutUrl, oidc,
+    launchEnabled: launchRequested,
     portalName: env.CRM_PORTAL_NAME || 'LENOG Portal',
     emailClaim: env.CRM_PORTAL_EMAIL_CLAIM || 'email',
     tokenMaxAge: int(env.CRM_PORTAL_TOKEN_MAX_AGE_SECONDS, 300, 30, 900),
@@ -107,7 +130,7 @@ function create(env = process.env, now = () => Math.floor(Date.now() / 1000), st
 
   // Returns { email, sub, jti, exp } or throws with a CRM_SSO_* code.
   function verifyLaunchToken(token) {
-    if (!config.configured) fail('CRM_SSO_NOT_CONFIGURED');
+    if (!config.configured || !config.launchEnabled) fail('CRM_SSO_NOT_CONFIGURED');
     const parts = String(token || '').split('.');
     if (parts.length !== 3 || parts.some(p => !/^[A-Za-z0-9_-]+$/.test(p))) fail('CRM_SSO_TOKEN_MALFORMED');
     let header, claims;

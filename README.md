@@ -725,6 +725,13 @@ module, and what changed (added/edited/deleted record, with field-level
 before → after values), plus sign-ins and access changes. Filter by user,
 module, action, date or text; export to CSV.
 
+**LENOG Portal OIDC.** If the Portal is an OpenID Connect provider, set
+`CRM_OIDC_ISSUER`, `CRM_OIDC_CLIENT_ID`, `CRM_OIDC_CLIENT_SECRET` and
+`CRM_OIDC_REDIRECT_URI` (`…/api/auth/oidc/callback`). The Portal tile opens
+`/api/auth/oidc/login`; authorization code + PKCE, state, nonce and JWKS
+verification are handled by `portal-oidc.js`. The launch-token variables
+below are then optional. Full contract: `docs/portal-sso-contract-crm.md` §10.
+
 **LENOG Portal single sign-on.** `portal-sso.js` verifies a short-lived JWT
 launch token signed by the LENOG Portal and links it to the **existing** CRM
 account with the same normalized email. SSO never creates, merges or edits
@@ -783,6 +790,7 @@ flow and database preservation.
 server.js            backend (API + static hosting + document store)
 admin.js             Admin module: sign-in, access rights, activities log
 portal-sso.js        LENOG Portal SSO: launch-token verification, CRM sessions
+portal-oidc.js       LENOG Portal OIDC client (code + PKCE, JWKS)
 public/index.html    the CRM UI (generated from the branded HTML)
 package.json         deps: express, better-sqlite3
 .replit              Replit run config
