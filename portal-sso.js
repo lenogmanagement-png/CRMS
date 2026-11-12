@@ -77,11 +77,21 @@ function configuration(env = process.env) {
   };
 }
 
-function create(env = process.env, now = () => Math.floor(Date.now() / 1000)) {
+// Security state (spent launch-token ids, revoked sessions). The default is
+// process memory; admin.js supplies a store persisted in the CRM database so
+// replay protection and logout survive restarts and redeploys.
+function memoryStore() {
+  const used = new Map(), revoked = new Map();
+  const purge = (map, t) => { for (const [k, exp] of map) if (exp < t) map.delete(k); };
+  return {
+    consume(jti, exp, t) { purge(used, t); if (used.has(jti)) return false; used.set(jti, exp); return true; },
+    revoke(sid, exp, t) { purge(revoked, t); revoked.set(sid, exp); },
+    isRevoked(sid, t) { const exp = revoked.get(sid); return exp != null && exp >= t; },
+  };
+}
+
+function create(env = process.env, now = () => Math.floor(Date.now() / 1000), store = memoryStore()) {
   const config = configuration(env);
-  const usedTokens = new Map();     // jti -> exp (single-use launch tokens)
-  const revokedSessions = new Map(); // sid -> exp (server-side logout)
-  const purge = map => { const t = now(); for (const [k, exp] of map) if (exp < t) map.delete(k); };
   if (config.sso) console.log('crm:', JSON.stringify({ event: 'auth-configuration', mode: config.mode, alg: config.alg, configured: config.configured, problems: config.problems }));
 
   function verifySignature(alg, data, sig) {
@@ -114,9 +124,7 @@ function create(env = process.env, now = () => Math.floor(Date.now() / 1000)) {
     const email = normEmail(claims[config.emailClaim]);
     if (!EMAIL_RE.test(email)) fail('CRM_SSO_TOKEN_EMAIL_MISSING');
     if (claims.email_verified === false) fail('CRM_SSO_TOKEN_EMAIL_UNVERIFIED');
-    purge(usedTokens);
-    if (usedTokens.has(claims.jti)) fail('CRM_SSO_TOKEN_REPLAYED');
-    usedTokens.set(claims.jti, claims.exp + SKEW);
+    if (!store.consume(claims.jti, claims.exp + SKEW, t)) fail('CRM_SSO_TOKEN_REPLAYED');
     return { email, sub: claims.sub == null ? null : String(claims.sub), jti: claims.jti, exp: claims.exp };
   }
 
@@ -148,11 +156,10 @@ function create(env = process.env, now = () => Math.floor(Date.now() / 1000)) {
     let s; try { s = b64json(body); } catch { return { error: 'CRM_SESSION_INVALID' }; }
     if (!s || s.v !== 1 || !s.sid || !EMAIL_RE.test(s.email || '')) return { error: 'CRM_SESSION_INVALID' };
     if (!(s.exp > now())) return { error: 'CRM_SESSION_EXPIRED' };
-    purge(revokedSessions);
-    if (revokedSessions.has(s.sid)) return { error: 'CRM_SESSION_REVOKED' };
+    if (store.isRevoked(s.sid, now())) return { error: 'CRM_SESSION_REVOKED' };
     return { session: s };
   }
-  function revoke(session) { if (session) revokedSessions.set(session.sid, session.exp); }
+  function revoke(session) { if (session) store.revoke(session.sid, session.exp, now()); }
 
   // Only a same-origin relative path; never a scheme, host or protocol-relative URL.
   function safeReturnPath(value) {
@@ -170,4 +177,4 @@ function create(env = process.env, now = () => Math.floor(Date.now() / 1000)) {
   return { config, verifyLaunchToken, issueSession, clearCookie, readSession, revoke, safeReturnPath, publicInfo, COOKIE };
 }
 
-module.exports = { create, configuration, MODES };
+module.exports = { create, configuration, memoryStore, MODES };

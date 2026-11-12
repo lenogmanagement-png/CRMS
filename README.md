@@ -749,9 +749,14 @@ and the email claim; `nbf` and `sub` are honoured if present and
 `email_verified:false` is rejected. Unknown or disabled accounts get 403 with a
 Back to Portal link. Expired/revoked sessions return 401 with
 `code: CRM_SESSION_EXPIRED|CRM_SESSION_REVOKED` and `loginUrl`; the page returns
-to the Portal sign-in screen. Logout revokes the session (in-memory until its
-expiry; a restart clears revocations but not expiry) and redirects to the
-Portal logout URL. Cookie-authenticated writes from another `Origin` are
+to the Portal sign-in screen. Logout revokes the session and redirects to the
+Portal logout URL. Spent launch-token ids and revoked sessions are stored as
+SHA-256 hashes under the reserved `kv_store` key `lenog_crm_auth_security`
+(no schema change), pruned at expiry, so they are part of the durable
+PostgreSQL snapshot and survive restarts and redeploys. The production
+single-writer lease means a second instance never serves traffic, so no
+separate shared cache is needed. That key is never sent to browsers and
+`/api/store` refuses to change it. Cookie-authenticated writes from another `Origin` are
 rejected. Misconfiguration fails closed (logged as `auth-configuration`
 problem codes) and never falls back to legacy sign-in in `portal` mode.
 `tests/portal-sso.test.js` covers verification, sessions, routing, browser

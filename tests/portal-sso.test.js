@@ -152,7 +152,9 @@ async function harness(t, env) {
     throw Error('startup timed out: ' + logs);
   };
   const copy = () => { const db = new Database(path.join(folder, 'crm.db'), { readonly: true }); try { return { contents: contents(db), schema: schema(db), users: db.prepare('SELECT * FROM app_users ORDER BY email').all() }; } finally { db.close(); } };
-  return { users, baseline, baseSchema, prepare, boot, request, copy, logs: () => logs };
+  const stop = async () => { if (child && child.exitCode === null) { const e = once(child, 'exit'); child.kill('SIGTERM'); await e; } };
+  const kv = () => { const db = new Database(path.join(folder, 'crm.db'), { readonly: true }); try { return db.prepare('SELECT key, value FROM kv_store ORDER BY key').all(); } finally { db.close(); } };
+  return { users, baseline, baseSchema, prepare, boot, stop, request, copy, kv, logs: () => logs };
 }
 const launchForm = (token, extra = {}) => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://portal.example.test' }, body: new URLSearchParams({ token, ...extra }).toString() });
 const cookieOf = res => (res.headers.get('set-cookie') || '').split(';')[0];
@@ -163,7 +165,7 @@ test('portal mode: SSO links existing accounts, rejects unauthorized access, pre
   const other = h.users.find(u => u.active && u.email !== admin.email);
   assert.ok(admin && other, 'existing accounts available');
   h.prepare(db => db.prepare('UPDATE app_users SET active=0 WHERE email=?').run(other.email)); // temp copy only
-  const before = h.copy();
+  const before = h.copy(), beforeKv = h.kv();
   await h.boot();
   const { request } = h;
 
@@ -244,6 +246,30 @@ test('portal mode: SSO links existing accounts, rejects unauthorized access, pre
     assert.equal(after.status, 401); assert.equal((await after.json()).code, 'CRM_SESSION_REVOKED');
   });
 
+  await t.test('replay protection and logout revocation persist across a restart; state is hidden and hashed', async () => {
+    const token = jwt({ email: admin.email });
+    const a = await request('/api/auth/portal/launch', launchForm(token)); assert.equal(a.status, 303);
+    const revoked = cookieOf(a);
+    const b = await request('/api/auth/portal/launch', launchForm(jwt({ email: admin.email }))); assert.equal(b.status, 303);
+    const kept = cookieOf(b);
+    assert.equal((await request('/api/auth/logout', { method: 'POST', headers: { Cookie: revoked } })).status, 200);
+    await h.stop(); await h.boot();
+    assert.equal((await request('/api/auth/portal/launch', launchForm(token))).status, 401, 'spent token still rejected after restart');
+    const r = await request('/api/store', { headers: { Cookie: revoked } });
+    assert.equal(r.status, 401); assert.equal((await r.json()).code, 'CRM_SESSION_REVOKED', 'logout survives restart');
+    const ok = await request('/api/store', { headers: { Cookie: kept } });
+    assert.equal(ok.status, 200, 'unrevoked session survives restart');
+    assert.equal(Object.keys((await ok.json()).data).includes('lenog_crm_auth_security'), false, 'security state never sent to browsers');
+    for (const method of ['PUT', 'DELETE']) {
+      const w = await request('/api/store/lenog_crm_auth_security', { method, headers: { Cookie: kept, 'Content-Type': 'application/json' }, body: method === 'PUT' ? JSON.stringify({ value: '{}' }) : undefined });
+      assert.equal(w.status, 403, method + ' of security state refused');
+    }
+    const row = h.kv().find(x => x.key === 'lenog_crm_auth_security');
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+    const sid = JSON.parse(Buffer.from(revoked.split('=')[1].split('.')[0], 'base64url')).sid;
+    assert.ok(row && !row.value.includes(payload.jti) && !row.value.includes(sid), 'only hashes stored');
+  });
+
   await t.test('page includes Back to Portal and Portal sign-in handling', async () => {
     const html = await (await request('/')).text();
     for (const marker of ['lenog-back-portal', '/api/auth/session', 'adm-g-portal']) assert.ok(html.includes(marker), marker);
@@ -253,7 +279,9 @@ test('portal mode: SSO links existing accounts, rejects unauthorized access, pre
     const after = h.copy();
     assert.equal(after.schema, h.baseSchema, 'schema identical to production-pinned schema');
     assert.deepEqual(after.users, before.users, 'no user created, merged or modified by SSO');
-    for (const [table, hash] of Object.entries(before.contents)) if (!['activity_log', 'sqlite_sequence'].includes(table)) assert.equal(after.contents[table], hash, 'table changed: ' + table);
+    // Allowed differences: sign-in audit rows and the SSO security-state key.
+    for (const [table, hash] of Object.entries(before.contents)) if (!['activity_log', 'sqlite_sequence', 'kv_store'].includes(table)) assert.equal(after.contents[table], hash, 'table changed: ' + table);
+    assert.deepEqual(h.kv().filter(x => x.key !== 'lenog_crm_auth_security'), beforeKv, 'every business collection in kv_store unchanged');
   });
 });
 

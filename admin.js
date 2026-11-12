@@ -71,7 +71,34 @@ const normEmail = (e) => String(e || "").trim().toLowerCase();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 module.exports = function installAdmin(app, db) {
-  const sso = require("./portal-sso").create();
+  // SSO security state lives in the existing kv_store table (no schema
+  // change), so it is part of the durable PostgreSQL snapshot: spent launch
+  // tokens and revoked sessions stay rejected across restarts and redeploys.
+  // Only hashes are stored. Writes happen only on launch and logout, never on
+  // ordinary reads, so GET requests do not create snapshot writes.
+  const AUTH_STATE_KEY = "lenog_crm_auth_security";
+  const authState = {
+    get: db.prepare("SELECT value FROM kv_store WHERE key = ?"),
+    put: db.prepare("INSERT INTO kv_store (key, value, updatedAt) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt"),
+  };
+  const hashId = (v) => require("node:crypto").createHash("sha256").update(String(v)).digest("base64url");
+  const readAuthState = (t) => {
+    let st = {};
+    try { st = JSON.parse((authState.get.get(AUTH_STATE_KEY) || {}).value || "{}") || {}; } catch {}
+    const live = (m) => Object.fromEntries(Object.entries(m && typeof m === "object" ? m : {}).filter(([, exp]) => Number(exp) >= t));
+    return { used: live(st.used), revoked: live(st.revoked) };
+  };
+  const writeAuthState = (st) => authState.put.run(AUTH_STATE_KEY, JSON.stringify({ v: 1, ...st }), new Date().toISOString());
+  const ssoStore = {
+    consume: db.transaction((jti, exp, t) => {
+      const st = readAuthState(t), id = hashId(jti);
+      if (st.used[id]) return false;
+      st.used[id] = exp; writeAuthState(st); return true;
+    }),
+    revoke: db.transaction((sid, exp, t) => { const st = readAuthState(t); st.revoked[hashId(sid)] = exp; writeAuthState(st); }),
+    isRevoked: (sid, t) => !!readAuthState(t).revoked[hashId(sid)],
+  };
+  const sso = require("./portal-sso").create(process.env, undefined, ssoStore);
   db.exec(`
     CREATE TABLE IF NOT EXISTS app_users (
       email     TEXT PRIMARY KEY,
@@ -382,6 +409,7 @@ module.exports = function installAdmin(app, db) {
   app.get("/api/store", (req, res) => {
     const data = {};
     for (const row of kvAll.all()) {
+      if (row.key === AUTH_STATE_KEY) continue; // internal security state, never sent to browsers
       const meta = KEY_MODULE[row.key] || { module: "admin" };
       if (req.user.perms[meta.module].view) data[row.key] = require('./demo-record-policy').visibleValue(row.key, row.value);
     }
@@ -391,6 +419,7 @@ module.exports = function installAdmin(app, db) {
   // Registered before server.js's own /api/store handlers, so it runs first.
   function storeGuard(req, res, next) {
     const key = req.params.key;
+    if (key === AUTH_STATE_KEY) return res.status(403).json({ error: "This setting cannot be changed here" });
     const meta = KEY_MODULE[key] || { module: "admin", noun: "setting" };
     if (!req.user.perms[meta.module].edit)
       return res.status(403).json({ error: `No edit access to ${MODULE_LABEL[meta.module]}` });
