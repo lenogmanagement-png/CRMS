@@ -71,11 +71,11 @@ bodies, record paths and query values. Process crashes continue to log and exit;
 these logs detect termination but do not provide an external restart supervisor.
 
 Saved browser identity survives temporary login 5xx responses and is revalidated
-on refresh; 401/403 still clear it and block access. Existing authentication uses
+on refresh; 401/403 still clear it and block access. By default authentication uses
 an email allowlist, local storage and `X-User-Email`, not signed server sessions.
-There is no cookie lifetime, token renewal, server-side logout revocation or LOS
-SSO redirect implementation to test. Changing that identity model requires a
-separate authentication integration; no accounts or permissions are rewritten.
+`CRM_AUTH_MODE=portal` switches to LENOG Portal SSO with signed, expiring,
+revocable sessions (see "LENOG Portal single sign-on" below); no accounts or
+permissions are rewritten.
 
 ### Stability regression and monitoring
 
@@ -710,16 +710,59 @@ module, and what changed (added/edited/deleted record, with field-level
 before → after values), plus sign-ins and access changes. Filter by user,
 module, action, date or text; export to CSV.
 
-**LOS integration (later).** Identity currently comes from the `X-User-Email`
-header the browser sends — fine for an internal tool, but not real
-authentication. When LOS is connected, replace `resolveUser()` in `admin.js`
-(e.g. verify an LOS token); permissions and logging don't need to change.
+**LENOG Portal single sign-on.** `portal-sso.js` verifies a short-lived JWT
+launch token signed by the LENOG Portal and links it to the **existing** CRM
+account with the same normalized email. SSO never creates, merges or edits
+accounts, permissions or tables (the production snapshot pins the schema hash).
+The CRM then issues its own HMAC-signed `lenog_crm_session` cookie (HttpOnly,
+Secure, SameSite=Lax, fixed lifetime). Every request re-reads the account, so
+disabling a user in Admin → Access takes effect immediately.
+
+| `CRM_AUTH_MODE` | Behaviour |
+| --- | --- |
+| `legacy` (default/unset) | Unchanged: email allowlist + `X-User-Email`. SSO routes return 404. |
+| `hybrid` | Portal sessions accepted; the legacy email sign-in still works (transition/testing only — the header is still trusted). |
+| `portal` | Portal SSO only. A bare `X-User-Email` header, email-only sign-in and first-time setup are rejected; a header that differs from the session is rejected. |
+
+Configuration (secrets via Replit Secrets, never committed):
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `CRM_PORTAL_ISSUER` | yes | Exact `iss` claim the Portal signs. |
+| `CRM_PORTAL_AUDIENCE` | yes | Exact `aud` value identifying this CRM. |
+| `CRM_PORTAL_JWT_ALG` | yes | `HS256`, `RS256` or `ES256`. Fixed here; the token header cannot change it. |
+| `CRM_PORTAL_JWT_SECRET` | HS256 | Shared signing secret, ≥32 bytes. |
+| `CRM_PORTAL_JWT_PUBLIC_KEY` | RS256/ES256 | Portal public key (PEM; `\n` escapes allowed). |
+| `CRM_SESSION_SECRET` | yes | CRM session signing secret, ≥32 bytes, unique to the CRM. |
+| `CRM_PORTAL_URL` | yes | Portal home (Back to Portal link). HTTPS. |
+| `CRM_PORTAL_LOGIN_URL` / `CRM_PORTAL_LOGOUT_URL` | no | Default to `CRM_PORTAL_URL`. |
+| `CRM_PORTAL_NAME` | no | Display name (default `LENOG Portal`). |
+| `CRM_PORTAL_EMAIL_CLAIM` | no | Claim holding the email (default `email`). |
+| `CRM_PORTAL_TOKEN_MAX_AGE_SECONDS` | no | Max launch-token lifetime, 30–900 (default 300). |
+| `CRM_SESSION_TTL_SECONDS` | no | CRM session lifetime, 300–86400 (default 28800 = 8 h). |
+
+Launch contract: the Portal sends the user to
+`POST /api/auth/portal/launch` (form field `token`, preferred) or
+`GET /api/auth/portal/launch?token=…`, optionally with a same-origin relative
+`return_to`. Required claims: `iss`, `aud`, `exp`, `iat`, `jti` (single use),
+and the email claim; `nbf` and `sub` are honoured if present and
+`email_verified:false` is rejected. Unknown or disabled accounts get 403 with a
+Back to Portal link. Expired/revoked sessions return 401 with
+`code: CRM_SESSION_EXPIRED|CRM_SESSION_REVOKED` and `loginUrl`; the page returns
+to the Portal sign-in screen. Logout revokes the session (in-memory until its
+expiry; a restart clears revocations but not expiry) and redirects to the
+Portal logout URL. Cookie-authenticated writes from another `Origin` are
+rejected. Misconfiguration fails closed (logged as `auth-configuration`
+problem codes) and never falls back to legacy sign-in in `portal` mode.
+`tests/portal-sso.test.js` covers verification, sessions, routing, browser
+flow and database preservation.
 
 ## Project layout
 
 ```
 server.js            backend (API + static hosting + document store)
 admin.js             Admin module: sign-in, access rights, activities log
+portal-sso.js        LENOG Portal SSO: launch-token verification, CRM sessions
 public/index.html    the CRM UI (generated from the branded HTML)
 package.json         deps: express, better-sqlite3
 .replit              Replit run config

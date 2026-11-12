@@ -71,6 +71,7 @@ const normEmail = (e) => String(e || "").trim().toLowerCase();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 module.exports = function installAdmin(app, db) {
+  const sso = require("./portal-sso").create();
   db.exec(`
     CREATE TABLE IF NOT EXISTS app_users (
       email     TEXT PRIMARY KEY,
@@ -135,17 +136,52 @@ module.exports = function installAdmin(app, db) {
     });
   }
 
-  // The single place that decides who is calling. Swap for LOS later.
+  // The single place that decides who is calling.
+  //   legacy: X-User-Email allowlist (unchanged behaviour).
+  //   hybrid: a valid Portal session wins; otherwise the legacy header.
+  //   portal: only a valid, unexpired, unrevoked Portal session. The header is
+  //           never trusted on its own and must match the session if sent.
+  // Every path re-reads the account, so disabling a user takes effect at once.
   function resolveUser(req) {
-    const email = normEmail(req.get("X-User-Email"));
-    if (!email) return null;
-    const u = toUser(q.getUser.get(email));
+    const header = normEmail(req.get("X-User-Email"));
+    if (sso.config.sso) {
+      const { session, error } = sso.readSession(req);
+      if (session) {
+        if (header && header !== session.email) { req.authError = "CRM_SESSION_IDENTITY_MISMATCH"; return null; }
+        const u = toUser(q.getUser.get(session.email));
+        if (!u || !u.active) { req.authError = "CRM_ACCOUNT_DISABLED"; return null; }
+        req.session = session;
+        return u;
+      }
+      if (sso.config.mode === "portal") { req.authError = error || "CRM_PORTAL_SIGN_IN_REQUIRED"; return null; }
+      if (error) req.authError = error;
+    }
+    if (!header) return null;
+    const u = toUser(q.getUser.get(header));
     return u && u.active ? u : null;
   }
 
+  const authFailure = (req, res) => {
+    const code = req.authError || "CRM_SIGN_IN_REQUIRED";
+    const expired = code === "CRM_SESSION_EXPIRED" || code === "CRM_SESSION_REVOKED";
+    if (req.authError && req.authError.startsWith("CRM_SESSION")) res.setHeader("Set-Cookie", sso.clearCookie());
+    return res.status(401).json({
+      error: expired ? "Your session has expired. Sign in again through the LENOG Portal." : "Sign in required",
+      code,
+      ...(sso.config.sso && sso.config.loginUrl ? { loginUrl: sso.config.loginUrl } : {}),
+    });
+  };
   const requireUser = (req, res, next) => {
     const u = resolveUser(req);
-    if (!u) return res.status(401).json({ error: "Sign in required" });
+    if (!u) return authFailure(req, res);
+    // Cookie-authenticated writes must come from this origin (CSRF defence in
+    // addition to SameSite=Lax). Header-only legacy calls are unaffected.
+    if (req.session && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      const origin = req.get("Origin");
+      let ok = true;
+      if (origin) { try { ok = new URL(origin).host === req.get("Host"); } catch { ok = false; } }
+      if (!ok) return res.status(403).json({ error: "Cross-origin request rejected", code: "CRM_ORIGIN_REJECTED" });
+    }
     req.user = u;
     next();
   };
@@ -170,13 +206,60 @@ module.exports = function installAdmin(app, db) {
 
   // ── Auth ───────────────────────────────────────────────────────────────────
   app.get("/api/auth/status", (req, res) => {
-    res.json({ setupRequired: setupAllowed && q.countUsers.get().n === 0, modules: MODULES });
+    res.json({ setupRequired: sso.config.mode !== "portal" && setupAllowed && q.countUsers.get().n === 0, modules: MODULES, ...sso.publicInfo() });
   });
+
+  // Current Portal session (cookie) → user. Lets a fresh browser start without
+  // a remembered email; never accepts the legacy header as proof.
+  app.get("/api/auth/session", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!sso.config.sso) return res.status(404).json({ error: "Portal sign-in is not enabled", code: "CRM_SSO_DISABLED" });
+    const { session, error } = sso.readSession(req);
+    if (!session) { req.authError = error || "CRM_PORTAL_SIGN_IN_REQUIRED"; return authFailure(req, res); }
+    const u = toUser(q.getUser.get(session.email));
+    if (!u || !u.active) { req.authError = "CRM_ACCOUNT_DISABLED"; return authFailure(req, res); }
+    res.json({ user: u, expiresAt: new Date(session.exp * 1000).toISOString(), via: "portal" });
+  });
+
+  // ── LENOG Portal launch ────────────────────────────────────────────────────
+  // The Portal sends the signed launch token by POST (form field `token`,
+  // preferred) or GET ?token=. Only an EXISTING active CRM account with the
+  // same normalized email is signed in; nothing is created or modified.
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function launchPage(res, status, title, message) {
+    const back = sso.config.portalUrl ? `<p><a href="${esc(sso.config.portalUrl)}">Back to ${esc(sso.config.portalName)}</a></p>` : "";
+    res.status(status).set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" })
+      .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LENOG CRM — ${esc(title)}</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:0 16px;color:#1a2b26"><h2 style="color:#03715A">${esc(title)}</h2><p>${esc(message)}</p>${back}</body>`);
+  }
+  const launchBody = require("express").urlencoded({ extended: false, limit: "16kb" });
+  function launch(req, res) {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (!sso.config.sso) return launchPage(res, 404, "Portal sign-in not enabled", "This CRM is not configured for LENOG Portal sign-in.");
+    if (!sso.config.configured) return launchPage(res, 503, "Portal sign-in unavailable", "Portal sign-in is not fully configured on this CRM. Contact an administrator.");
+    const token = (req.body && req.body.token) || req.query.token;
+    let identity;
+    try { identity = sso.verifyLaunchToken(token); }
+    catch (e) {
+      console.error("crm:", JSON.stringify({ event: "sso-rejected", code: e.code || "CRM_SSO_ERROR" }));
+      return launchPage(res, 401, "Sign-in link not accepted", "This sign-in link is invalid, expired or already used. Open the CRM again from the LENOG Portal.");
+    }
+    const row = q.getUser.get(identity.email);
+    if (!row) return launchPage(res, 403, "No CRM access", "Your LENOG Portal account is not on the CRM access list. Ask a CRM administrator to add you.");
+    if (!row.active) return launchPage(res, 403, "CRM access disabled", "Your CRM access has been disabled. Contact a CRM administrator.");
+    const user = toUser(row);
+    const { cookie } = sso.issueSession(identity);
+    log(user, null, "login", `${user.name} signed in via ${sso.config.portalName}`);
+    res.setHeader("Set-Cookie", cookie);
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(303, sso.safeReturnPath((req.body && req.body.return_to) || req.query.return_to));
+  }
+  app.post("/api/auth/portal/launch", launchBody, launch);
+  app.get("/api/auth/portal/launch", launch);
 
   // First-run only: the first person to sign in becomes the administrator.
   app.post("/api/auth/setup", (req, res) => {
     if (q.countUsers.get().n > 0) return res.status(409).json({ error: "Setup already completed" });
-    if (!setupAllowed) return res.status(403).json({ error: 'First-time setup is not authorized' });
+    if (!setupAllowed || sso.config.mode === "portal") return res.status(403).json({ error: 'First-time setup is not authorized' });
     const email = normEmail(req.body && req.body.email);
     const name = String((req.body && req.body.name) || "").trim();
     if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: "Name and a valid work email are required" });
@@ -188,6 +271,14 @@ module.exports = function installAdmin(app, db) {
   });
 
   app.post("/api/auth/login", (req, res) => {
+    // Portal mode: an email alone proves nothing. Only revalidate an existing
+    // Portal session (the page's silent refresh), and only for that identity.
+    if (sso.config.mode === "portal") {
+      const u = resolveUser(req);
+      const asked = normEmail(req.body && req.body.email);
+      if (!u || (asked && asked !== u.email)) { if (u) req.authError = "CRM_SESSION_IDENTITY_MISMATCH"; return authFailure(req, res); }
+      return res.json({ user: u, via: "portal" });
+    }
     const email = normEmail(req.body && req.body.email);
     const row = q.getUser.get(email);
     if (!row) return res.status(401).json({ error: "This email is not on the access list. Ask an administrator to add you." });
@@ -199,7 +290,8 @@ module.exports = function installAdmin(app, db) {
 
   app.post("/api/auth/logout", requireUser, (req, res) => {
     log(req.user, null, "logout", `${req.user.name} signed out`);
-    res.json({ ok: true });
+    if (req.session) { sso.revoke(req.session); res.setHeader("Set-Cookie", sso.clearCookie()); }
+    res.json({ ok: true, ...(sso.config.sso && sso.config.logoutUrl ? { logoutUrl: sso.config.logoutUrl } : {}) });
   });
 
   // Everything else under /api needs a signed-in user.

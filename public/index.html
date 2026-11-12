@@ -1890,9 +1890,28 @@ input,select,button,textarea{font-family:var(--font-sans)}
     return {status:xhr.status,data:data};
   }
 
-  // 1) Who is signed in? (email remembered in this browser)
+  // 0) Authentication mode and LENOG Portal links (no secrets are exposed).
+  window.__LENOG_AUTH__={authMode:'legacy',portal:null};
   try{
-    var email=localStorage.getItem(SESSION_KEY);
+    var st=syncJSON('GET','/api/auth/status');
+    if(st.status===200&&st.data.authMode) window.__LENOG_AUTH__={authMode:st.data.authMode,portal:st.data.portal||null};
+  }catch(e){}
+  var AUTH=window.__LENOG_AUTH__;
+  // 1a) Portal single sign-on: the HttpOnly session cookie identifies the user.
+  if(AUTH.authMode!=='legacy'){
+    try{
+      var ps=syncJSON('GET','/api/auth/session');
+      if(ps.status===200&&ps.data.user){ window.__LENOG_USER__=ps.data.user; rawSet(SESSION_KEY,ps.data.user.email); }
+      else if(ps.status===401){
+        if(AUTH.authMode==='portal') rawRemove(SESSION_KEY);
+        if(ps.data.code==='CRM_SESSION_EXPIRED'||ps.data.code==='CRM_SESSION_REVOKED') window.__LENOG_AUTH_ERROR__=ps.data.error;
+        else if(ps.data.code==='CRM_ACCOUNT_DISABLED') window.__LENOG_AUTH_ERROR__='Your CRM access has been disabled. Contact an administrator.';
+      }
+    }catch(e){}
+  }
+  // 1b) Legacy: email remembered in this browser (not used in portal mode).
+  try{
+    var email=AUTH.authMode==='portal'||window.__LENOG_USER__?null:localStorage.getItem(SESSION_KEY);
     if(email){
       var r=syncJSON('POST','/api/auth/login',{email:email,silent:true});
       if(r.status===200&&r.data.user) window.__LENOG_USER__=r.data.user;
@@ -1951,6 +1970,35 @@ input,select,button,textarea{font-family:var(--font-sans)}
     }
     return false;
   }
+  // A Portal session can expire or be revoked mid-use: send the user back to
+  // sign in instead of silently failing saves. Legacy mode is unaffected.
+  if(AUTH.authMode!=='legacy'&&window.fetch){
+    var rawFetch=window.fetch.bind(window), expiring=false;
+    window.fetch=function(){
+      return rawFetch.apply(null,arguments).then(function(res){
+        if(res.status===401&&!expiring&&USER){
+          res.clone().json().then(function(d){
+            if(!d||!/^CRM_(SESSION_|PORTAL_SIGN_IN|ACCOUNT_DISABLED)/.test(d.code||''))return;
+            expiring=true;
+            if(window.lenogToast)window.lenogToast(d.error||'Your session has ended. Please sign in again.','err');
+            setTimeout(function(){location.reload();},1600);
+          }).catch(function(){});
+        }
+        return res;
+      });
+    };
+  }
+  // "Back to Portal" in the top bar when a Portal URL is configured.
+  function portalLink(){
+    var p=AUTH.portal; if(!p||!p.url)return;
+    var bar=document.querySelector('.topbar .tb-r'); if(!bar||document.getElementById('lenog-back-portal'))return;
+    var a=document.createElement('a'); a.id='lenog-back-portal'; a.href=p.url; a.rel='noopener';
+    a.style.cssText='display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--brand-dark);border:1px solid var(--c-border-tertiary);border-radius:6px;padding:4px 9px;text-decoration:none;margin-right:6px;';
+    a.innerHTML='<i class="ti ti-arrow-left" style="font-size:13px;"></i>';
+    a.appendChild(document.createTextNode('Back to '+(p.name||'Portal')));
+    bar.insertBefore(a,bar.firstChild);
+  }
+  if(typeof document!=='undefined'){ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',portalLink); else portalLink(); }
   localStorage.setItem=function(k,v){ if(!MSET[k]){rawSet(k,v);return;} if(!allowed(k))return; rawSet(k,v); push(k,v); };
   localStorage.removeItem=function(k){ if(!MSET[k]){rawRemove(k);return;} if(!allowed(k))return; rawRemove(k); drop(k); };
 })();
@@ -4897,6 +4945,23 @@ async function api(method,url,body){
 async function showGate(){
   let setup=false;
   try{const r=await fetch('/api/auth/status');setup=(await r.json()).setupRequired;}catch(e){}
+  const AUTH=window.__LENOG_AUTH__||{authMode:'legacy'},P=AUTH.portal||{};
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const portalBtn=AUTH.authMode!=='legacy'&&P.loginUrl?`<a class="btn btn-add" id="adm-g-portal" href="${esc(P.loginUrl)}" style="display:block;text-align:center;text-decoration:none;">Sign in with ${esc(P.name||'LENOG Portal')}</a>`:'';
+  if(AUTH.authMode==='portal'){
+    const g=document.createElement('div');g.className='adm-gate';
+    g.innerHTML=`<div class="adm-gate-box">
+      <div class="adm-gate-brand"><div class="sb-logo-mark">LG</div><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
+      <h3>Sign in</h3>
+      <p>The CRM uses ${esc(P.name||'LENOG Portal')} sign-in. Open the CRM from the Portal's Systems list, or use the button below.</p>
+      ${portalBtn||'<p>Portal sign-in is not configured. Contact an administrator.</p>'}
+      <div class="adm-gate-err" id="adm-g-err"></div>
+    </div>`;
+    document.body.appendChild(g);
+    const err=g.querySelector('#adm-g-err');
+    if(window.__LENOG_AUTH_ERROR__){err.textContent=window.__LENOG_AUTH_ERROR__;err.style.display='block';}
+    return;
+  }
   const g=document.createElement('div');g.className='adm-gate';
   g.innerHTML=`<form class="adm-gate-box" id="adm-gate-form">
     <div class="adm-gate-brand"><div class="sb-logo-mark">LG</div><div style="font-weight:600;color:var(--brand-dark);">LENOG Group CRM</div></div>
@@ -4905,6 +4970,7 @@ async function showGate(){
     ${setup?'<label for="adm-g-name">Full name</label><input class="adm-inp" id="adm-g-name" required autocomplete="name">':''}
     <label for="adm-g-email">Work email</label><input class="adm-inp" id="adm-g-email" type="email" required autocomplete="email">
     <button class="btn btn-add" type="submit">${setup?'Create administrator':'Sign in'}</button>
+    ${!setup&&portalBtn?'<div style="text-align:center;font-size:11px;color:var(--c-text-tertiary);margin:8px 0;">or</div>'+portalBtn:''}
     <div class="adm-gate-err" id="adm-g-err"></div>
   </form>`;
   document.body.appendChild(g);
@@ -4925,8 +4991,11 @@ async function showGate(){
   });
 }
 window.admSignOut=async function(){
-  try{await api('POST','/api/auth/logout');}catch(e){}
-  localStorage.removeItem(SESSION_KEY);location.reload();
+  let out={};try{out=await api('POST','/api/auth/logout');}catch(e){}
+  localStorage.removeItem(SESSION_KEY);
+  const AUTH=window.__LENOG_AUTH__||{};
+  if(AUTH.authMode&&AUTH.authMode!=='legacy'&&out&&out.logoutUrl&&/^https?:\/\//.test(out.logoutUrl))location.href=out.logoutUrl;
+  else location.reload();
 };
 
 if(!USER){showGate();return;}
