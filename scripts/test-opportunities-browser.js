@@ -34,7 +34,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
     await page.goto('http://127.0.0.1:'+server.address().port);
     async function checkEmpty(){
       await page.evaluate(()=>nav('opportunities'));
-      assert.equal(await page.locator('#opp-tbody').innerText(),'No opportunities found');
+      assert.equal(await page.locator('#opp-tbody').innerText(),'No opportunities recorded.');
       assert.equal(await page.locator('#opp-summary').innerText(),'0 open · RM 0.0M pipeline');
       assert.deepEqual(await page.locator('#opp-stages > div > div:nth-child(2)').allTextContents(),['0','0','0','0','0','0']);
       assert.deepEqual(await page.locator('#opp-stages > div > div:nth-child(3)').allTextContents(),Array(6).fill('RM 0.0M'));

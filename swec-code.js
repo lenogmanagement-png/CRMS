@@ -1,5 +1,4 @@
 'use strict';
-const source=require('./swec-reference/records.json');
 const model=require('./public/swec-code-model');
 const {randomUUID}=require('node:crypto');
 module.exports=function install(app,db,admin){
@@ -9,10 +8,6 @@ module.exports=function install(app,db,admin){
     // Add ownership without rewriting any existing SWEC documents or guessing it.
     if(!db.prepare('PRAGMA table_info(swec_code_records)').all().some(c=>c.name==='entity'))
       db.exec("ALTER TABLE swec_code_records ADD COLUMN entity TEXT CHECK(entity IN ('lsb','lsk','sp'))");
-    if(db.prepare('SELECT 1 FROM swec_code_sources WHERE id=?').get('initial-reference'))return;
-    const insert=db.prepare('INSERT OR IGNORE INTO swec_code_records(id,data_json) VALUES(?,?)');
-    for(const r of source.records)insert.run(r.id,JSON.stringify(r));
-    db.prepare('INSERT INTO swec_code_sources VALUES(?,?,?)').run('initial-reference',source.filename,source.worksheet);
   })();
   app.get('/api/swec-code',admin.requirePerm('equipment','view'),(req,res)=>{
     const records=db.prepare('SELECT data_json,entity FROM swec_code_records ORDER BY rowid').all().map(r=>({...JSON.parse(r.data_json),entity:r.entity}));

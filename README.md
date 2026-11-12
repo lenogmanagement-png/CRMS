@@ -1273,3 +1273,32 @@ reload and responsive layouts). All test writes use isolated databases. The runt
 test disables production persistence and does not connect to the production database.
 Replit publication and live deployment verification still require the project's
 hosting controls; a local startup test does not verify a published release.
+
+### Business data cleanup (12 November 2026)
+
+Normal startup and browser initialization do not seed business collections.
+Clients, contacts, opportunities, proposals, tenders, visits and trading records
+load from the authenticated server store. Empty arrays and objects replace stale
+browser caches; failed initial store requests show an error and block mirrored
+writes until a successful refresh. SWEC reference records also require explicit
+entry/import; existing registrations are preserved.
+
+`demo-record-policy.js` excludes only the five exact, user-confirmed prototype
+proposal copies from `/api/store` responses. It retains those records when an
+unrelated proposal is saved, and rejects collection deletion or reference
+replacement that would remove them before approval. Edited or ambiguous records
+remain visible. The exact proposed deletions and dependency inventory are in
+`cleanup-review/proposals-pending-approval.json`, retained as the original review
+manifest. The subsequent explicit approval was executed for all five exact copies;
+see `cleanup-review/approved-removal-final-report.json` for backup and verification
+evidence. No other business records were deleted. Any future approved deletion
+must first take a consistent SQLite backup
+including committed WAL data, revalidate exact records and dependencies against
+the current authoritative database, and retain all other elements and audit logs.
+`cleanup-review/ambiguous-records.json` contains retained review candidates;
+prototype origin alone is not confirmation that a company/contact is fictional.
+
+Historical HTML, reference workbooks, recovery artifacts and verified backups
+remain intact. The approved development restart has loaded the cleaned homepage
+and backend. Live API and browser verification passed after refresh, logout/login
+and a second restart. These changes have not been published to production.

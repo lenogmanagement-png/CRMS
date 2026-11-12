@@ -1,6 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),express=require('express'),Database=require('better-sqlite3'),ExcelJS=require('exceljs');
 const m=require('../public/swec-code-model'),source=require('../swec-reference/records.json');
+
+function importTestReference(db){
+  const insert=db.prepare('INSERT INTO swec_code_records(id,data_json) VALUES(?,?)');
+  for(const record of source.records)insert.run(record.id,JSON.stringify(record));
+  db.prepare('INSERT INTO swec_code_sources VALUES(?,?,?)').run('initial-reference',source.filename,source.worksheet);
+}
 test('SWEC status handles every threshold, missing dates and Malaysia midnight',()=>{
   const asOf='2026-10-29',date=days=>new Date(Date.parse(asOf+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
   for(const [days,key]of [[100,'valid'],[31,'valid'],[30,'expiring'],[6,'expiring'],[5,'expiring'],[4,'risk'],[1,'risk'],[0,'expired'],[-1,'expired']]){
@@ -17,12 +23,14 @@ test('reference extraction preserves every service, MOO, cached formula date and
   for(const r of source.records){const row=s.getRow(r.sourceRow);for(const [field,col]of [['supplierCode',3],['service',4],['moo',5],['manufacturer',6],['manufacturerRemarks',7],['additionalRequirements',8],['detailsNeeded',9],['appliedDate',10],['applicationStatus',11],['applicationRemarks',12],['validUntil',13],['sourceAction',14],['additionalNotes',15]])assert.equal(r[field],value(row.getCell(col).value),field+' row '+r.sourceRow);}
   assert.deepEqual(m.summarize(source.records,'2026-10-29').map(s=>s.count),[206,0,0,0,22]);
 });
-test('SWEC API enforces Database Management access and seeds only once without changing legacy records',async t=>{
+test('SWEC API enforces Database Management access and preserves explicitly imported records on restart',async t=>{
   const db=new Database(':memory:'),app=express();app.use(express.json());db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');
   const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;
   try{admin=require('../admin')(app,db);}finally{if(prior===undefined)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   for(const [name,view,active]of [['viewer',true,1],['denied',false,1],['inactive',true,0]])db.prepare('INSERT INTO app_users VALUES(?,?,?,?,?,?)').run(name+'@swec.test',name,JSON.stringify({equipment:{view,edit:false},admin:{view:false,edit:false}}),active,'before','before');
   const before=db.prepare('SELECT * FROM app_users').all();require('../swec-code')(app,db,admin);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM swec_code_records').get().n,0);
+  importTestReference(db);
   db.prepare('UPDATE swec_code_records SET data_json=? WHERE id=?').run(JSON.stringify({...source.records[0],service:'Retained saved service'}),source.records[0].id);
   require('../swec-code')(app,db,admin);
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
@@ -35,7 +43,7 @@ test('create and update persist renewal dates, reject duplicates and stale edits
   const db=new Database(':memory:'),app=express();app.use(express.json());db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');
   const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;try{admin=require('../admin')(app,db);}finally{if(prior===undefined)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   for(const [name,edit]of [['editor',true],['viewer',false]])db.prepare('INSERT INTO app_users VALUES(?,?,?,?,?,?)').run(name+'@swec.test',name,JSON.stringify({equipment:{view:true,edit},admin:{view:false,edit:false}}),1,'before','before');
-  require('../swec-code')(app,db,admin);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
+  require('../swec-code')(app,db,admin);importTestReference(db);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
   const request=async(path,body,method='POST',user='editor')=>{const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/swec-code'+path,{method,headers:{'X-User-Email':user+'@swec.test','Content-Type':'application/json'},body:JSON.stringify({entity:'lsb',...body})});return {status:r.status,body:await r.json()};};
   let r=await request('/records',{supplierCode:' test-001 ',service:'New service',validUntil:'2030-01-01',latestRenewalDate:'2000-01-01'});assert.equal(r.status,201);let record=r.body.record;assert.equal(record.supplierCode,'TEST-001');assert.equal(record.latestRenewalDate,undefined);assert.equal(record.version,1);
   assert.equal((await request('/records',{supplierCode:'test-001',service:'Duplicate'})).status,409);

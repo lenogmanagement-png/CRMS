@@ -63,7 +63,7 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
     for(const user of users){const res=await login(user.email);assert.equal(res.status,200);assert.equal((await res.json()).user.active,true);}
     assert.equal((await request('/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,409);
     const stored=await(await authed('/api/store')).json();
-    for(const row of source.prepare('SELECT key,value FROM kv_store').all())assert.equal(stored.data[row.key],row.value);
+    for(const row of source.prepare('SELECT key,value FROM kv_store').all())assert.equal(stored.data[row.key],require('../demo-record-policy').visibleValue(row.key,row.value));
   });
   await t.test('80 rate-limited requests across four user lanes and repeated login/logout',async()=>{
     const times=[];
@@ -116,6 +116,27 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
         if(i===0){
           const views=await page.locator('.ni[data-v]').evaluateAll(ns=>ns.filter(n=>getComputedStyle(n).display!=='none').map(n=>n.dataset.v));
           for(const view of views){await page.locator('.ni[data-v="'+view+'"]').click();await page.waitForTimeout(100);assert.equal(await page.locator('#v-'+view).isVisible(),true,view);}
+          // An authoritative empty store replaces every cached business collection.
+          let automaticWrites=0;
+          page.on('request',req=>{if(req.url().includes('/api/store/')&&req.method()!=='GET')automaticWrites++;});
+          await page.route('**/api/store',route=>route.fulfill({status:200,contentType:'application/json',body:'{"data":{}}'}));
+          for(let refresh=0;refresh<2;refresh++){
+            await page.reload({waitUntil:'networkidle'});
+            assert.deepEqual(await page.evaluate(()=>[CLIENTS.length,CONTACTS.length,OPPS.length,PROPOSALS.length,TENDERS.length,VISITS.length,TDEALS.length]),Array(7).fill(0));
+            for(const [view,selector,message] of [['clients','#cli-tbody','No client records available.'],['contacts','#con-tbody','No contact records available.'],['opportunities','#opp-tbody','No opportunities recorded.'],['proposals','#pro-tbody','No proposals available. Create a new proposal to get started.'],['tenders','#ten-tbody','No tenders available.'],['activities','#act-summary','No activities recorded.']]){
+              await page.evaluate(v=>nav(v),view);assert.ok((await page.locator(selector).innerText()).includes(message),view);
+            }
+            await page.evaluate(()=>nav('dashboard'));
+            const values=await page.locator('#dash-kpis .kv').allTextContents();
+            assert.ok(values.every(v=>/^(RM 0\.0M|0|0%)$/.test(v)),JSON.stringify(values));
+          }
+          assert.equal(automaticWrites,0,'refreshing empty data never seeds business records');
+          await page.unroute('**/api/store');
+          await page.route('**/api/store',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Unavailable"}'}));
+          await page.reload({waitUntil:'networkidle'});
+          assert.match(await page.locator('#crm-data-error').innerText(),/Unable to load CRM data/);
+          assert.equal(await page.evaluate(()=>PROPOSALS.length),0);
+          await page.unroute('**/api/store');await page.reload({waitUntil:'networkidle'});
           await page.route('**/api/auth/login',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Temporary outage"}'}));
           await page.reload({waitUntil:'networkidle'});await page.locator('#adm-g-email').waitFor();
           assert.equal(await page.evaluate(()=>localStorage.getItem('lenog_session_email')),users[i].email);

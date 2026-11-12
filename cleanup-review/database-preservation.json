@@ -1,0 +1,153 @@
+{
+  "database": "crm.db",
+  "comparison": "All rows and columns compared by table hash before and after cleanup",
+  "unchanged": true,
+  "tables": {
+    "activity_log": {
+      "count": 84,
+      "sha256": "e81acdcfc7970ea123f159ba71103549732cc19e735a9373f517bf2f5bc4834a"
+    },
+    "app_users": {
+      "count": 4,
+      "sha256": "70a2074356701a9ee23405cb541fbcb557d5f4f15a514cd3cc3e3423ec8b9bc9"
+    },
+    "bapteec_bom_imports": {
+      "count": 5,
+      "sha256": "08ab936c8dfbb3f223a38fb35154d638f4b225fd796a30e4488951688ba9241e"
+    },
+    "bapteec_bom_records": {
+      "count": 936,
+      "sha256": "478c2065c2a7a8fa83f236ff3c8e2fd5ca23d1131a474c0ec42862abe57f6646"
+    },
+    "bapteec_bom_revisions": {
+      "count": 936,
+      "sha256": "df00d67d35dfe0e91226a698927f45dbb784b675a6ad3b5f741028340015aa57"
+    },
+    "bapteec_inquiry_imports": {
+      "count": 1,
+      "sha256": "55ff9f9291f11f59993cb266f037de125bb9d31435351e032ce0b21e9c397e03"
+    },
+    "bapteec_inquiry_keys": {
+      "count": 169,
+      "sha256": "9d4fc2e31371432dc6dbb98e66c9a1730ee99e06a5f0cf79fce8e59d50cebe6f"
+    },
+    "bapteec_inquiry_records": {
+      "count": 169,
+      "sha256": "cd1434f3bc086084c3f32686955d51085858860a09f27873266168863eaa29f1"
+    },
+    "bapteec_inquiry_revisions": {
+      "count": 169,
+      "sha256": "e40680d2a95197f98bba63af82fb2172d76d7144a74f6cec540541782e58a8a9"
+    },
+    "bapteec_inquiry_settings": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "commercial_report_config": {
+      "count": 1,
+      "sha256": "e3bf60db6b080fbe679a764d8bc11b40590d83efe873e884219a15c2f780f2da"
+    },
+    "commercial_reports": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "customer_po_imports": {
+      "count": 1,
+      "sha256": "47183f03d767ece986d5b12872612d96b1534a647a2fca59760b7f52aaed210c"
+    },
+    "customer_po_records": {
+      "count": 278,
+      "sha256": "1c43e42c7c3269e84314f00193d979e1df6e1f5f235cfb8d8e1f9e4db7a9fc4e"
+    },
+    "customer_po_revisions": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "equipment_rate_imports": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "equipment_rate_items": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "equipment_rate_versions": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "kv_store": {
+      "count": 13,
+      "sha256": "3eafd8266e6e5a972a507bfdf0f17a37a502ffea2fed3d650c770013c7aa3631"
+    },
+    "po_monitoring_entity_preferences": {
+      "count": 1,
+      "sha256": "3f6a607dbee62d947f34b7c9519e7e8e6114845376750f1195e60658cd867134"
+    },
+    "po_monitoring_formats": {
+      "count": 1,
+      "sha256": "1e549e19abc4efcc33f8bb352ad9aa8760ba0836a921c3ab5ed713e849639223"
+    },
+    "po_monitoring_imports": {
+      "count": 1,
+      "sha256": "8956063a7507400f5c8fd545b2cae227484ee20b317e9d1de98ce0d93c376ced"
+    },
+    "po_monitoring_records": {
+      "count": 749,
+      "sha256": "834b08e57eefa3661afd919090d404c5efbc64a42a041ee0f1c21367006f670e"
+    },
+    "po_monitoring_revisions": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "sqlite_sequence": {
+      "count": 3,
+      "sha256": "462657e7c36c9ac7c7be443705bbb3795442dd3b5fa1055b56e48b39d5540c3e"
+    },
+    "supplier_po_imports": {
+      "count": 1,
+      "sha256": "55bc780ca3dd08e686c90105c8d503926b27006a4c6c5fa7e355654b9309dd75"
+    },
+    "supplier_po_records": {
+      "count": 588,
+      "sha256": "bc12f6e749bf62052b727dfc85844ad7380d6690a3fe4c83d58183c4239b55ea"
+    },
+    "supplier_po_revisions": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "swec_code_imports": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "swec_code_records": {
+      "count": 228,
+      "sha256": "366af09734fdbe84662f04672598a7250c765d14932e87b8a44b76361baf887c"
+    },
+    "swec_code_sources": {
+      "count": 1,
+      "sha256": "edae4ffafa88275dd0847991f359eec3181b46b69c78c978ecac89177da94bfd"
+    },
+    "tender_masterlist_imports": {
+      "count": 1,
+      "sha256": "16547b1a722a8a005ec0965bbec0008751d9950dcc19bd0c0581ec87f5df072f"
+    },
+    "tenders": {
+      "count": 45,
+      "sha256": "cf12ca124cd1da3bae72b749f903591bd7f6f890be94c683683aebb047f8ce3f"
+    },
+    "trading_deals": {
+      "count": 1869,
+      "sha256": "f50a07bfc8f2d00bbf79614dd983cfbdc8cc28d6aa18faaaff3e0f0adff19308"
+    },
+    "trading_po_margin_review_history": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "trading_po_margin_reviews": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  },
+  "integrity": "ok",
+  "foreignKeyViolations": []
+}

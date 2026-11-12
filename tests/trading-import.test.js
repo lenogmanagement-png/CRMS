@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
 const context = vm.createContext({ Date, TradingPerformance: require('../public/trading-performance-model') });
-vm.runInContext(html.slice(html.indexOf('const TRADING_HEADERS='), html.indexOf('// ── TDEALS:')) + '\nthis.imports={parseTradingRows,mergeTradingRecords,TRADING_HEADERS,RFQ_HEADERS,tradingAmount,tradingQuoteRecords,tradingQuoteFilterOptions};', context);
+vm.runInContext(html.slice(html.indexOf('const TRADING_HEADERS='), html.indexOf('let TDEALS=')) + '\nthis.imports={parseTradingRows,mergeTradingRecords,TRADING_HEADERS,RFQ_HEADERS,tradingAmount,tradingQuoteRecords,tradingQuoteFilterOptions};', context);
 vm.runInContext(html.slice(html.indexOf('function tradingDealYear('), html.indexOf('function setTradingMonth(')) + '\nthis.metrics={computeMonthly,computeClients,tradingTotals,tradingAwardValue,tradingDealYear,tradingDealsForYear};', context);
 vm.runInContext('let TDEALS=[];'+html.slice(html.indexOf('function filteredDeals('),html.indexOf('// Embedded historical deals'))+html.slice(html.indexOf('const MONTH_ORDER='),html.indexOf('function renderMoMPanel('))+'\nthis.monthComparison=getMoMData;',context);
 const { parseTradingRows, mergeTradingRecords, TRADING_HEADERS, RFQ_HEADERS, tradingAmount } = context.imports;

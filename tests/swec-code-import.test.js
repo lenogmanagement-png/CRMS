@@ -15,6 +15,9 @@ async function fixture(t){
     require('../swec-code')(app,state.db,admin);state.server=app.listen(0,'127.0.0.1');await new Promise(r=>state.server.once('listening',r));
   }
   await start();
+  // Reference rows are explicit isolated test fixtures; startup stays empty.
+  for(const record of source.records)state.db.prepare('INSERT INTO swec_code_records(id,data_json) VALUES(?,?)').run(record.id,JSON.stringify(record));
+  state.db.prepare('INSERT INTO swec_code_sources VALUES(?,?,?)').run('initial-reference',source.filename,source.worksheet);
   state.restart=async()=>{await new Promise(r=>state.server.close(r));state.db.close();await start();};
   t.after(async()=>{await new Promise(r=>state.server.close(r));state.db.close();fs.rmSync(directory,{recursive:true});});
   state.request=async(route,body,method='POST',user='editor')=>{

@@ -1,0 +1,179 @@
+{
+  "status": "Local source cleanup implemented; no database deletion, shared-process restart or publishing performed",
+  "confirmedDummyRecords": {
+    "proposals": 5,
+    "activities": 6,
+    "totalUnique": 11
+  },
+  "duplicatePresentationsRemoved": {
+    "dashboardFollowupCards": 5,
+    "monthlyReportOverdueSummary": 1,
+    "fixedDashboardSummaryObjects": 4
+  },
+  "modules": [
+    {
+      "module": "Dashboard",
+      "source": "public/index.html static cards and CONS/EDATA",
+      "action": "Removed 5 duplicate activity cards and 4 fixed summary objects; metrics now use saved records and checklist deadlines"
+    },
+    {
+      "module": "Clients",
+      "confirmedDummy": 0,
+      "ambiguousRetained": 10,
+      "source": "kv_store.lenog_crm_clients",
+      "frontendFallbackRemoved": 10
+    },
+    {
+      "module": "Contacts",
+      "confirmedDummy": 0,
+      "ambiguousRetained": 8,
+      "source": "kv_store.lenog_crm_contacts",
+      "frontendFallbackRemoved": 7
+    },
+    {
+      "module": "Opportunities",
+      "confirmedDummy": 0,
+      "ambiguousRetained": 1,
+      "source": "kv_store.lenog_crm_opps",
+      "notes": "One unnamed record retained; no new demo fixtures"
+    },
+    {
+      "module": "Proposals",
+      "confirmedDummy": 5,
+      "source": "public/index.html and kv_store.lenog_crm_proposals",
+      "action": "Frontend defaults removed; exact stored copies excluded from authenticated API response and retained on unrelated saves pending deletion approval"
+    },
+    {
+      "module": "Tenders",
+      "confirmedDummy": 0,
+      "source": "kv_store.lenog_crm_tenders (55); legacy tenders (45); imported masterlist workbooks",
+      "frontendFallbackRemoved": 45,
+      "automaticBackendSeedRemoved": 45
+    },
+    {
+      "module": "Activities",
+      "confirmedDummy": 6,
+      "source": "public/index.html static activity cards",
+      "action": "Removed; only saved tender checklist deadlines displayed"
+    },
+    {
+      "module": "Client Visits",
+      "confirmedDummy": 0,
+      "source": "kv_store.lenog_crm_visits_v3 (12)",
+      "frontendFallbackRemoved": 12
+    },
+    {
+      "module": "Machinery & Equipment",
+      "confirmedDummy": 0,
+      "source": "equipment_rate_* tables; no current equipment items"
+    },
+    {
+      "module": "BAPTEEC BOM",
+      "confirmedDummy": 0,
+      "source": "bapteec_bom_records (936) with imports and revisions retained"
+    },
+    {
+      "module": "BAPTEEC Inquiry",
+      "confirmedDummy": 0,
+      "source": "bapteec_inquiry_records (169) with imports, keys and revisions retained"
+    },
+    {
+      "module": "SWEC Code",
+      "confirmedDummy": 0,
+      "source": "swec_code_records (228), real reference workbook",
+      "action": "Existing registrations preserved; disabled automatic import of 228 reference rows at startup; reference file retained"
+    },
+    {
+      "module": "Trading Performance",
+      "confirmedDummy": 0,
+      "source": "kv_store.lenog_crm_trading and trading_deals (1869 each)",
+      "frontendFallbackRemoved": 1869,
+      "automaticBackendSeedRemoved": 1869
+    },
+    {
+      "module": "Tender Performance",
+      "confirmedDummy": 0,
+      "source": "Saved tenders; calculated performance"
+    },
+    {
+      "module": "Supplier PO Performance",
+      "confirmedDummy": 0,
+      "source": "po_monitoring_records (749); supplier_po_records (588); source imports retained"
+    },
+    {
+      "module": "Customer PO Performance",
+      "confirmedDummy": 0,
+      "source": "customer_po_records (278); source imports retained"
+    },
+    {
+      "module": "Sourcing & Quotation Performance",
+      "confirmedDummy": 0,
+      "source": "Saved trading, supplier PO and customer PO sources; derived performance"
+    },
+    {
+      "module": "Reports",
+      "confirmedDummy": 0,
+      "source": "Actual module data; commercial_reports empty; saved configuration retained",
+      "action": "Updated empty-period message; removed fabricated overdue summary from legacy monthly report"
+    },
+    {
+      "module": "Access Management",
+      "confirmedDummy": 0,
+      "source": "app_users (4)",
+      "action": "No account or permission changes"
+    },
+    {
+      "module": "Activities Log",
+      "confirmedDummy": 0,
+      "source": "activity_log (84)",
+      "action": "All logs retained"
+    }
+  ],
+  "safety": {
+    "databaseRecordsDeleted": 0,
+    "tableResets": 0,
+    "databaseBackup": "No database mutation performed. A fresh consistent backup is required before any future approved deletion. Existing verified backups/recovery files were not modified.",
+    "databaseComparison": "All 36 tables unchanged by row/column fingerprints; integrity_check=ok; foreign_key_check=[]",
+    "production": "Production runtime/database not inspected or modified; local findings do not certify current deployed data.",
+    "browserStorage": "Authenticated server empty arrays/objects replace cached data; absent keys clear stale caches; failed initial API loads clear displayed cache, show error, and block mirrored writes"
+  },
+  "approvalRequired": {
+    "manifest": "cleanup-review/proposals-pending-approval.json",
+    "target": "Only five exact proposal JSON elements, not entire collection or table",
+    "references": [
+      "PRO-2025-047",
+      "PRO-2025-043",
+      "PRO-2025-039",
+      "PRO-2025-035",
+      "PRO-2025-029"
+    ],
+    "dependencies": "No kv_store foreign keys; linked OPP-014/011/009/008/006 absent from current opportunities; no proposal reference occurrences found elsewhere in SQLite; retain audit logs unconditionally"
+  },
+  "remaining": "Five confirmed proposals remain in SQLite pending approval, excluded from API/UI by exact matching. Nineteen ambiguous client/contact/opportunity records retained. Historical HTML/reference/recovery files retained and are not served as production UI.",
+  "restartRequired": true,
+  "restartScope": "Next controlled development restart loads new backend and cached homepage; production changes require a separate authorized release.",
+  "tests": {
+    "build": "Passed: 49 JavaScript files, 3 inline scripts, dependencies and SQLite native binding",
+    "fullSuite": {
+      "passed": 237,
+      "failed": 0,
+      "skipped": 3,
+      "total": 240
+    },
+    "browserRuntime": {
+      "passed": 6,
+      "failed": 0,
+      "coverage": [
+        "Existing accounts and permissions",
+        "All accessible CRM modules",
+        "All core collections empty after two refreshes, zero dashboard values and no automatic store writes",
+        "API failure displays explicit error and no cached proposals",
+        "Authentication outages, logout and reauthentication",
+        "Isolated SQLite locking, committed-write crash recovery and restart"
+      ]
+    },
+    "opportunityBrowser": "Passed: empty state, stale cache, creation, saving, deletion and reload in isolated memory store",
+    "database": "All 36 tables match baseline; integrity ok; no foreign-key violations",
+    "productionMigration": "Optional production migration/durability tests skipped; no production settings changed"
+  }
+}

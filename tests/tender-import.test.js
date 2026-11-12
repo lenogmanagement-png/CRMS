@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const express=require('express'),Database=require('better-sqlite3'),ExcelJS=require('exceljs');
 const install=require('../tender-import');
 const root=path.resolve(__dirname,'..');
-const seed=JSON.parse(fs.readFileSync(path.join(root,'public/index.html'),'utf8').match(/let TENDERS=(\[.*?\]);/s)[1]);
+const seed=require('./fixtures/legacy-tenders.json');
 const references=Object.fromEntries(fs.readdirSync(path.join(root,'tender-masterlist-reference')).map(f=>[f.includes('(SK)')?'lsk':'lsb',fs.readFileSync(path.join(root,'tender-masterlist-reference',f))]));
 const item=(overrides={})=>({'No.':1,'BB Reference':'LSB-BB-100','Tender Reference':'REF-100','Registered Company':'Lenog Sdn Bhd (LSB)','End User / Client':'New client','ITB Name':'New tender','Owner':'New owner','Deadline':'26 October 2026','Submission Status':'Submitted','ITB Status':'Evaluation','Clarification Deadline':'—','Clarification Status':'Not required','Bid / No-bid Decision':'Proceed','Internal Approval':'Approved','Scope':'Scope of work','Notes':'Import notes',...overrides});
 async function workbook(items,modify){const w=new ExcelJS.Workbook(),s=w.addWorksheet('Tender Summary');s.addRow(install.HEADERS);for(const row of items)s.addRow(install.HEADERS.map(h=>row[h]??''));if(modify)modify(s,w);return Buffer.from(await w.xlsx.writeBuffer());}

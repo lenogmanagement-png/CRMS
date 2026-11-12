@@ -291,7 +291,7 @@ module.exports = function installAdmin(app, db) {
     const data = {};
     for (const row of kvAll.all()) {
       const meta = KEY_MODULE[row.key] || { module: "admin" };
-      if (req.user.perms[meta.module].view) data[row.key] = row.value;
+      if (req.user.perms[meta.module].view) data[row.key] = require('./demo-record-policy').visibleValue(row.key, row.value);
     }
     res.json({ data });
   });
@@ -306,7 +306,13 @@ module.exports = function installAdmin(app, db) {
 
     const oldRow = q.getKv.get(key);
     const oldVal = oldRow ? oldRow.value : null;
-    const newVal = req.method === "DELETE" ? null : (typeof req.body.value === "string" ? req.body.value : JSON.stringify(req.body.value));
+    let newVal = req.method === "DELETE" ? null : (typeof req.body.value === "string" ? req.body.value : JSON.stringify(req.body.value));
+    try {
+      newVal = require('./demo-record-policy').preservePending(key, oldVal, newVal);
+      if (req.method !== 'DELETE') req.body.value = newVal;
+    } catch (err) {
+      return res.status(err.status || 400).json({ error: err.message });
+    }
     res.on("finish", () => {
       if (res.statusCode >= 300 || oldVal === newVal) return;
       try {

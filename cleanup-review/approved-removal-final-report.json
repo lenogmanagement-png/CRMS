@@ -1,0 +1,42 @@
+{
+  "authorizedRecordsDeleted": "YES",
+  "identifiers": [
+    "PRO-2025-029",
+    "PRO-2025-035",
+    "PRO-2025-039",
+    "PRO-2025-043",
+    "PRO-2025-047"
+  ],
+  "remainingDummyProposalRecords": 0,
+  "additionalBusinessRecordsAffected": 0,
+  "additionalDependentRecordsDeleted": 0,
+  "sqliteCollectionRowsUpdated": 1,
+  "newVerificationAuditEntries": 3,
+  "auditEntryReasons": [
+    "login",
+    "logout",
+    "login"
+  ],
+  "sqliteMetadataRowsChanged": 1,
+  "sqliteMetadataReason": "activity_log autoincrement sequence advanced from 84 to 87 for the three verification events",
+  "existingAuditHistory": "Unchanged",
+  "userAccountsAndPermissions": "Unchanged",
+  "allOtherBusinessTables": "Unchanged",
+  "databaseIntegrity": "PASS",
+  "backupIntegrity": "PASS",
+  "backup": "/home/runner/workspace/backups/proposal-cleanup-2026-11-12T00-30-08-540303Z/crm-before-approved-proposal-removal.sqlite",
+  "backupSha256": "62917db6f35e66de6c58fabe2029838160281457685b32cb99139ca9aa09672c",
+  "proposalsApiVerification": "PASS",
+  "browserUiVerification": "PASS",
+  "browserEvidence": "cleanup-review/live-proposals-verification.json",
+  "restartCompleted": "YES (two controlled development restarts)",
+  "targetedRegressionTests": {
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0
+  },
+  "applicationBuild": "PASS",
+  "productionDatabasesSecretsAndPublishing": "Untouched",
+  "receipt": "/home/runner/workspace/cleanup-review/approved-removal-2026-11-12T00-30-08-540303Z.json",
+  "emptyState": "No proposals available. Create a new proposal to get started."
+}

@@ -1,0 +1,39 @@
+{
+  "checks": [
+    {
+      "stage": "fresh login",
+      "api": "PASS",
+      "ui": "PASS",
+      "proposals": 0,
+      "staleBrowserCacheReplaced": true
+    },
+    {
+      "stage": "refresh with stale browser data",
+      "api": "PASS",
+      "ui": "PASS",
+      "proposals": 0,
+      "staleBrowserCacheReplaced": true
+    },
+    {
+      "stage": "logout and login",
+      "api": "PASS",
+      "ui": "PASS",
+      "proposals": 0,
+      "staleBrowserCacheReplaced": true
+    },
+    {
+      "stage": "second controlled development restart",
+      "api": "PASS",
+      "ui": "PASS",
+      "proposals": 0,
+      "staleBrowserCacheReplaced": true
+    }
+  ],
+  "automaticStoreWrites": [],
+  "pageErrors": [],
+  "restart": {
+    "pid": 6762,
+    "ready": true
+  },
+  "status": "PASS"
+}

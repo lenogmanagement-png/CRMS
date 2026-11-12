@@ -58,7 +58,7 @@
  function emptyReport(s){
  if(!s.empty)return '';
  const other=s.period.type==='biweekly'?s.monthAvailability?.periods.find(p=>p.half!==s.period.half&&p.recordCount>0):null;
- return panel('No activity in this reporting period','<p class="rep-summary">No Trading Performance records were found for '+esc(s.period.label)+' for '+esc(entity(s.period.entity))+'.</p><p class="rep-note">Try another reporting period or entity.</p>'+(other?'<p class="rep-note">Trading Performance data exists for '+esc(other.label)+'.</p>':''));
+ return panel('No reporting data available for the selected period.','<p class="rep-summary">No Trading Performance records were found for '+esc(s.period.label)+' for '+esc(entity(s.period.entity))+'.</p><p class="rep-note">Try another reporting period or entity.</p>'+(other?'<p class="rep-note">Trading Performance data exists for '+esc(other.label)+'.</p>':''));
  }
  function discardEdits(){return !editing||window.confirm('Discard the unsaved Management Remarks edits?');}
  function renderPreview(){
@@ -76,7 +76,7 @@
  const sectionHtml=sectionKeys(s).map(key=>{
   const data=s.sections[key];
   const title=`<header class="rep-section-header"><h2>${esc(data.sourceLabel)}</h2><p class="rep-note">${esc(s.period.label)} · ${esc(entity(s.period.entity))}${data.subtitle?'<br>'+esc(data.subtitle):''}</p></header>`;
-  const empty=key==='trading'&&!data.unavailable?emptyReport(data):data.empty?panel(data.unavailable?'Section unavailable':'No activity in this reporting period',`<p class="rep-summary">${esc(data.message)}</p>`):'';
+  const empty=key==='trading'&&!data.unavailable?emptyReport(data):data.empty?panel(data.unavailable?'Section unavailable':'No reporting data available for the selected period.',`<p class="rep-summary">${esc(data.message)}</p>`):'';
   const kpis=(!data.empty||key==='trading')&&data.kpiCards?.length?`<div class="rep-kpis">${data.kpiCards.map(c=>`<div class="t-kc"><div class="t-kl">${esc(c.label)}</div><div class="t-kv">${c.value==null?'Unavailable':c.format==='money'?money(c.value):c.format==='percent'?pct(c.value):num(c.value)}</div></div>`).join('')}</div>`:'';
   const charts=data.empty?'':`<div class="rep-visuals">${data.charts.map((c,i)=>panel(esc(c.title),`<div class="rep-chart"><canvas id="rep-chart-${key}-${i}" aria-label="${esc(c.title)}" role="img"></canvas></div>`)).join('')}</div>`;
   const tables=(data.empty&&key!=='trading'?[]:data.tables||[]).map(t=>panel(esc(t.title),(t.title==='Period Comparison'?`<p class="rep-note">Current: ${esc(s.period.label)} · Previous: ${esc(data.previousPeriod.label)}. Variance % is unavailable when the previous value is zero.</p>`:'')+table(t.headers.map(esc),t.rows.map(row=>row.map(value))))).join('');

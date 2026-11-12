@@ -9,3 +9,6 @@
 
 # Private, timestamped recovery bundles (the selected deployment asset is separate).
 /backups/production-recovery-*
+
+# Private consistent backups before explicitly approved proposal cleanup.
+/backups/proposal-cleanup-*/
