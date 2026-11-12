@@ -326,8 +326,22 @@ test('browser: Portal launch opens the CRM with Back to Portal; no session shows
   assert.equal(await page.getAttribute('#adm-g-portal', 'href'), 'https://portal.example.test/login');
   assert.equal(await page.locator('#adm-g-email').count(), 0, 'no email sign-in form in portal mode');
 
-  await page.goto(base + '/api/auth/portal/launch?token=' + jwt({ email: admin.email }));
+  // Normal launch: exactly launch → one 303 → dashboard. No request to the
+  // Portal (no redirect loop) and the sign-in gate is never rendered.
+  const navs = [], portalHits = [];
+  page.on('framenavigated', f => { if (f === page.mainFrame()) navs.push(new URL(f.url()).pathname); });
+  page.on('request', r => { if (new URL(r.url()).hostname.endsWith('portal.example.test')) portalHits.push(r.url()); });
+  await page.addInitScript(() => {
+    new MutationObserver(() => { if (document.querySelector('.adm-gate')) window.__GATE_SEEN__ = true; }).observe(document, { childList: true, subtree: true });
+  });
+  const launchResponse = await page.goto(base + '/api/auth/portal/launch?token=' + jwt({ email: admin.email }));
+  assert.equal(launchResponse.request().redirectedFrom()?.url().includes('/api/auth/portal/launch'), true, 'single redirect from launch');
+  assert.equal(launchResponse.request().redirectedFrom().redirectedFrom(), null, 'no redirect chain');
   assert.equal(new URL(page.url()).pathname, '/');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(navs, ['/'], 'one navigation, no reloads or bounces');
+  assert.deepEqual(portalHits, [], 'no round-trip to the Portal during normal launch');
+  assert.equal(await page.evaluate(() => !!window.__GATE_SEEN__), false, 'no intermediate sign-in screen');
   await page.waitForSelector('#lenog-back-portal', { timeout: 15000 });
   assert.equal(await page.getAttribute('#lenog-back-portal', 'href'), 'https://portal.example.test/');
   assert.match(await page.textContent('#lenog-back-portal'), /Back to LENOG Portal/);
@@ -338,6 +352,18 @@ test('browser: Portal launch opens the CRM with Back to Portal; no session shows
   const c = cookies.find(x => x.name === 'lenog_crm_session');
   assert.ok(c && c.httpOnly && c.sameSite === 'Lax');
   assert.equal(await page.evaluate(() => document.cookie.includes('lenog_crm_session')), false, 'session cookie not readable by scripts');
+
+  // Real Portal delivery: auto-submitted cross-site form POST in a fresh browser.
+  const portalContext = await browser.newContext();
+  const portalPage = await portalContext.newPage();
+  await portalPage.route('https://portal.example.test/launch-crm', route => route.fulfill({ contentType: 'text/html',
+    body: `<form id="f" method="post" action="${base}/api/auth/portal/launch"><input type="hidden" name="token" value="${jwt({ email: admin.email })}"></form><script>document.getElementById('f').submit()</script>` }));
+  await portalPage.goto('https://portal.example.test/launch-crm');
+  await portalPage.waitForURL(base + '/', { timeout: 15000 });
+  await portalPage.waitForSelector('#lenog-back-portal', { timeout: 15000 });
+  assert.equal(await portalPage.locator('.adm-gate').count(), 0, 'cross-site POST launch lands signed in');
+  assert.equal(await portalPage.evaluate(() => window.__LENOG_USER__ && window.__LENOG_USER__.email), admin.email);
+  await portalContext.close();
 
   // Session ends (simulated by an expired cookie): next reload shows the Portal sign-in with a message.
   const expired = make({}, () => now() - 30000).issueSession({ email: admin.email }).cookie.split(';')[0].split('=');
