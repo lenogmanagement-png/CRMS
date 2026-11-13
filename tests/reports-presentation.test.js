@@ -1,0 +1,21 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const P=require('../public/reports-presentation'),renderer=require('../reports-executive-pdf'),model=require('../reports-model');
+function record(){const p={type:'monthly',year:2026,month:11,entity:'all'},rows=[{entity:'lsb',status:'Won',client:'Client Alpha',createdDate:'2026-11-03',awardedAmount:1234567.89},{entity:'lsb',status:'Lost',client:'Client Beta',createdDate:'2026-11-10',awardedAmount:0}];const snapshot=model.buildMulti({...p,sections:['trading']},{trading:()=>({records:rows})});return {status:'Draft',snapshot,createdAt:'2026-11-12T17:00:00Z',createdByName:'Fixture',syncedAt:'2026-11-12T17:00:00Z',remarks:{highlights:'Management commentary based on the reporting selection.',concerns:'',opportunities:'',actions:''}};}
+async function pdf(r,options={}){let bytes,layout;await renderer(r,{type(){return this;},send(b){bytes=b;}},{...options,onLayout:l=>layout=l});return {bytes,layout};}
+test('presentation is a non-mutating projection with friendly dates, curated KPI cards and safe numeric semantics',()=>{
+ const r=record(),before=JSON.stringify(r);const cards=P.overview(r.snapshot);assert.equal(cards.length,2);assert.equal(cards.find(c=>c.key==='value').display,'RM 1,234,567.89');assert.match(P.date(r.createdAt,true),/13 November 2026/);assert.ok(!P.narrative('Assessed 2026-11-13').includes('2026-11-13'));
+ assert.equal(P.tone({key:'overdue',value:63}),'attention');assert.equal(P.tone({key:'total',value:123}),'neutral');assert.equal(P.tone({key:'overdue',value:0}),'neutral');assert.equal(P.comparison({key:'overdue'},{comparison:[{metric:'overdue',current:3,previous:1,variance:2,variancePct:200}]}).tone,'attention');assert.equal(P.cell(1148045,'Recorded MYR Value',[],'Customer'),'RM 1,148,045.00');assert.equal(P.cell(27.642,'Submission Rate %',[],'RFx'),'27.6%');assert.equal(JSON.stringify(r),before);
+});
+test('overdue observations take priority over warning-level workload and existing numbers remain exact',()=>{
+ const s={selectedSections:['supplierPO'],sections:{supplierPO:{empty:false,kpis:{overdue:11},kpiCards:[{key:'outstanding',label:'Outstanding',value:25},{key:'partial',label:'Partial',value:1},{key:'overdue',label:'Overdue POs',value:11}]}}};const ins=P.insights(s);assert.equal(ins.attention[0].text,'11 overdue pos');assert.equal(ins.attention[0].tone,'attention');assert.match(ins.actions[0],/11 overdue/);
+});
+test('executive PDF and full appendix paginate without mutating snapshots or losing remark text',async()=>{
+ const r=record(),before=JSON.stringify(r),standard=await pdf(r),appendix=await pdf(r,{appendix:true});assert.equal(standard.bytes.subarray(0,5).toString(),'%PDF-');assert.ok(appendix.layout.pages>standard.layout.pages);assert.equal(JSON.stringify(r),before);
+ for(const block of standard.layout.blocks){assert.ok(block.x>=30);assert.ok(block.width>0);assert.ok(block.y>=20);}
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rep-presentation-'));try{fs.writeFileSync(path.join(dir,'report.pdf'),standard.bytes);const result=spawnSync('pdftotext',['-layout',path.join(dir,'report.pdf'),'-'],{encoding:'utf8'});if(!result.error){assert.equal(result.status,0);assert.match(result.stdout,/Management commentary based on the reporting selection/);assert.match(result.stdout,/RM 1,234,567\.89/);assert.ok(!result.stdout.includes('2026-11-12T17:00:00'));assert.equal((result.stdout.match(/Page \d+ of \d+/g)||[]).length,standard.layout.pages);}}
+ finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('long justified remarks flow across pages and keep the final action item',async()=>{
+ const r=record();r.remarks.highlights=Array.from({length:120},()=> 'Management commentary is preserved as written and may continue across pages with readable spacing.').join(' ');r.remarks.actions='ACTION-PRESERVED-END';const {bytes,layout}=await pdf(r);assert.ok(layout.pages>=5);const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rep-long-'));try{const file=path.join(dir,'long.pdf');fs.writeFileSync(file,bytes);const result=spawnSync('pdftotext',[file,'-'],{encoding:'utf8'});if(!result.error)assert.match(result.stdout,/ACTION-PRESERVED-END/);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
