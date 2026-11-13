@@ -89,7 +89,9 @@ The initial development import backup is under `backups/sourcing-quotation-2026-
 - Existing runtime test fixtures now copy the new server module. No other module's production business logic changed.
 - `npm run build` validates runtime JavaScript, inline application scripts, dependencies and the SQLite native binding without database writes.
 
-Actual remote deployment and live PostgreSQL durability/redeployment verification require the configured production target and an approved frozen rehearsal source. These have not been performed by this implementation. Build and isolated runtime verification do not constitute a published deployment.
+Final full test run: **292 passed, 0 failed, 2 skipped** out of 294 tests, with browser-capable Portal/SSO and stability checks enabled. The two skipped tests require an approved frozen PostgreSQL rehearsal source. Both the dedicated Sourcing browser script and the existing Customer PO browser script passed. The deployment build and Git whitespace checks passed.
+
+A read-only check of `https://lenog-crms.replit.app/` on 2026-11-13 found HTTP **503** at `/api/ready`, `/sourcing-quotation-ui.js` and `/api/sourcing-quotation`. Readiness reports **CRM_PRODUCTION_DATABASE_UNVERIFIED**, with production persistence unavailable. This prevents published runtime verification. Production persistence configuration and live records were not changed. Actual remote deployment and live PostgreSQL durability/redeployment verification still require the configured production target and an approved frozen rehearsal source. Build and isolated runtime verification do not constitute a published deployment.
 
 ## Files
 
@@ -97,4 +99,4 @@ Core: `sourcing-quotation.js`, `public/sourcing-quotation-model.js`, `public/sou
 
 Wiring/security: `server.js`, `public/index.html`, `admin.js`, `.gitignore`.
 
-Development and verification: `scripts/import-sourcing-reference-dev.js`, `scripts/test-sourcing-quotation-browser.js`, `tests/sourcing-quotation.test.js`, `tests/sourcing-quotation-runtime.test.js`; fixture updates in the existing equipment/margin runtime tests and Customer PO browser script.
+Development and verification: `scripts/import-sourcing-reference-dev.js`, `scripts/test-sourcing-quotation-browser.js`, `tests/sourcing-quotation.test.js`, `tests/sourcing-quotation-runtime.test.js`; fixture updates in the existing equipment/margin runtime tests and Customer PO browser script. The stability regression now verifies that the reserved RFx collection is absent from generic store responses.

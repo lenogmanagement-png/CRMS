@@ -63,7 +63,10 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
     for(const user of users){const res=await login(user.email);assert.equal(res.status,200);assert.equal((await res.json()).user.active,true);}
     assert.equal((await request('/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,409);
     const stored=await(await authed('/api/store')).json();
-    for(const row of source.prepare('SELECT key,value FROM kv_store').all())assert.equal(stored.data[row.key],require('../demo-record-policy').visibleValue(row.key,row.value));
+    for(const row of source.prepare('SELECT key,value FROM kv_store').all()){
+      if(row.key===require('../sourcing-quotation').KEY){assert.equal(Object.hasOwn(stored.data,row.key),false,'RFx collection uses its permission-checked API');continue;}
+      assert.equal(stored.data[row.key],require('../demo-record-policy').visibleValue(row.key,row.value));
+    }
   });
   await t.test('80 rate-limited requests across four user lanes and repeated login/logout',async()=>{
     const times=[];
