@@ -37,7 +37,7 @@ Missing dates cannot be allocated to a period. Each source can independently sho
 ## Executive metrics and highlights
 
 - Trading: awarded value, won/lost quote counts, dashboard win rate, average won value, top client and existing provisional margin metrics; value trend, won/lost chart and tables.
-- Tender: registered, submitted, awarded, evaluation/preparation, no bid/withdrawn, dashboard win rate; ITB distribution and submission-by-entity charts.
+- Tender: registered, submitted, awarded, evaluation/preparation, no bid/withdrawn, dashboard win rate; ITB distribution and submission-by-entity charts, including all supplied submission states such as Not yet.
 - Supplier PO: distinct POs, delivery states, overdue; delivery donut, procurement PIC comparison/table and overdue priorities.
 - Customer PO: references, recorded MYR value/average, distinct customers, review count; entity donut, top-value customers and review reasons.
 - RFx: all eight dashboard KPIs; RFQ/Punchout created-volume chart, status donut, PIC workload and deadline summaries/priorities.
@@ -76,6 +76,7 @@ Prior production-blocker diagnostic changes in `scripts/check-production-config.
 - Full suite with disposable production migration/durability rehearsals and browser-capable authentication checks: **305 passed, 0 failed, 0 skipped**.
 - Existing Reports browser workflow passed with the real Chart.js bundle: sections/availability, both report types, all entities, remarks/drafts/refresh/finalization/history, downloads and responsive layout.
 - New consolidated browser workflow passed with real Chart.js and without it: all five sections, two-series RFx chart, source metrics, automatic input changes, RFx entity safety, section collapse/navigation, downloads/history, responsive layout, fallback legend toggles and viewer permissions.
+- A read-only local runtime preview against the actual CRM database returned all five available sections in approximately 1.7 seconds, including all 123 RFx; its signed receipt was 46.5 KB and its Excel export had seven sheets. Saved report count remained zero before and after the check.
 - Build and whitespace checks passed. Test exports were generated and PDF text inspected for all five modules and page numbering.
 
 Production publishing is not part of this change. The previously diagnosed `CRM_PRODUCTION_DATABASE_UNVERIFIED` blocker requires the approved production initialization/configuration procedure; these local/build checks do not establish production readiness. Report history intentionally stores explicitly saved drafts/finals; unsaved auto-updating previews are not inserted automatically. Sections with missing date/entity provenance remain explicitly unavailable rather than being assigned invented dates/entities.
