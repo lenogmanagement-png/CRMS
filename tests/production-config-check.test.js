@@ -22,6 +22,17 @@ test('complete production configuration passes without exposing values', () => {
   for (const secret of ['pw@', 'p'.repeat(40), 's'.repeat(40)]) assert.ok(!text.includes(secret));
 });
 
+test('preflight identifies missing and malformed production pins by name without printing values', () => {
+  const result = check({ ...GOOD, CRM_EXPECTED_PRODUCTION_HOST: '', CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256: 'malformed-private-value' }, VM);
+  assert.deepEqual(result.invalidDatabaseVariables, ['CRM_EXPECTED_PRODUCTION_HOST', 'CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256']);
+  assert.deepEqual(result.databaseVariableChecks.CRM_EXPECTED_PRODUCTION_HOST, { present: false, valid: false });
+  assert.deepEqual(result.databaseVariableChecks.CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256, { present: true, valid: false });
+  assert.deepEqual(result.databaseVariableChecks.CRM_EXPECTED_PRODUCTION_PORT, { present: false, valid: true });
+  const serialized = JSON.stringify(result);
+  for (const value of [GOOD.DATABASE_URL, GOOD.CRM_PORTAL_JWT_SECRET, GOOD.CRM_SESSION_SECRET, 'malformed-private-value', HEX, HEX2]) assert.ok(!serialized.includes(value));
+  assert.deepEqual(check(GOOD, VM).invalidDatabaseVariables, []);
+});
+
 test('OIDC-only Portal configuration passes the preflight', () => {
   // Exactly the docs/crm-sso-contract.md variables (+ SESSION_SECRET); CRM_AUTH_MODE derived.
   const env = { ...GOOD, CRM_AUTH_MODE: '', CRM_PORTAL_JWT_SECRET: '', CRM_PORTAL_ISSUER: '', CRM_PORTAL_AUDIENCE: '', CRM_PORTAL_JWT_ALG: '', CRM_PORTAL_URL: '', CRM_SESSION_SECRET: '',

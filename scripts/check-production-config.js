@@ -13,6 +13,16 @@ function check(env = process.env, replitConfig = readReplit()) {
   const blocking = [], warnings = [];
   // Evaluate exactly as a published deployment would.
   const db = configuration({ ...env, REPLIT_DEPLOYMENT: env.REPLIT_DEPLOYMENT || '1' });
+  // Names and validation results only. Operators can identify the exact missing
+  // pin without disclosing URLs, credentials or approved snapshot fingerprints.
+  const databaseVariableChecks = Object.fromEntries([
+    ['DATABASE_URL', db.valid],
+    ['CRM_EXPECTED_PRODUCTION_HOST', !!db.expectedHost],
+    ['CRM_EXPECTED_PRODUCTION_PORT', /^\d+$/.test(db.expectedPort) && Number(db.expectedPort) >= 1 && Number(db.expectedPort) <= 65535],
+    ['CRM_EXPECTED_PRODUCTION_DATABASE', !!db.expectedDatabase],
+    ['CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256', /^[a-f0-9]{64}$/.test(db.expectedReceipt)],
+    ['CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256', /^[a-f0-9]{64}$/.test(db.expectedSchema)],
+  ].map(([name, valid]) => [name, { present: !!env[name], valid }]));
   if (!db.connectionString) blocking.push('CRM_DATABASE_URL_MISSING');
   else if (!db.valid) blocking.push('CRM_DATABASE_URL_INVALID');
   else {
@@ -34,7 +44,9 @@ function check(env = process.env, replitConfig = readReplit()) {
   const target = (replitConfig.match(/deploymentTarget\s*=\s*"([^"]+)"/) || [])[1] || 'unknown';
   if (target !== 'vm') warnings.push('CRM_DEPLOYMENT_TARGET_' + target.toUpperCase() + '_NOT_APPROVED_SINGLE_INSTANCE');
 
-  return { ready: blocking.length === 0, blocking: [...new Set(blocking)], warnings, databaseProvider: db.provider, authMode: sso.mode, deploymentTarget: target };
+  return { ready: blocking.length === 0, blocking: [...new Set(blocking)], warnings, databaseProvider: db.provider, authMode: sso.mode, deploymentTarget: target,
+    databaseVariableChecks,
+    invalidDatabaseVariables: Object.entries(databaseVariableChecks).filter(([, result]) => !result.valid).map(([name]) => name) };
 }
 
 function readReplit() {

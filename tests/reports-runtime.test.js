@@ -18,8 +18,8 @@ test('published startup entry point preserves multi-section Final snapshots acro
  await start();const preview=await req('/preview',{type:'monthly',year:2026,month:10,entity:'all'}),draft=await req('',{previewId:preview.previewId}),final=await req('/'+draft.id+'/finalize',{version:draft.version,confirm:true});
  assert.equal(final.snapshot.sections.trading.kpis.value,123);assert.equal(final.snapshot.sections.tender.kpis.awarded,1);assert.equal(final.snapshot.sections.supplierPO.kpis.fully,1);
  await stop();db=new Database(path.join(folder,'crm.db'));const stored=db.prepare('SELECT snapshot_json FROM commercial_reports WHERE id=?').get(final.id).snapshot_json;db.prepare("UPDATE kv_store SET value='[]'").run();db.prepare("UPDATE po_monitoring_records SET data_json='{}'").run();db.close();
- await start();assert.deepEqual(await req('/'+final.id),final);assert.deepEqual((await req()).reports[0].snapshot.selectedSections,['trading','tender','supplierPO']);
- assert.equal((await req('/'+final.id+'/export/pdf')).subarray(0,5).toString(),'%PDF-');const wb=new(require('exceljs').Workbook)();await wb.xlsx.load(await req('/'+final.id+'/export/xlsx'));assert.equal(wb.worksheets.length,5);
+ await start();assert.deepEqual(await req('/'+final.id),final);assert.deepEqual((await req()).reports[0].snapshot.selectedSections,['trading','tender','supplierPO','customerPO','sourcingQuotation']);
+ assert.equal((await req('/'+final.id+'/export/pdf')).subarray(0,5).toString(),'%PDF-');const wb=new(require('exceljs').Workbook)();await wb.xlsx.load(await req('/'+final.id+'/export/xlsx'));assert.equal(wb.worksheets.length,7);
  // Previews retain their signed receipt across process restarts as well.
  assert.equal((await req('/preview/export/pdf',{previewId:preview.previewId})).subarray(0,5).toString(),'%PDF-');
  await stop();db=new Database(path.join(folder,'crm.db'),{readonly:true});assert.equal(db.prepare('SELECT snapshot_json FROM commercial_reports WHERE id=?').get(final.id).snapshot_json,stored);db.close();

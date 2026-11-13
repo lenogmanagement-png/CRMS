@@ -49,8 +49,8 @@ module.exports={period,previous,selected,availability,totals,build};
 
 // Section adapters reuse Analytics calculations. Presentation descriptors are
 // snapshotted too, so history and exports never need a live analytics lookup.
-const sectionLabels={trading:'Trading Performance',tender:'Tender Performance',supplierPO:'Supplier PO Performance'};
-const tender=require('./public/tender-performance-model'),supplier=require('./public/supplier-po-performance-model');
+const sectionLabels={trading:'Trading Performance',tender:'Tender Performance',supplierPO:'Supplier PO Performance',customerPO:'Customer PO Performance',sourcingQuotation:'Sourcing & Quotation Performance'};
+const tender=require('./public/tender-performance-model'),supplier=require('./public/supplier-po-performance-model'),customer=require('./public/customer-po-performance-model'),sourcing=require('./public/sourcing-quotation-model');
 function sectionSelection(value){
  if(value===undefined)return Object.keys(sectionLabels);
  if(!Array.isArray(value)||!value.length||value.some(k=>!Object.hasOwn(sectionLabels,k)))throw Error('Select at least one supported report section.');
@@ -60,11 +60,13 @@ const card=(key,label,value,format='number')=>({key,label,value,format});
 const chart=(title,labels,series)=>({title,labels,datasets:series.map(([label,values])=>({label,values}))});
 const reportTable=(title,headers,rows)=>({title,headers,rows});
 function tradingSection(records,p,margin){
- const s=build(records,p,margin),k=s.kpis;
+ const s=build(records,p,margin),k=s.kpis,status=trading.tradingTotals(selected(records,p));
  s.subtitle='Created Date · Won quote records and awarded PO value';
- s.kpiCards=[card('value','Total Trading Value',k.value,'money'),card('count','Won Quote Records',k.count),card('average','Average PO Value',k.average,'money'),card('grossMargin','Estimated Gross Margin (Provisional)',k.grossMargin,'money'),card('marginPct','Estimated Margin % (Provisional)',k.marginPct,'percent')];
- s.charts=[chart('Trading Trend',s.trend.map(t=>t.period.label),[['Trading Value (RM)',s.trend.map(t=>t.value)]]),chart('Entity Contribution',s.entities.map(e=>e.entity.toUpperCase()),[['Trading Value (RM)',s.entities.map(e=>e.value)]])];
+ s.statusSummary=status;
+ s.kpiCards=[card('value','Total Trading Value',k.value,'money'),card('count','Deals Won (Quote Records)',k.count),card('lost','Deals Lost',status.lost),card('winrate','Trading Win Rate',status.winrate,'percent'),card('average','Average Won Deal Value',k.average,'money'),card('topClient','Top Client',s.customers[0]?.customer||null,'text'),card('grossMargin','Estimated Gross Margin (Provisional)',k.grossMargin,'money'),card('marginPct','Estimated Margin % (Provisional)',k.marginPct,'percent')];
+ s.charts=[chart('Trading Trend',s.trend.map(t=>t.period.label),[['Trading Value (RM)',s.trend.map(t=>t.value)]]),{...chart('Won vs Lost',['Won','Lost'],[['Quote Records',[status.won,status.lost]]]),kind:'doughnut'}];
  s.tables=[reportTable('Entity Performance',['Entity','PO Value (RM)','Won Records','Gross Margin (RM)','Margin %','Contribution %'],s.entities.map(e=>[e.entity.toUpperCase(),e.value,e.count,e.grossMargin,e.marginPct,e.contribution])),reportTable('Period Comparison',['Metric','Current','Previous','Variance','Variance %'],s.comparison.map(c=>[s.kpiCards.find(k=>k.key===c.metric)?.label||c.metric,c.current,c.previous,c.variance,c.variancePct])),reportTable('Trading Trend',['Period','PO Value (RM)','Won Records'],s.trend.map(t=>[t.period.label,t.value,t.count])),reportTable('Top Customers by PO Value',['Rank','Customer','PO Value (RM)','Won Records','Contribution %'],s.customers.map(c=>[c.rank,c.customer,c.value,c.count,c.contribution]))];
+ s.tables.push(reportTable('Won vs Lost Summary',['Status','Quote Records','Win Rate %'],[['Won',status.won,status.winrate],['Lost',status.lost,null]]));
  return s;
 }
 function operationalSection(key,records,p,asOf){
@@ -80,25 +82,64 @@ function operationalSection(key,records,p,asOf){
  const undated=m.filter(records,{entity:p.entity}).filter(r=>!(isTender?tender.date(r):r.poDate)).length;
  if(undated)notes.push(undated+' source records have no valid '+(isTender?'Closing Date':'PO Date')+' and cannot be assigned to a reporting period.');
  const summary=isTender?`Tender activity included ${k.total} registered tenders closing in ${p.label}, with ${k.submitted} submitted, ${k.awarded} awarded and ${k.evaluation} in evaluation. Win rate was ${k.winrate}% (awarded ÷ submitted).`:`Supplier PO activity included ${k.total} distinct POs dated in ${p.label}: ${k.fully} fully delivered, ${k.outstanding} outstanding and ${k.partial} partially delivered. ${k.overdue} were overdue as of ${asOf} (UTC).`;
- return {source:key,sourceLabel:sectionLabels[key],subtitle:isTender?'Grouped by Closing Date · Current tender register statuses':'Grouped by PO Date · Delivery status as of '+asOf+' (UTC)',period:p,previousPeriod:prev,asOf,empty:!rows.length,recordCount:rows.length,kpis:k,kpiCards,summary,notes,comparison,trend,
- charts:[chart(isTender?'Tender Status Distribution':'Delivery Status Distribution',states,[['Records',counts.map(id=>k[id])]]),chart(isTender?'Tender Activity Trend':'Supplier PO Trend',trend.map(t=>t.period.label),[['Records',trend.map(t=>t.total)]])],
- tables:[reportTable(isTender?'Tender Performance by Entity':'Supplier PO by Entity',['Entity',...specs.map(s=>s[1])],entityRows),reportTable('Period Comparison',['Metric','Current','Previous','Variance','Variance %'],comparison.map((c,i)=>[specs[i][1],c.current,c.previous,c.variance,c.variancePct])),reportTable(isTender?'Top Clients by Tender Count':'Supplier Performance Summary',['Name',...specs.map(s=>s[1])],isTender?groups.slice(0,10):groups),reportTable(isTender?'Tender Status Summary':'Delivery Status Summary',['Status','Count'],states.map((state,i)=>[state,k[counts[i]]]))]};
+ const pics=isTender?[]:[...new Set(rows.map(r=>r.pic))].map(pic=>{const items=rows.filter(r=>r.pic===pic);return {pic,...supplier.summarize(items)};}).sort((a,b)=>b.total-a.total||a.pic.localeCompare(b.pic));
+ const charts=isTender?[chart('ITB Status Distribution',states,[['Tenders',counts.map(id=>k[id])]]),chart('Submission Status by Entity',entityRows.map(r=>r[0]),[['Submitted',entityRows.map(r=>r[2])],['In Preparation',entityRows.map(r=>r[6])],['Withdrawn',(p.entity==='all'?entities:[p.entity]).map(e=>tender.summarize(rows.filter(r=>r.eid===e)).withdrawn)]])]:[{...chart('Delivery Status Distribution',states,[['Supplier POs',counts.map(id=>k[id])]]),kind:'doughnut'},chart('Procurement PIC Workload',pics.slice(0,10).map(g=>g.pic),[['Fully Delivered',pics.slice(0,10).map(g=>g.fully)],['Outstanding',pics.slice(0,10).map(g=>g.outstanding)],['Partially Delivered',pics.slice(0,10).map(g=>g.partial)],['Unknown',pics.slice(0,10).map(g=>g.unknown)]])];
+ const tables=[reportTable(isTender?'Tender Performance by Entity':'Supplier PO by Entity',['Entity',...specs.map(s=>s[1])],entityRows),reportTable('Period Comparison',['Metric','Current','Previous','Variance','Variance %'],comparison.map((c,i)=>[specs[i][1],c.current,c.previous,c.variance,c.variancePct])),reportTable(isTender?'Top Clients by Tender Count':'Supplier Performance Summary',['Name',...specs.map(s=>s[1])],isTender?groups.slice(0,10):groups),reportTable(isTender?'Tender Status Summary':'Delivery Status Summary',['Status','Count'],states.map((state,i)=>[state,k[counts[i]]]))];
+ if(!isTender)tables.push(reportTable('Procurement PIC Performance',['PIC',...specs.map(s=>s[1])],pics.map(g=>[g.pic,...specs.map(([id])=>g[id])])),reportTable('Overdue Supplier PO Priorities (First 20)',['Supplier PO','Supplier','PIC','PO Date','Expected Date','Delivery State'],rows.filter(r=>r.overdue===true).sort((a,b)=>a.expectedDate.localeCompare(b.expectedDate)).slice(0,20).map(r=>[r.supplierPo,r.supplier,r.pic,r.poDate,r.expectedDate,r.deliveryState])));
+ return {source:key,sourceLabel:sectionLabels[key],subtitle:isTender?'Grouped by Closing Date · Current tender register statuses':'Grouped by PO Date · Delivery status as of '+asOf+' (UTC)',period:p,previousPeriod:prev,asOf,empty:!rows.length,recordCount:rows.length,kpis:k,kpiCards,summary,notes,comparison,trend,charts,tables};
+}
+function customerSection(source,p){
+ const all=source.records,rows=customer.filter(all,{entity:p.entity,from:p.start,to:p.end}),k=customer.summarize(rows),prev=previous(p);
+ const kpiCards=[card('total','Customer PO References',k.total),card('totalMinor','Recorded PO Value',k.totalMinor==null?null:k.totalMinor/100,'money'),card('averageMinor','Average Recorded PO Value',k.averageMinor==null?null:k.averageMinor/100,'money'),card('customers','Customers',k.customers),card('review','POs Requiring Review',k.review)];
+ const byEntity=(p.entity==='all'?entities:[p.entity]).map(entity=>({entity,...customer.summarize(rows.filter(r=>r.entity===entity))}));
+ const clients=customer.buckets(rows,'client').map(g=>({label:g.label,...customer.summarize(g.rows)})).sort((a,b)=>(b.totalMinor??-1)-(a.totalMinor??-1)||a.label.localeCompare(b.label)).slice(0,10);
+ const review=rows.filter(r=>r.needsReview),undated=customer.filter(all,{entity:p.entity}).filter(r=>!r.poDate).length;
+ return {source:'customerPO',sourceLabel:sectionLabels.customerPO,period:p,previousPeriod:prev,empty:!rows.length,recordCount:rows.length,kpis:k,kpiCards,
+  subtitle:'PO Date · Distinct reference groups per entity · Recorded MYR values are provisional',
+  summary:`Customer PO activity included ${k.total} distinct reference groups dated in ${p.label}, with ${k.totalMinor==null?'unavailable recorded value':money(k.totalMinor/100)+' recorded MYR value'} across ${k.valueCount} usable values. ${k.review} PO groups require review.`,
+  notes:['Reuses Customer PO Performance reference grouping, currency validation and value exclusions. Recorded PO values are provisional, not verified revenue.','Year and reporting period use PO Date. Missing or conflicting dates cannot be assigned to a period.',`${undated} source PO groups in this entity scope have no usable PO Date. Repeated/combined references and unavailable or non-MYR amounts are excluded from value totals.`,...(k.overflow?['Recorded value exceeds the safe supported amount range; financial totals are unavailable.']:[])],
+  charts:[{...chart('Customer PO by Entity',byEntity.map(g=>g.entity.toUpperCase()),[['PO References',byEntity.map(g=>g.total)]]),kind:'doughnut'},chart('Top Customers by Recorded PO Value',clients.map(g=>g.label),[['Recorded MYR Value',clients.map(g=>g.totalMinor==null?null:g.totalMinor/100)]])],
+  tables:[reportTable('Customer PO by Entity',['Entity','PO References','Recorded MYR Value','Usable Values','Review Required'],byEntity.map(g=>[g.entity.toUpperCase(),g.total,g.totalMinor==null?null:g.totalMinor/100,g.valueCount,g.review])),reportTable('Top Customers by Recorded PO Value',['Customer','PO References','Recorded MYR Value','Review Required'],clients.map(g=>[g.label,g.total,g.totalMinor==null?null:g.totalMinor/100,g.review])),reportTable('Review-required Customer POs (First 20)',['Customer PO','Entity','Customer','PO Date','Review Reasons'],review.slice(0,20).map(r=>[r.customerPo,r.entity.toUpperCase(),r.client,r.poDate,r.flags.join(' ')]))]};
+}
+function sourcingSection(source,p){
+ if(p.entity!=='all')return {source:'sourcingQuotation',sourceLabel:sectionLabels.sourcingQuotation,period:p,unsupportedEntity:true,unavailable:true,empty:true,recordCount:0,kpiCards:[],charts:[],tables:[],notes:['RFx records have no entity field. No entity ownership is inferred.'],message:'Sourcing & Quotation Performance is a shared dataset without verified entity assignments. Select All Entities to include RFx totals.'};
+ const asOf=source.asOf||sourcing.today(),rows=sourcing.select(source.records,{from:p.start,to:p.end}),k=sourcing.summary(rows,asOf),pics=sourcing.groups(rows,'pic',asOf),trend=sourcing.trend(rows,'weekly');
+ const specs=[['total','Total RFx Received'],['submitted','Total Submitted'],['progress','Total In Progress'],['notSubmitted','Total Not Submitted'],['rate','Submission Rate','percent'],['rfq','RFQ Count'],['punchout','Punchout Count'],['overdue','Past-Due Open RFx']];
+ const open=rows.filter(r=>r.status!=='Submitted'&&r.due_date).sort((a,b)=>a.due_date.localeCompare(b.due_date)),undated=source.records.filter(r=>!r.created_date).length;
+ return {source:'sourcingQuotation',sourceLabel:sectionLabels.sourcingQuotation,period:p,asOf,asOfTimezone:'Asia/Kuala_Lumpur',empty:!rows.length,recordCount:rows.length,kpis:k,kpiCards:specs.map(([key,label,format])=>card(key,label,k[key],format)),
+  subtitle:'Created Date · Shared RFx dataset · Deadline status as of '+asOf+' (Malaysia)',
+  summary:`Sourcing received ${k.total} RFx in ${p.label}: ${k.submitted} submitted (${k.rate.toFixed(1)}%), ${k.progress} in progress, ${k.notSubmitted} not submitted and ${k.pending} pending. ${k.overdue} open RFx were past due as of ${asOf} (Malaysia).`,
+  notes:['Period and RFx volume use Created Date, not actual submission dates. Statuses reflect generation time; on-time submission cannot be established.','Deadline calculations reuse Sourcing & Quotation Performance and the current Malaysia calendar date, not the report period end. Past due means Due Date is earlier than the assessment date and Status is not Submitted.',`${undated} source RFx have no Created Date and are excluded from period-based reports. Customer names, quotation revisions and unassigned PICs remain distinct.`, 'RFx records have no verified entity assignment; this section is supported only for All Entities.'],
+  charts:[chart('RFx Created Volume (Week Starting Monday)',trend.map(t=>t.label),[['RFQ',trend.map(t=>t.RFQ)],['Punchout',trend.map(t=>t.Punchout)]]),{...chart('Quotation Status Breakdown',sourcing.statuses,[['RFx',sourcing.statuses.map(s=>rows.filter(r=>r.status===s).length)]]),kind:'doughnut',colors:sourcing.colors}],
+  tables:[reportTable('PIC Workload Summary',['PIC','Total RFx','Submitted','In Progress','Not Submitted','Pending','Submission Rate %','Past-Due Open'],pics.map(g=>[g.label,g.total,g.submitted,g.progress,g.notSubmitted,g.pending,g.rate,g.overdue])),reportTable('Deadline Summary',['Priority','RFx'],[['Past Due — Submission Unconfirmed',k.overdue],['Due Today',k.today],['Due Within 3 Days (Excludes Today)',k.three],['Due Within 7 Days (Includes 3-day Count)',k.seven],['Open Without Due Date',k.undated]]),reportTable('Upcoming / Past-Due Open Deadlines (First 20)',['Quotation No','Customer','PIC','Due Date','Status','Days Remaining'],open.slice(0,20).map(r=>[r.quotation_no,r.customer,r.pic||'Unassigned',r.due_date,r.status,sourcing.days(r.due_date,asOf)]))]};
 }
 const sectionBuilders={
  trading:(source,p)=>tradingSection(source.records,p,source.margin),
  tender:(source,p,asOf)=>operationalSection('tender',source.records,p,source.asOf||asOf),
- supplierPO:(source,p,asOf)=>operationalSection('supplierPO',source.records,p,source.asOf||asOf)
+ supplierPO:(source,p,asOf)=>operationalSection('supplierPO',source.records,p,source.asOf||asOf),
+ customerPO:customerSection,
+ sourcingQuotation:sourcingSection
 };
 function buildMulti(input,loaders){
  const p=period(input),selectedSections=sectionSelection(input.sections),sections={},asOf=new Date().toISOString().slice(0,10);
  for(const key of selectedSections){
-  try{const source=loaders[key]();sections[key]=sectionBuilders[key](source,p,asOf);}
+  try{const source=key==='sourcingQuotation'&&p.entity!=='all'?{}:loaders[key]();sections[key]=sectionBuilders[key](source,p,asOf);}
   catch(error){sections[key]={source:key,sourceLabel:sectionLabels[key],period:p,unavailable:true,empty:true,recordCount:0,message:sectionLabels[key]+' is currently unavailable. Refresh the draft or generate again when its source is available.',notes:[],kpiCards:[],tables:[],charts:[]};}
  }
  for(const s of Object.values(sections))if(s.empty&&!s.message)s.message=`No ${s.sourceLabel} records were found for ${p.label} for ${p.entity==='all'?'All Entities':p.entity.toUpperCase()}.`;
  const summary=selectedSections.map(key=>{const s=sections[key];if(s.empty)return s.message;if(key==='trading')return `Trading activity recorded ${money(s.kpis.value)} across ${s.kpis.count} won quote record${s.kpis.count===1?'':'s'}.`;return s.summary;}).join(' ');
  // Trading aliases preserve existing API consumers; only selected sections are stored.
  const tradingData=sections.trading||{};
- return {...tradingData,schemaVersion:3,source:'multi',period:p,selectedSections,sections,summary,empty:Object.values(sections).every(s=>s.empty)};
+ const highlights=[];
+ for(const key of selectedSections){const s=sections[key];if(s.empty){highlights.push(s.message);continue;}
+  if(key==='trading'){highlights.push(`Trading won ${s.statusSummary.won} quote records and lost ${s.statusSummary.lost}; win rate ${s.statusSummary.winrate}%.`);const c=s.comparison.find(c=>c.metric==='value');if(c?.previous>0&&c.variance!==0)highlights.push(`Trading value ${c.variance>0?'increased':'decreased'} ${Math.abs(c.variancePct).toFixed(1)}% compared with ${s.previousPeriod.label}.`);if(s.customers[0])highlights.push(`Top trading client: ${s.customers[0].customer}, contributing ${s.customers[0].contribution.toFixed(1)}% of awarded PO value.`);}
+  if(key==='tender')highlights.push(`Tender win rate: ${s.kpis.winrate}% (awarded ÷ submitted); ${s.kpis.evaluation} tenders are in evaluation.`);
+  if(key==='supplierPO')highlights.push(`${s.kpis.overdue} overdue supplier POs require follow-up as of ${s.asOf} (UTC).`);
+  if(key==='customerPO')highlights.push(`${s.kpis.totalMinor==null?'Recorded Customer PO value is unavailable':money(s.kpis.totalMinor/100)+' provisional Customer PO value recorded'}; ${s.kpis.review} PO groups require review.`);
+  if(key==='sourcingQuotation'){highlights.push(`RFx: ${s.kpis.submitted} submitted (${s.kpis.rate.toFixed(1)}%); ${s.kpis.total-s.kpis.submitted} open, including ${s.kpis.overdue} past due as of ${s.asOf} (Malaysia).`);const pic=s.tables[0].rows[0];if(pic&&pic[1]/s.kpis.total>.5)highlights.push(`${pic[0]} carries ${(pic[1]/s.kpis.total*100).toFixed(1)}% of RFx workload in this selection.`);}
+ }
+ const headlines={trading:['value','count','winrate'],tender:['total','submitted','winrate'],supplierPO:['total','fully','overdue'],customerPO:['total','totalMinor','review'],sourcingQuotation:['total','rate','overdue']};
+ const executiveCards=selectedSections.flatMap(key=>sections[key].empty?[]:sections[key].kpiCards.filter(c=>headlines[key].includes(c.key)).map(c=>({...c,source:key,sourceLabel:sectionLabels[key]})));
+ return {...tradingData,schemaVersion:4,source:'multi',title:`LENOG ${p.type==='monthly'?'Monthly':'Biweekly'} Management Report — ${p.label}`,period:p,selectedSections,sections,summary,highlights,executiveCards,empty:Object.values(sections).every(s=>s.empty)};
 }
 Object.assign(module.exports,{sectionLabels,sectionSelection,buildMulti});

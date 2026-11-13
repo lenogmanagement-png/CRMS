@@ -15,8 +15,8 @@ test('section combinations, both report types, both halves and every entity matc
   if(sections.includes('tender'))assert.deepEqual(s.sections.tender.kpis,tender.summarize(tender.filter(tenders,filters)));
   if(sections.includes('supplierPO'))assert.deepEqual(s.sections.supplierPO.kpis,supplier.summarize(supplier.filter(records,filters)));
  }
- assert.throws(()=>model.buildMulti({...p,sections:[]},loaders),/at least one/);assert.throws(()=>model.buildMulti({...p,sections:['customerPO']},loaders),/supported/);
- assert.deepEqual(model.buildMulti(p,loaders).selectedSections,['trading','tender','supplierPO']);
+ assert.throws(()=>model.buildMulti({...p,sections:[]},loaders),/at least one/);assert.throws(()=>model.buildMulti({...p,sections:['unsupported']},loaders),/supported/);
+ assert.deepEqual(model.buildMulti(p,loaders).selectedSections,['trading','tender','supplierPO','customerPO','sourcingQuotation']);
 });
 test('missing source and empty sections are independent, undated records excluded, unsupported values omitted',()=>{
  const missing=model.buildMulti(p,{...loaders,tender:()=>{throw Error('unavailable');}});assert.equal(missing.sections.tender.unavailable,true);assert.equal(missing.sections.supplierPO.kpis.total,6);assert.equal(missing.empty,false);
@@ -42,7 +42,7 @@ test('multi-section draft/final snapshots and exports survive source changes and
    for(const format of ['pdf','xlsx'])assert.equal((await request('/preview/export/'+format,{previewId:preview.previewId})).status,200);
   }
   const preview=(await request('/preview',p)).data;let draft=(await request('',{previewId:preview.previewId,remarks:{highlights:'Multi-section snapshot'}})).data;
-  assert.deepEqual(draft.snapshot.selectedSections,['trading','tender','supplierPO']);assert.equal(draft.snapshot.sections.tender.kpis.total,6);assert.equal(draft.snapshot.sections.supplierPO.kpis.total,6);
+  assert.deepEqual(draft.snapshot.selectedSections,['trading','tender','supplierPO','customerPO','sourcingQuotation']);assert.equal(draft.snapshot.sections.tender.kpis.total,6);assert.equal(draft.snapshot.sections.supplierPO.kpis.total,6);
   assert.equal(sourceSnapshot(),before);
   // Simulate source edits only in this isolated test database.
   db.prepare("UPDATE kv_store SET value='[]' WHERE key='lenog_crm_tenders'").run();
@@ -50,7 +50,7 @@ test('multi-section draft/final snapshots and exports survive source changes and
   const final=(await request('/'+draft.id+'/finalize',{version:draft.version,confirm:true})).data;const finalBytes=db.prepare('SELECT snapshot_json FROM commercial_reports WHERE id=?').get(final.id).snapshot_json;
   db.prepare("UPDATE kv_store SET value='[]'").run();db.prepare("UPDATE po_monitoring_records SET data_json='{}'").run();
   assert.deepEqual((await request('/'+final.id)).data,final);assert.equal((await request('/'+final.id+'/refresh',{version:final.version})).status,409);
-  const excel=await request('/'+final.id+'/export/xlsx'),wb=new(require('exceljs').Workbook)();await wb.xlsx.load(excel.data);assert.deepEqual(wb.worksheets.map(w=>w.name),['Report Summary','Trading Performance','Tender Performance','Supplier PO Performance','Management Remarks']);assert.equal(wb.getWorksheet('Supplier PO Performance').getCell('B'+wb.getWorksheet('Supplier PO Performance').getColumn(1).values.indexOf('Distinct Supplier POs')).value,6);assert.equal(wb.getWorksheet('Management Remarks').getCell('B2').value,'Multi-section snapshot');
+  const excel=await request('/'+final.id+'/export/xlsx'),wb=new(require('exceljs').Workbook)();await wb.xlsx.load(excel.data);assert.deepEqual(wb.worksheets.map(w=>w.name),['Report Summary','Trading Performance','Tender Performance','Supplier PO Performance','Customer PO Performance','Sourcing & Quotation Performance'.slice(0,31),'Management Remarks']);assert.equal(wb.getWorksheet('Supplier PO Performance').getCell('B'+wb.getWorksheet('Supplier PO Performance').getColumn(1).values.indexOf('Distinct Supplier POs')).value,6);assert.equal(wb.getWorksheet('Management Remarks').getCell('B2').value,'Multi-section snapshot');
   const pdf=await request('/'+final.id+'/export/pdf');assert.equal(pdf.data.subarray(0,5).toString(),'%PDF-');assert.ok(pdf.data.length>5000);fs.writeFileSync('/tmp/lenog-multi-report.pdf',pdf.data);
   assert.deepEqual((await request()).data.reports[0].snapshot.selectedSections,preview.snapshot.selectedSections);
   await stop();await start();assert.deepEqual((await request('/'+final.id)).data,final);assert.equal(db.prepare('SELECT snapshot_json FROM commercial_reports WHERE id=?').get(final.id).snapshot_json,finalBytes);

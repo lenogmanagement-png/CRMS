@@ -27,7 +27,9 @@ module.exports=function installReports(app,db,admin){
   function live(input){return model.buildMulti(input,{
     trading:()=>({records:analytics.records(),margin:analytics.margin()}),
     tender:()=>({records:require('./tender-import').readState(db).records}),
-    supplierPO:()=>{const m=require('./public/supplier-po-performance-model'),asOf=new Date().toISOString().slice(0,10),observations=db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));return {...m.records(observations,asOf),asOf};}
+    supplierPO:()=>{const m=require('./public/supplier-po-performance-model'),asOf=new Date().toISOString().slice(0,10),observations=db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));return {...m.records(observations,asOf),asOf};},
+    customerPO:()=>{const m=require('./public/customer-po-performance-model');return m.records(db.prepare('SELECT id,entity,customer_po,data_json,proposed_value_minor,currency FROM customer_po_records ORDER BY entity,customer_po,id').all());},
+    sourcingQuotation:()=>({records:require('./sourcing-quotation').read(db).records,asOf:require('./public/sourcing-quotation-model').today()})
   });}
   function remarks(input={}){const result={};for(const key of ['highlights','concerns','opportunities','actions']){if(input[key]!=null&&typeof input[key]!=='string')throw Error('Remarks must be text.');result[key]=input[key]||'';if(result[key].length>20000)throw Error('Each remarks section is limited to 20,000 characters.');}return result;}
   const guard=cap=>(req,res,next)=>{const u=req.user;if(!u)return res.status(401).json({error:'Sign in required'});if(!u.perms.admin?.edit&&(!u.perms.reports?.view||(cap!=='view'&&!u.perms['reports_'+cap]?.edit)))return res.status(403).json({error:'No permission to '+cap+' reports'});next();};
@@ -45,7 +47,7 @@ module.exports=function installReports(app,db,admin){
   app.get('/api/reports/availability',guard('view'),wrap((req,res)=>res.json(model.availability(analytics.records(),req.query.entity||'all'))));
   app.post('/api/reports/preview',guard('generate'),wrap((req,res)=>{const snapshot=live(req.body),syncedAt=new Date().toISOString();
     const payload=Buffer.from(JSON.stringify({snapshot,syncedAt,owner:req.user.email,expires:Date.now()+3600000})).toString('base64url');
-    res.json({previewId:payload+'.'+signature(payload),status:'Unsaved',snapshot,remarks:remarks(),syncedAt});}));
+    res.json({previewId:payload+'.'+signature(payload),status:'Unsaved',snapshot,remarks:remarks(),syncedAt,createdAt:syncedAt,createdBy:req.user.email,createdByName:req.user.name});}));
   app.get('/api/reports',guard('view'),wrap((req,res)=>{const rows=db.prepare('SELECT * FROM commercial_reports ORDER BY created_at DESC').all();res.json({reports:rows.map(shape)});}));
   app.post('/api/reports',guard('manage'),wrap((req,res)=>{const p=preview(req),id=randomUUID(),now=new Date().toISOString(),s=p.snapshot;
     db.transaction(()=>{db.prepare(`INSERT INTO commercial_reports(id,source,type,period_start,period_end,entity,snapshot_json,remarks_json,status,created_by,created_by_name,created_at,updated_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,'trading',s.period.type,s.period.start,s.period.end,s.period.entity,JSON.stringify(s),JSON.stringify(remarks(req.body.remarks)),'Draft',req.user.email,req.user.name,now,now,p.syncedAt);admin.log(req.user,'reports','create','Saved report draft '+id);})();res.status(201).json(shape(get.get(id)));}));
@@ -55,5 +57,5 @@ module.exports=function installReports(app,db,admin){
   app.post('/api/reports/:id/finalize',guard('finalize'),wrap((req,res)=>{if(req.body.confirm!==true)throw Error('Confirm finalization first.');db.transaction(()=>{const r=draft(req),now=new Date().toISOString();db.prepare("UPDATE commercial_reports SET status='Final',finalized_by=?,finalized_at=?,updated_at=?,version=version+1 WHERE id=?").run(req.user.email,now,now,r.id);admin.log(req.user,'reports','update','Finalized report '+r.id);})();res.json(shape(record(req)));}));
   const exporter=require('./reports-export');
   app.get('/api/reports/:id/export/:format',guard('view'),wrap(async(req,res)=>exporter(shape(record(req)),req.params.format,res)));
-  app.post('/api/reports/preview/export/:format',guard('generate'),wrap(async(req,res)=>{const p=preview(req);await exporter({status:'Unsaved',snapshot:p.snapshot,remarks:remarks(req.body.remarks),syncedAt:p.syncedAt,createdAt:p.syncedAt},req.params.format,res);}));
+  app.post('/api/reports/preview/export/:format',guard('generate'),wrap(async(req,res)=>{const p=preview(req);await exporter({status:'Unsaved',snapshot:p.snapshot,remarks:remarks(req.body.remarks),syncedAt:p.syncedAt,createdAt:p.syncedAt,createdBy:req.user.email,createdByName:req.user.name},req.params.format,res);}));
 };

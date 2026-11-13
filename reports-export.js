@@ -2,6 +2,7 @@
 const labels={value:'Total trading value (RM)',count:'No. of POs (won quote records)',grossMargin:'Gross margin (RM)',marginPct:'Margin %'};
 const sections=[['highlights','Key Highlights'],['concerns','Issues / Concerns'],['opportunities','Opportunities'],['actions','Action Items']];
 const entity=e=>e==='all'?'All Entities':e.toUpperCase();
+const safeCell=v=>typeof v==='string'&&/^[\s]*[=+@\-\t\r]/.test(v)?"'"+v:v;
 const display=v=>v==null?'Unavailable':typeof v==='number'?v.toLocaleString('en-MY',{maximumFractionDigits:2}):String(v);
 function tables(r){if(r.snapshot.schemaVersion>=3)return multiTables(r);const s=r.snapshot;return [
  ['Report Summary',[
@@ -18,7 +19,7 @@ module.exports=async function exportReport(r,format,res){
  res.setHeader('Content-Disposition',`attachment; filename="${filename}"`);
  if(format==='xlsx'){
    const ExcelJS=require('exceljs'),wb=new ExcelJS.Workbook();wb.creator='LENOG CRM';
-   for(const [name,rows]of tables(r)){const ws=wb.addWorksheet(name);for(const row of rows)ws.addRow(row.map(v=>v==null?'Unavailable':v));ws.columns.forEach((c,i)=>{c.width=name==='Management Remarks'&&i===1?100:i===0?32:25;});ws.eachRow((row,i)=>{row.alignment={vertical:'top',wrapText:true};if(i===1){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF03715A'}};}row.eachCell(c=>{if(typeof c.value==='number')c.numFmt='#,##0.00;[Red]-#,##0.00';});});ws.views=[{state:'frozen',ySplit:1}];}
+   for(const [name,rows]of tables(r)){const ws=wb.addWorksheet(name.slice(0,31));for(const row of rows)ws.addRow(row.map(v=>safeCell(v==null?'Unavailable':v)));ws.columns.forEach((c,i)=>{c.width=name==='Management Remarks'&&i===1?100:i===0?32:25;});ws.eachRow((row,i)=>{row.alignment={vertical:'top',wrapText:true};if(i===1){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF03715A'}};}row.eachCell(c=>{if(typeof c.value==='number')c.numFmt='#,##0.00;[Red]-#,##0.00';});});ws.views=[{state:'frozen',ySplit:1}];}
    const buffer=await wb.xlsx.writeBuffer();res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(buffer));return;
  }
  const PDFDocument=require('pdfkit'),doc=new PDFDocument({size:'A4',margin:42,bufferPages:true,info:{Title:'LENOG Commercial Performance Report',Author:'LENOG CRM'}}),chunks=[];
@@ -41,7 +42,7 @@ module.exports=async function exportReport(r,format,res){
  heading('Top Customers by PO Value');table(all[4][1]);if(!s.customers.length)text('No won deals in this reporting period.');
  heading('Management Remarks');for(const [key,label]of sections){space(40);doc.font('Helvetica-Bold').fontSize(11).fillColor('#03715A').text(label);text(r.remarks[key]||'—');doc.moveDown(.5);}
  heading('Data Notes');for(const note of s.notes){text(note);doc.moveDown(.4);}
- const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.fontSize(8).fillColor('#6b817a').text(`LENOG Group | ${r.status} | ${i+1} / ${pages.count}`,42,805,{lineBreak:false});}
+ const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.page.margins.bottom=0;doc.fontSize(8).fillColor('#6b817a').text(`LENOG Group | ${r.status} | ${i+1} / ${pages.count}`,42,805,{lineBreak:false});}
  doc.end();await ready;res.type('application/pdf').send(Buffer.concat(chunks));
 };
 module.exports.tables=tables;
@@ -49,9 +50,9 @@ module.exports.tables=tables;
 function multiTables(r){
  const s=r.snapshot;
  return [['Report Summary',[
-  ['LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Sections',s.selectedSections.map(key=>s.sections[key].sourceLabel).join(', ')],['Report Type',s.period.type],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||r.createdBy||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary]]],
+  [s.title||'LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Sections',s.selectedSections.map(key=>s.sections[key].sourceLabel).join(', ')],['Report Type',s.period.type],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||r.createdBy||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary],...(s.highlights||[]).map(h=>['Executive Highlight',h]),[],['Analytics Section','Executive KPI','Value'],...(s.executiveCards||[]).map(c=>[c.sourceLabel,c.label,c.value])]],
   ...s.selectedSections.map(key=>{const data=s.sections[key];return [data.sourceLabel,[
-   [data.sourceLabel],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],...(data.asOf?[['Status assessed as of (UTC)',data.asOf]]:[]),...(data.empty?[[data.message]]:[]),[],['KPI','Value'],...(data.empty?[]:data.kpiCards.map(c=>[c.label,c.value])),
+   [data.sourceLabel],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],...(data.asOf?[[data.asOfTimezone?'Status assessed as of (Malaysia)':'Status assessed as of (UTC)',data.asOf]]:[]),...(data.empty?[[data.message]]:[]),[],['KPI','Value'],...(data.empty?[]:data.kpiCards.map(c=>[c.label,c.value])),
    ...(data.empty?[]:data.tables).flatMap(t=>[[],[t.title],...(t.title==='Period Comparison'?[['Current Period',s.period.label],['Previous Period',data.previousPeriod.label]]:[]),t.headers,...t.rows]),
    ...(data.empty?[]:data.charts).flatMap(c=>[[],[c.title],['Category',...c.datasets.map(d=>d.label)],...c.labels.map((label,i)=>[label,...c.datasets.map(d=>d.values[i])])]),[],...data.notes.map(n=>['Data note',n])]];}),
   ['Management Remarks',[['Category','Remarks'],...sections.map(([key,label])=>[label,r.remarks[key]||''])]]];
@@ -62,7 +63,7 @@ async function exportMulti(r,format,res){
  if(format==='xlsx'){
   const ExcelJS=require('exceljs'),wb=new ExcelJS.Workbook();wb.creator='LENOG CRM';
   for(const [name,rows]of multiTables(r)){
-   const ws=wb.addWorksheet(name);for(const row of rows)ws.addRow(row.map(v=>v==null?'Unavailable':v));
+   const ws=wb.addWorksheet(name.slice(0,31));for(const row of rows)ws.addRow(row.map(v=>safeCell(v==null?'Unavailable':v)));
    ws.columns.forEach((column,i)=>{column.width=i===0?38:name==='Management Remarks'||name==='Report Summary'?100:24;});
    ws.eachRow((row,i)=>{row.alignment={vertical:'top',wrapText:true};if(i===1||row.actualCellCount===1){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF03715A'}};}row.eachCell(cell=>{if(typeof cell.value==='number')cell.numFmt='#,##0.##;[Red]-#,##0.##';});});
    ws.views=[{state:'frozen',ySplit:1}];ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
@@ -87,13 +88,24 @@ async function exportMulti(r,format,res){
   rows.forEach((row,i)=>{doc.fontSize(8).font(i===0?'Helvetica-Bold':'Helvetica');const height=Math.max(24,...row.map(v=>doc.heightOfString(display(v),{width:colWidth-10})+12));if(doc.y+height>bottom){doc.addPage();if(i)draw(rows[0],true,0);}draw(row,i===0,i);});
  }
  function visual(c){
-  heading(c.title,2);const d=c.datasets[0],max=Math.max(1,...d.values),height=Math.max(65,c.labels.length*26);space(height+15);const top=doc.y;
-  c.labels.forEach((label,i)=>{const y=top+i*26;doc.fillColor('#263e37').font('Helvetica').fontSize(8).text(label,42,y+3,{width:140});doc.rect(187,y,260*(d.values[i]/max),14).fill('#03B08C');doc.fillColor('#263e37').text(display(d.values[i]),455,y+3,{width:98});});doc.y=top+height+10;
+  heading(c.title,2);const palette=c.colors||['#20834b','#d99b21','#cc5050','#84948e','#6dc6b0'];
+  if(c.kind==='doughnut'){
+   space(190);const top=doc.y,cx=130,cy=top+80,radius=65,values=c.datasets[0].values,total=values.reduce((n,v)=>n+(Number.isFinite(v)?v:0),0);let angle=-Math.PI/2;
+   doc.circle(cx,cy,radius).fill('#edf3ef');
+   values.forEach((v,i)=>{if(!v||v<0)return;const next=angle+v/total*Math.PI*2,color=palette[i%palette.length];if(v===total)doc.circle(cx,cy,radius).fill(color);else doc.path(`M ${cx} ${cy} L ${cx+radius*Math.cos(angle)} ${cy+radius*Math.sin(angle)} A ${radius} ${radius} 0 ${next-angle>Math.PI?1:0} 1 ${cx+radius*Math.cos(next)} ${cy+radius*Math.sin(next)} Z`).fill(color);angle=next;});
+   doc.circle(cx,cy,44).fill('#ffffff');doc.font('Helvetica-Bold').fontSize(18).fillColor('#185c40').text(display(total),cx-40,cy-10,{width:80,align:'center'});
+   c.labels.forEach((label,i)=>{const y=top+15+i*30;doc.rect(240,y+2,9,9).fill(palette[i%palette.length]);doc.fillColor('#263e37').font('Helvetica').fontSize(9).text(`${label}: ${display(values[i])} (${total?((values[i]||0)/total*100).toFixed(1):'0.0'}%)`,258,y,{width:285});});doc.y=top+185;return;
+  }
+  const max=Math.max(1,...c.datasets.flatMap(d=>d.values).filter(Number.isFinite));
+  c.datasets.forEach((d,j)=>{space(18);const y=doc.y;doc.rect(42,y+2,8,8).fill(palette[j%palette.length]);doc.fillColor('#263e37').font('Helvetica').fontSize(8).text(d.label,56,y,{width:490});doc.y=y+18;});
+  c.labels.forEach((label,i)=>{doc.font('Helvetica').fontSize(8);const height=Math.max(27,c.datasets.length*17+8,doc.heightOfString(String(label),{width:140})+10);space(height+5);const top=doc.y;doc.fillColor('#263e37').text(String(label),42,top+3,{width:140});
+   c.datasets.forEach((d,j)=>{const v=d.values[i],y=top+j*17;if(Number.isFinite(v)&&v>0)doc.rect(187,y,260*(v/max),11).fill(palette[j%palette.length]);doc.fillColor('#263e37').fontSize(8).text(display(v),455,y,{width:98});});doc.y=top+height;
+  });doc.y+=10;
  }
- doc.fillColor('#03715A').font('Helvetica-Bold').fontSize(24).text('LENOG').fontSize(19).text('Commercial Performance Report');doc.moveDown(.5);
+ const logo=require('node:path').join(__dirname,'public/lenog-logo.png');if(require('node:fs').existsSync(logo))doc.image(logo,42,38,{fit:[76,50]});doc.fillColor('#03715A').font('Helvetica-Bold').fontSize(18).text(s.title||'LENOG Consolidated Management Report',130,40,{width:420});doc.y=112;doc.x=42;
  paragraph(s.selectedSections.map(key=>s.sections[key].sourceLabel).join(' · '));
  table([['Report Type',s.period.type==='monthly'?'Monthly Report':'Biweekly Report'],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Report ID',r.id||'Unsaved preview'],['Created by',r.createdByName||r.createdBy||'—'],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||'—'],['Finalized date',r.finalizedAt||'—'],['Last synced',r.syncedAt]]);
- heading('Executive Summary');paragraph(s.summary);
+ heading('Executive Summary');paragraph(s.summary);if(s.highlights?.length){heading('Executive Highlights',2);for(const highlight of s.highlights)paragraph('• '+highlight);}if(s.executiveCards?.length){heading('Executive KPI Summary');table([['Analytics Section','KPI','Value'],...s.executiveCards.map(c=>[c.sourceLabel,c.label,c.value==null?'Unavailable':c.format==='text'?c.value:(c.format==='money'?'RM ':'')+display(c.value)+(c.format==='percent'?'%':'')])]);}
  for(const key of s.selectedSections){const data=s.sections[key];doc.addPage();heading(data.sourceLabel);paragraph(s.period.label+' · '+entity(s.period.entity));if(data.subtitle)paragraph(data.subtitle);
   if(data.empty)paragraph(data.message);
   if(!data.empty&&data.kpiCards.length){heading('KPI Summary',2);table([['KPI','Value'],...data.kpiCards.map(c=>[c.label,c.value==null?'Unavailable':(c.format==='money'?'RM ':'')+display(c.value)+(c.format==='percent'?'%':'')])]);}
@@ -102,6 +114,6 @@ async function exportMulti(r,format,res){
   if(data.notes.length){heading('Data Notes',2);for(const note of data.notes)paragraph(note);}
  }
  heading('Management Remarks');for(const [key,label]of sections){heading(label,2);paragraph(r.remarks[key]);}
- const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.font('Helvetica').fontSize(8).fillColor('#6b817a').text(`LENOG Group | ${r.status} | ${i+1} / ${pages.count}`,42,805,{lineBreak:false});}
+ const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.page.margins.bottom=0;doc.font('Helvetica').fontSize(8).fillColor('#6b817a').text(`LENOG Group | ${r.status} | ${i+1} / ${pages.count}`,42,805,{lineBreak:false});}
  doc.end();await ready;res.type('application/pdf').send(Buffer.concat(chunks));
 }
