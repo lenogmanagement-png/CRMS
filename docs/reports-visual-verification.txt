@@ -1,0 +1,93 @@
+LENOG REPORTS — VISUAL ENHANCEMENT VERIFICATION
+Verified 13 November 2026
+
+Scope
+Analytics > Reports only. The five analytics integrations, reporting engine,
+date bases, KPI calculations, authorization, history and snapshots are preserved.
+No schema migrations, production settings changes or CRM record edits.
+
+Presentation delivered
+- Corporate green report configuration and five selectable source cards.
+- Executive overview with at most ten KPI cards and source-supported insights.
+- Sticky section navigation, interactive charts and collapsible detailed tables.
+- Friendly Malaysia dates, consistent currencies/percentages and semantic colors.
+- Management remarks editor retains draft, refresh and finalization behavior.
+- A4 PDF with branding, cards, charts, compact tables, justified long narratives,
+  repeated appendix headers, methodology notes and page numbers.
+- Optional detailed PDF appendix; full Excel summary tables remain available.
+- Versioned Reports assets and development server restart verified.
+
+Reference scenarios and numerical checks
+October 2026 monthly, All Entities, all five sections:
+  Trading 57 records; tenders 2; supplier POs 51; customer PO references 13;
+  sourcing 0. The empty sourcing section has a compact availability notice.
+  Standard PDF: 7 pages, compared with original 15 pages.
+1–15 November 2026 biweekly, All Entities, all five sections:
+  Trading 16 records; tenders 1; supplier POs 3; customer PO references 1;
+  sourcing 123 (34 Submitted, 36 In Progress, 52 Not Submitted, 1 Pending;
+  77 RFQ, 46 Punchout; 63 past-due open).
+  Standard PDF: 8 pages, compared with original 16 pages.
+All section KPI objects from both live API previews equal the pre-change
+snapshots. All numeric KPI cards are present in extracted PDF text.
+The original reports-model.js calculations and Excel construction are unchanged.
+
+Verification results
+- Full npm test: 309 passed, 0 failed, 0 skipped.
+- npm run build passed: 56 JavaScript files, 4 inline scripts and dependencies.
+- Existing Reports browser lifecycle suite passed, including permission checks,
+  remarks save/preservation, draft refresh, finalization, immutable final snapshot,
+  history, exports, date/entity selection and narrow-screen layout.
+- Five-module consolidated browser suite passed, including native chart fallback.
+- Actual running Replit development preview passed both reference scenarios:
+  five sources, KPI parity, navigation, expandable tables, PDF/Excel downloads,
+  remarks editing, history and responsive widths. No JavaScript errors.
+- Every page of both final PDFs rendered to PNG and visually reviewed (15 pages).
+  No clipping, overlap, unnecessary blank pages or unsafe page-boundary text found.
+  PDF text bounding-box checks: zero words outside safe page bounds.
+- Both Excel files reopened successfully: summary, five sources and remarks sheets.
+- All 36 live SQLite table fingerprints match the pre-change capture.
+  Data-changing browser workflows used only disposable in-memory test databases.
+
+Files added or modified for this enhancement
+public/index.html
+public/reports.css
+public/reports-ui.js
+public/reports-presentation.js (new shared presentation helpers)
+reports-export.js
+reports-executive-pdf.js (new executive PDF renderer)
+reports.js (optional PDF appendix parameter only)
+tests/reports-presentation.test.js
+tests/page-script-syntax.test.js
+scripts/test-reports-browser.js
+scripts/test-reports-consolidated-browser.js
+scripts/verify-reports-live-preview.js
+scripts/verify-reports-visual-preview.js
+docs/reports-visual-verification.txt
+
+Artifacts (private filesystem, not public static assets)
+/tmp/lenog-reports-visual/generator.png
+/tmp/lenog-reports-visual/monthly-october-preview.png
+/tmp/lenog-reports-visual/biweekly-november-preview.png
+/tmp/lenog-reports-visual/biweekly-november-supplier.png
+/tmp/lenog-reports-visual/remarks-editor.png
+/tmp/lenog-reports-visual/monthly-october.pdf
+/tmp/lenog-reports-visual/biweekly-november.pdf
+/tmp/lenog-reports-visual/monthly-october.xlsx
+/tmp/lenog-reports-visual/biweekly-november.xlsx
+/tmp/lenog-reports-visual/browser-verification.json
+/tmp/lenog-reports-visual/export-verification.json
+/tmp/lenog-reports-visual/database-integrity.json
+/tmp/lenog-reports-visual/rendered/ (every PDF page)
+
+Limits
+Customer PO and sourcing snapshots do not contain previous-period comparisons;
+the preview labels this explicitly. No additional business calculations added.
+Long supporting tables are compact in the standard PDF, with complete data in
+Excel and the optional PDF appendix. Long names may be abbreviated in chart
+labels, with full names preserved in supporting tables.
+Existing historical snapshots are not rewritten. Legacy-format snapshots retain
+their compatible renderer. Reference previews contain no user-written remarks;
+remarks preservation and long-paragraph pagination were tested with fixtures.
+This verification covers the running development preview and build readiness.
+Production deployment configuration and its previously reported database blocker
+were outside this task and were not modified or declared resolved.
