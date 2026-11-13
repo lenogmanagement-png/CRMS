@@ -16,5 +16,6 @@ test("browser-parsed inline scripts are complete JavaScript", () => {
     }));
   }
   assert.ok(count > 0, "the page must contain its application scripts");
-  assert.equal((html.match(/<script src="\/reports-ui\.js"><\/script>/g) || []).length, 1);
+  assert.ok(html.indexOf('/reports-presentation.js') < html.indexOf('/reports-ui.js'), "presentation helpers load before the Reports UI");
+  assert.equal((html.match(/<script src="\/reports-ui\.js(?:\?v=[a-f0-9]+)?"><\/script>/g) || []).length, 1);
 });
