@@ -2,6 +2,8 @@
 
 Status: implemented locally; not deployed.
 
+This report records the initial Analytics security enhancement. The Access matrix was subsequently replaced by the focused editor described in [User & Access Management](user-access-management.md); use that report for the current interface, expanded permission catalog and latest validation.
+
 ## Behavior
 
 Admin → Access retains user creation, search, activation, removal, existing permissions and activity logging. Each user now has an expandable **Analytics Permissions** section containing independent View and Edit settings for Trading Performance, Tender Performance, Supplier PO Performance, Customer PO Performance, Sourcing & Quotation Performance and Reports. Enabling Edit enables View; disabling View disables Edit. The server also normalizes submitted permissions to enforce this invariant.
