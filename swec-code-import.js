@@ -69,7 +69,7 @@ module.exports=function install(app,db,admin,{readRecords,writeRecord}){
     expires_at INTEGER NOT NULL,snapshot TEXT NOT NULL,rows_json TEXT NOT NULL,
     result_json TEXT,policy TEXT,cancelled INTEGER NOT NULL DEFAULT 0
   )`);
-  const base='/api/swec-code/import',view=admin.requirePerm('equipment','view'),edit=admin.requirePerm('equipment');
+  const base='/api/swec-code/import',view=admin.requirePerm('swec_code','view'),edit=admin.requirePerm('swec_code');
   app.get(base+'/template',view,async(req,res)=>{
     try{
       const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('SWEC Code Data');

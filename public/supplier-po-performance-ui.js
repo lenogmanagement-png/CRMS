@@ -3,7 +3,7 @@
   const m=window.SupplierPOPerformance,el=id=>document.getElementById('spp-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const kpis=[['total','Total Supplier POs','Distinct PO numbers',''],['fully','Fully Delivered','Delivery complete','Fully Delivered'],['outstanding','Outstanding','Awaiting delivery','Outstanding'],['partial','Partially Delivered','Delivery in progress','Partially Delivered'],['overdue','Overdue POs','Open POs past Expected Date','Overdue']];
   const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8'];
-  const canEdit=()=>!!window.lenogCanEdit?.('tenders'),canView=()=>!!window.lenogCanView?.('tenders');
+  const canEdit=()=>!!window.lenogCanEdit?.('supplier_po_performance'),canView=()=>!!window.lenogCanView?.('supplier_po_performance');
   let data=null,page=0,loadVersion=0,upload=null,busy=false,uploadVersion=0,waitingFile=null,entityChosen=false,selectedKpi=null;
   async function api(path='',options={}){const r=await fetch('/api/supplier-po-performance'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Supplier PO request failed ('+r.status+').');return d;}
   const post=(path,b)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});

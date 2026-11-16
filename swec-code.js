@@ -9,7 +9,7 @@ module.exports=function install(app,db,admin){
     if(!db.prepare('PRAGMA table_info(swec_code_records)').all().some(c=>c.name==='entity'))
       db.exec("ALTER TABLE swec_code_records ADD COLUMN entity TEXT CHECK(entity IN ('lsb','lsk','sp'))");
   })();
-  app.get('/api/swec-code',admin.requirePerm('equipment','view'),(req,res)=>{
+  app.get('/api/swec-code',admin.requirePerm('swec_code','view'),(req,res)=>{
     const records=db.prepare('SELECT data_json,entity FROM swec_code_records ORDER BY rowid').all().map(r=>({...JSON.parse(r.data_json),entity:r.entity}));
     res.set('Cache-Control','no-store').json({records,source:db.prepare('SELECT filename,worksheet FROM swec_code_sources WHERE id=?').get('initial-reference'),asOf:model.today()});
   });
@@ -40,7 +40,7 @@ module.exports=function install(app,db,admin){
       })();res.status(update?200:201).json(result);
     }catch(e){res.status(e.status||400).json({error:e.message});}
   }
-  app.post('/api/swec-code/records',admin.requirePerm('equipment'),(req,res)=>save(req,res,false));
-  app.put('/api/swec-code/records/:id',admin.requirePerm('equipment'),(req,res)=>save(req,res,true));
+  app.post('/api/swec-code/records',admin.requirePerm('swec_code'),(req,res)=>save(req,res,false));
+  app.put('/api/swec-code/records/:id',admin.requirePerm('swec_code'),(req,res)=>save(req,res,true));
   require('./swec-code-import')(app,db,admin,{readRecords,writeRecord});
 };

@@ -18,10 +18,10 @@ module.exports=function installTradingPOMargin(app,db,admin){
   const previews=new Map();
   const {read,state}=require('./trading-po-margin-source')(db);
   const revision=()=>{const current=read();return model.hash([current.customers.map(r=>[r.id,r.sourceTag,r.review]),current.suppliers.map(r=>[r.id,r.sourceTag,r.review])]);};
-  app.get('/api/trading-po-margin',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/trading-po-margin',admin.requirePerm('trading_performance','view'),(req,res)=>{
     try{res.json(require('./public/trading-performance-model').scopeMargin(state(),req.query));}catch(error){res.status(400).json({error:error.message});}
   });
-  app.post('/api/trading-po-margin/review/value-preview',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/trading-po-margin/review/value-preview',admin.requirePerm('trading_performance'),(req,res)=>{
     try{
       const body=req.body||{},current=read();
       if(!['customer','supplier'].includes(body.type))throw new Error('Choose a PO source type.');
@@ -31,7 +31,7 @@ module.exports=function installTradingPOMargin(app,db,admin){
       res.json({value:model.verifiedMoney(body.details||{},record.type==='supplier'?record.sourceCurrency:null),notice:'Calculation preview only. No record is verified or included until its full review is confirmed.'});
     }catch(error){res.status(error.status||400).json({error:error.message});}
   });
-  app.post('/api/trading-po-margin/review/preview',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/trading-po-margin/review/preview',admin.requirePerm('trading_performance'),(req,res)=>{
     try{
       const body=req.body||{};if(!['customer','supplier'].includes(body.type))throw new Error('Select a Customer or Supplier PO observation.');
       const current=read(),records=body.type==='customer'?current.customers:current.suppliers;
@@ -45,7 +45,7 @@ module.exports=function installTradingPOMargin(app,db,admin){
       res.json({token,proposal,notice:'Only confirmed eligible groups enter the dashboard. MYR reporting rounds each verified net PO value once to cents; original values remain unchanged.'});
     }catch(error){res.status(error.status||400).json({error:error.message});}
   });
-  app.post('/api/trading-po-margin/review',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/trading-po-margin/review',admin.requirePerm('trading_performance'),(req,res)=>{
     const pending=previews.get(req.body?.token);
     if(!pending||pending.email!==req.user.email||pending.expires<Date.now())return res.status(409).json({error:'Review preview expired. Preview the review again.'});
     if(req.body.confirm!==true)return res.status(400).json({error:'Review the MYR values, matching references and allocations before confirming.'});
@@ -65,10 +65,10 @@ module.exports=function installTradingPOMargin(app,db,admin){
       })();pending.saved=true;res.json({ok:true,...state()});
     }catch(error){res.status(error.status||400).json({error:error.message});}
   });
-  app.delete('/api/trading-po-margin/review/preview/:token',admin.requirePerm('tenders'),(req,res)=>{
+  app.delete('/api/trading-po-margin/review/preview/:token',admin.requirePerm('trading_performance'),(req,res)=>{
     const pending=previews.get(req.params.token);if(pending?.email===req.user.email&&!pending.saved)previews.delete(req.params.token);res.json({ok:true});
   });
-  app.get('/api/trading-po-margin/reviews/:type/:id',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/trading-po-margin/reviews/:type/:id',admin.requirePerm('trading_performance','view'),(req,res)=>{
     if(!['customer','supplier'].includes(req.params.type))return res.status(400).json({error:'Invalid PO review type.'});
     const rows=db.prepare('SELECT * FROM trading_po_margin_review_history WHERE record_type=? AND record_id=? ORDER BY review_version DESC').all(req.params.type,req.params.id);
     res.json({reviews:rows.map(r=>({decision:r.decision,details:JSON.parse(r.details_json),sourceTag:r.source_tag,version:r.review_version,

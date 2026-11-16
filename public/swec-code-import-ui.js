@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  const el=id=>document.getElementById('swec-import-'+id),canEdit=()=>!!window.lenogCanEdit?.('equipment');
+  const el=id=>document.getElementById('swec-import-'+id),canEdit=()=>!!window.lenogCanEdit?.('swec_code');
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let workbook=null,filename='',preview=null,busy=false,errors=[];
   const base='/api/swec-code/import';

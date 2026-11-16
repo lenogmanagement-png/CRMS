@@ -3,7 +3,7 @@
   const model=window.CustomerPOModel;
   const el=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const canEdit=()=>window.lenogCanEdit&&window.lenogCanEdit('tenders');
+  const canEdit=()=>window.lenogCanEdit&&window.lenogCanEdit('trading_performance');
   const money=v=>v==null?'—':'RM '+(v/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   const normalize=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
   let storedRecords=[];
@@ -119,7 +119,7 @@
     el('t-po-records').innerHTML=visible.length?visible.map(r=>`<tr><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="7">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
   }
   window.loadCustomerPORecords=async function(){
-    if(loading||!window.lenogCanView?.('tenders'))return;
+    if(loading||!window.lenogCanView?.('trading_performance'))return;
     loading=true;
     try{const result=await api('GET','/api/customer-pos');renderRecords(result.records);}
     catch(e){el('t-po-count').textContent=e.message;}

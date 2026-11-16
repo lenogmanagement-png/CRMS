@@ -2,7 +2,7 @@
   'use strict';
   const model=window.SupplierPOModel,el=id=>document.getElementById('t-spo-'+id);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const canEdit=()=>!!window.lenogCanEdit?.('tenders');
+  const canEdit=()=>!!window.lenogCanEdit?.('trading_performance');
   let workbook=null,filename='',columns=[],rows=[],preview=null,records=[],importing=false,reading=false,generation=0,loadGeneration=0,historyGeneration=0;
   function status(message,error=false){el('status').className='t-upload-status '+(error?'err':'ok');el('status').textContent=message;}
   async function api(path,options={}){
@@ -104,7 +104,7 @@
     el('records').innerHTML=visible.length?visible.map(row=>{const d=row.data;return '<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(d.supplierPo??'—')+'</td><td>'+esc(d.supplier??'—')+'</td><td>'+esc(d.customer??'—')+'</td><td>'+esc(d.customerPo??'—')+'<br>'+esc(d.quoteNo??'—')+'</td><td>'+esc(d.sourceAmount??'—')+'<br><small>'+esc(row.currency||'Currency unspecified')+'</small></td><td>'+esc(d.sourceApprovalDate??'—')+'</td><td>Unverified<details><summary>'+row.reviewReasons.length+' review flags</summary>'+row.reviewReasons.map(reason=>'<div class="cpo-note">'+esc(reason)+'</div>').join('')+'</details></td><td><button class="ten-act-btn" data-spo-history="'+esc(row.id)+'">View history</button></td></tr>';}).join(''):'<tr><td colspan="9">'+(query?'No Supplier PO records match the selected filters.':'No Supplier PO records for this entity.')+'</td></tr>';
   }
   async function load(){
-    if(importing||!window.lenogCanView?.('tenders'))return;
+    if(importing||!window.lenogCanView?.('trading_performance'))return;
     const own=++loadGeneration;
     try{const result=await api('');if(own!==loadGeneration)return;records=result.records;renderRecords();}
     catch(error){if(own===loadGeneration)el('count').textContent=error.message;}

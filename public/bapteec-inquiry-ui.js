@@ -2,7 +2,7 @@
   'use strict';
   const m=window.BapteecInquiry,el=id=>document.getElementById('inq-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const filters=[['enquiry','Enquiry Number'],['material','Material No'],['itemName','Item Name'],['model','Model No.'],['part','Part No.']];
-  const canEdit=()=>!!window.lenogCanEdit?.('equipment'),canView=()=>!!window.lenogCanView?.('equipment');
+  const canEdit=()=>!!window.lenogCanEdit?.('bapteec_inquiry'),canView=()=>!!window.lenogCanView?.('bapteec_inquiry');
   let records=[],finance={confirmed:false},preview=null,busy=false,editing=null,page=0,loadId=0,revealId=null,detailId=null,detailRequest=0,historyRequest=0;
   const status=(text,error=false)=>{el('status').textContent=text;el('status').classList.toggle('inq-error',error);};
   async function api(path='',options={}){

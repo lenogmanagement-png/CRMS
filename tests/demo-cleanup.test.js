@@ -9,7 +9,7 @@ for(const state of ['empty','missing','failure'])test('server '+state+' replaces
  const keys=['lenog_crm_contacts','lenog_crm_clients','lenog_crm_opps','lenog_crm_proposals','lenog_crm_tenders','lenog_crm_visits_v3','lenog_crm_trading'];
  const data=new Map([['lenog_session_email','editor@example.test'],...keys.map(k=>[k,'[{"name":"Stale prototype"}]'])]);
  const localStorage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
- const perms=Object.fromEntries(['clients','contacts','opportunities','proposals','tenders','visits'].map(k=>[k,{view:true,edit:true}]));
+ const perms=Object.fromEntries(['clients','contacts','opportunities','proposals','tenders','visits','trading_performance'].map(k=>[k,{view:true,edit:true}]));
  let writes=0;
  class XMLHttpRequest{open(method,url){this.url=url;}setRequestHeader(){}send(){this.status=this.url.includes('/login')?200:state==='failure'?503:200;this.responseText=JSON.stringify(this.url.includes('/login')?{user:{email:'editor@example.test',perms}}:{data:state==='empty'?Object.fromEntries(keys.map(k=>[k,'[]'])):{}});}}
  const window={};vm.runInNewContext(bootstrap,{window,localStorage,XMLHttpRequest,fetch:()=>{writes++;return Promise.resolve({ok:true});},setTimeout:()=>{}});

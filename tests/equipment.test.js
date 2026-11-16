@@ -83,7 +83,7 @@ test('administrators can assign, upgrade and revoke equipment permission without
   const {request, login, db} = await fixture(t);
   const initial = (await login('ordinary@example.com')).data.user.perms;
   const list = await request('/api/admin/users');
-  assert.ok(list.data.modules.some(m => m.id === 'equipment' && m.label === 'Database Management'));
+  assert.ok(list.data.modules.some(m => m.id === 'equipment' && m.label === 'Machinery & Equipment'));
   for (const equipment of [{view: true, edit: false}, {view: true, edit: true}, {view: false, edit: false}]) {
     const result = await request('/api/admin/users/ordinary@example.com', 'admin@example.com', 'PUT', {perms: {...initial, equipment}});
     assert.equal(result.status, 200);
@@ -93,7 +93,7 @@ test('administrators can assign, upgrade and revoke equipment permission without
   assert.equal((await request('/api/admin/users/ordinary@example.com', 'editor@example.com', 'PUT', {perms: initial})).status, 403);
   const logs = db.prepare("SELECT details FROM activity_log WHERE action='update'").all();
   assert.equal(logs.length, 3);
-  assert.ok(logs.every(row => JSON.parse(row.details).changes.every(change => change.field === 'Database Management')));
+  assert.ok(logs.every(row => JSON.parse(row.details).changes.every(change => change.field === 'Machinery & Equipment')));
   const created = await request('/api/admin/users', 'admin@example.com', 'POST', {name: 'New ordinary user', email: 'new@example.com', perms: {}});
   assert.equal(created.status, 201);
   assert.deepEqual(created.data.user.perms.equipment, {view: false, edit: false});
@@ -122,7 +122,7 @@ test('removed Cost Register has no API routes, page, navigation or dedicated scr
   assert.ok(!html.includes('Equipment Rental Cost Register'));
   assert.ok(!html.includes('/equipment-ui.js'));
   assert.ok(html.includes('<div class="nav-gl">Database Management</div>'));
-  assert.ok(html.includes("equipment:['equipment-rates','bapteec-bom','bapteec-inquiry','swec-code']"));
+  for (const mapping of ["equipment:['equipment-rates']","bapteec_bom:['bapteec-bom']","bapteec_inquiry:['bapteec-inquiry']","swec_code:['swec-code']"]) assert.ok(html.includes(mapping));
   assert.ok(html.includes('id="equipment-rates-file"'));
   assert.equal(fs.existsSync(require('node:path').join(__dirname, '../public/equipment-ui.js')), false);
 });

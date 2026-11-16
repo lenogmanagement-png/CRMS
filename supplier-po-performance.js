@@ -38,15 +38,15 @@ module.exports=function(app,db,admin){
   const cleanup=()=>{for(const [k,p] of pending)if(p.expires<Date.now())pending.delete(k);};
   function owned(req,token){const p=pending.get(token);if(!p||p.email!==req.user.email||p.expires<Date.now())throw Object.assign(new Error('Upload preview expired. Upload and preview again.'),{status:409});return p;}
   const fail=(res,e)=>res.status(e.status||400).json({error:e.message});
-  app.get('/api/supplier-po-performance',admin.requirePerm('tenders','view'),(req,res)=>res.json({...dashboard(),uploadEntity:db.prepare('SELECT entity FROM po_monitoring_entity_preferences WHERE user_email=? ORDER BY updated_at DESC LIMIT 1').get(req.user.email)?.entity||null}));
-  app.get('/api/supplier-po-performance/imports',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-po-performance',admin.requirePerm('supplier_po_performance','view'),(req,res)=>res.json({...dashboard(),uploadEntity:db.prepare('SELECT entity FROM po_monitoring_entity_preferences WHERE user_email=? ORDER BY updated_at DESC LIMIT 1').get(req.user.email)?.entity||null}));
+  app.get('/api/supplier-po-performance/imports',admin.requirePerm('supplier_po_performance','view'),(req,res)=>{
     res.json({imports:db.prepare('SELECT id,imported_at,user_email,filename,sheet_name,summary_json FROM po_monitoring_imports ORDER BY rowid DESC').all().map(r=>({id:r.id,importedAt:r.imported_at,userEmail:r.user_email,filename:r.filename,sheetName:r.sheet_name,summary:JSON.parse(r.summary_json)}))});
   });
-  app.get('/api/supplier-po-performance/imports/:id/source',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-po-performance/imports/:id/source',admin.requirePerm('supplier_po_performance','view'),(req,res)=>{
     const r=db.prepare('SELECT source_json FROM po_monitoring_imports WHERE id=?').get(req.params.id);
     if(!r)return res.status(404).json({error:'Monitoring import not found.'});res.json({source:JSON.parse(r.source_json)});
   });
-  app.get('/api/supplier-po-performance/records/:id/history',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-po-performance/records/:id/history',admin.requirePerm('supplier_po_performance','view'),(req,res)=>{
     const r=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(req.params.id);
     if(!r)return res.status(404).json({error:'Monitoring PO not found.'});
     const old=db.prepare('SELECT * FROM po_monitoring_revisions WHERE record_id=? ORDER BY revision DESC').all(r.id);
@@ -66,10 +66,10 @@ module.exports=function(app,db,admin){
       pending.set(token,{email:req.user.email,expires:Date.now()+ttl,rows,filename:filename.slice(0,250),date1904:!!book.properties.date1904});
       return {token,fields,rows,sheetName:sheet.name};
   }
-  app.post('/api/supplier-po-performance/inspect',admin.requirePerm('tenders'),express.raw({type:'application/octet-stream',limit:'10mb'}),async(req,res)=>{
+  app.post('/api/supplier-po-performance/inspect',admin.requirePerm('supplier_po_performance'),express.raw({type:'application/octet-stream',limit:'10mb'}),async(req,res)=>{
     try{res.json(await inspect(req));}catch(e){fail(res,e);}
   });
-  app.delete('/api/supplier-po-performance/preview/:token',admin.requirePerm('tenders'),(req,res)=>{const p=pending.get(req.params.token);if(p?.email===req.user.email&&!p.importId)pending.delete(req.params.token);res.json({ok:true});});
+  app.delete('/api/supplier-po-performance/preview/:token',admin.requirePerm('supplier_po_performance'),(req,res)=>{const p=pending.get(req.params.token);if(p?.email===req.user.email&&!p.importId)pending.delete(req.params.token);res.json({ok:true});});
   function buildPlan(p,b){
       if(p.importId||p.result)throw new Error('This upload was already saved. Upload again for another preview.');
       delete p.plan;
@@ -131,7 +131,7 @@ module.exports=function(app,db,admin){
       p.plan=plan;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,expectedDatesVerified:b.expectedDatesVerified!==false,evidence:b.evidence.trim()};
       return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length}};
   }
-  app.post('/api/supplier-po-performance/preview',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/supplier-po-performance/preview',admin.requirePerm('supplier_po_performance'),(req,res)=>{
     try{const b=req.body||{};res.json(buildPlan(owned(req,b.token),b));}catch(e){fail(res,e);}
   });
   function commit(req,p,{format=null,automatic=false}={}){
@@ -179,7 +179,7 @@ module.exports=function(app,db,admin){
       p.importId=result.batchId;p.summary=result.summary;delete p.rows;delete p.plan;delete p.config;
       p.result={outcome:result.outcome||'imported',importId:p.importId,summary:p.summary,uploadEntity:p.uploadEntity||null,rejectedRows};return {...p.result,...dashboard()};
   }
-  app.post('/api/supplier-po-performance/import',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/supplier-po-performance/import',admin.requirePerm('supplier_po_performance'),(req,res)=>{
     try{const b=req.body||{};if(b.confirm!==true)throw new Error('Confirm the reviewed preview before saving.');res.json(commit(req,owned(req,b.token)));}catch(e){fail(res,e);}
   });
 
@@ -313,7 +313,7 @@ module.exports=function(app,db,admin){
     p.result={outcome:'duplicate',importId:prior.id,summary:{...JSON.parse(prior.summary_json||'{}'),added:0,updated:0,unchanged:p.rows.slice(config.headerRow).filter(r=>r.some(v=>String(v).trim())).length-(JSON.parse(prior.summary_json||'{}').blocked||0)},rejectedRows:p.plan?.filter(r=>r.errors.length).map(r=>({rowNumber:r.rowNumber,supplierPo:r.supplierPo,errors:r.errors}))||JSON.parse(prior.source_json||'{}').rejectedRows||[]};
     delete p.rows;delete p.plan;delete p.config;return {...p.result,...dashboard()};
   }
-  app.post('/api/supplier-po-performance/upload',admin.requirePerm('tenders'),express.raw({type:'application/octet-stream',limit:'10mb'}),async(req,res)=>{
+  app.post('/api/supplier-po-performance/upload',admin.requirePerm('supplier_po_performance'),express.raw({type:'application/octet-stream',limit:'10mb'}),async(req,res)=>{
     try{
       const supplied=req.get('X-Monitoring-Entity');if(supplied!=null&&!['lsb','lsk','sp'].includes(supplied))throw new Error('Choose LSB, LSK or SP for this monitoring upload.');
       const inspected=await inspect(req),p=owned(req,inspected.token),formats=db.prepare('SELECT * FROM po_monitoring_formats ORDER BY rowid DESC').all().map(f=>({...f,config:JSON.parse(f.config_json)})),proposed=suggestions(p);
@@ -350,7 +350,7 @@ module.exports=function(app,db,admin){
       res.json(commit(req,p,{format:chosen.previousImportId?chosen:null,automatic:true}));
     }catch(e){fail(res,e);}
   });
-  app.post('/api/supplier-po-performance/review',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/supplier-po-performance/review',admin.requirePerm('supplier_po_performance'),(req,res)=>{
     try{
       const b=req.body||{},p=owned(req,b.token);if(p.result)return res.json({...p.result,...dashboard()});
       if(b.confirmFormat!==true)throw new Error('Confirm the workbook rules before importing.');

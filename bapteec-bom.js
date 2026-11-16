@@ -70,7 +70,7 @@ module.exports = function install(app, db, admin) {
     summary.rejected = summary.invalid;
     return {rows,summary};
   }
-  const view = admin.requirePerm('equipment','view'), edit = admin.requirePerm('equipment');
+  const view = admin.requirePerm('bapteec_bom','view'), edit = admin.requirePerm('bapteec_bom');
   const base = '/api/bapteec-bom';
   app.get(base,view,(req,res)=>res.json({shared:true,records:records().map(r=>({id:r.id,...JSON.parse(r.data_json),version:r.version}))}));
   app.get(base+'/imports',view,(req,res)=>res.json({imports:db.prepare('SELECT id,filename,imported_at,user_email,summary_json FROM bapteec_bom_imports WHERE length(workbook)>0 ORDER BY rowid DESC').all().map(r=>({...r,summary:JSON.parse(r.summary_json)}))}));

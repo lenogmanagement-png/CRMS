@@ -37,11 +37,11 @@ module.exports=function installSupplierPO(app,db,admin){
   const update=db.prepare(`UPDATE supplier_po_records SET supplier_po=@po,customer_po=@customerPo,quote_no=@quote,
     data_json=@data,fingerprint=@fingerprint,amount_decimal=@amount,currency=@currency,review_json=@review,
     status='unverified',revision=revision+1,updated_at=@ts,source_json=@source WHERE id=@id`);
-  app.get('/api/supplier-pos',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-pos',admin.requirePerm('trading_performance','view'),(req,res)=>{
     const entity=req.query.entity||'all';if(!['all','lsb','lsk','sp'].includes(entity))return res.status(400).json({error:'Select a valid entity.'});
     res.json({records:records().filter(row=>entity==='all'||row.entity===entity)});
   });
-  app.post('/api/supplier-pos/preview',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/supplier-pos/preview',admin.requirePerm('trading_performance'),(req,res)=>{
     try{
       const body=req.body||{};
       if(!Number.isSafeInteger(body.firstRow)||body.firstRow<1)throw new Error('Choose a valid source row number.');
@@ -58,11 +58,11 @@ module.exports=function installSupplierPO(app,db,admin){
       res.json({token,rows:rows.map(({sourceCells,...row})=>row),summary:summarize(rows),entity:body.entity});
     }catch(error){res.status(400).json({error:error.message});}
   });
-  app.delete('/api/supplier-pos/preview/:token',admin.requirePerm('tenders'),(req,res)=>{
+  app.delete('/api/supplier-pos/preview/:token',admin.requirePerm('trading_performance'),(req,res)=>{
     const pending=previews.get(req.params.token);if(pending?.email===req.user.email&&!pending.importId)previews.delete(req.params.token);
     res.json({ok:true});
   });
-  app.post('/api/supplier-pos/import',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/supplier-pos/import',admin.requirePerm('trading_performance'),(req,res)=>{
     const body=req.body||{},pending=previews.get(body.token);
     if(!pending||pending.email!==req.user.email||pending.expires<Date.now())return res.status(409).json({error:'Preview expired. Preview the Supplier PO workbook again.'});
     if(body.confirmUnverifiedRecords!==true)return res.status(400).json({error:'Acknowledge that PO status, amounts and allocations remain unverified.'});
@@ -111,14 +111,14 @@ module.exports=function installSupplierPO(app,db,admin){
       res.json({importId:result.batchId,summary:result.totals,records:records()});
     }catch(error){res.status(error.status||400).json({error:error.message});}
   });
-  app.get('/api/supplier-pos/imports',admin.requirePerm('tenders','view'),(req,res)=>res.json({imports:db.prepare('SELECT id,imported_at,user_email,filename,sheet_name,summary_json FROM supplier_po_imports ORDER BY rowid DESC').all().map(row=>({
+  app.get('/api/supplier-pos/imports',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({imports:db.prepare('SELECT id,imported_at,user_email,filename,sheet_name,summary_json FROM supplier_po_imports ORDER BY rowid DESC').all().map(row=>({
     id:row.id,importedAt:row.imported_at,userEmail:row.user_email,filename:row.filename,sheetName:row.sheet_name,summary:JSON.parse(row.summary_json)
   }))}));
-  app.get('/api/supplier-pos/imports/:id/source',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-pos/imports/:id/source',admin.requirePerm('trading_performance','view'),(req,res)=>{
     const row=db.prepare('SELECT source_json FROM supplier_po_imports WHERE id=?').get(req.params.id);
     if(!row)return res.status(404).json({error:'Import not found.'});res.json({source:JSON.parse(row.source_json)});
   });
-  app.get('/api/supplier-pos/:id/history',admin.requirePerm('tenders','view'),(req,res)=>{
+  app.get('/api/supplier-pos/:id/history',admin.requirePerm('trading_performance','view'),(req,res)=>{
     const row=db.prepare('SELECT * FROM supplier_po_records WHERE id=?').get(req.params.id);
     if(!row)return res.status(404).json({error:'Supplier PO observation not found.'});
     const older=db.prepare('SELECT * FROM supplier_po_revisions WHERE record_id=? ORDER BY revision DESC').all(row.id);

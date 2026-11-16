@@ -27,13 +27,13 @@ test('monetary coverage uses safe MYR source amounts and never substitutes quota
   const more=m.records([row('BIG2','lsk','BIG2',{sourceAwardedAmountMinor:1})]).records;
   assert.equal(m.summarize([...rows,...more]).totalMinor,null);assert.equal(m.summarize([]).totalMinor,0);assert.equal(m.summarize([]).averageMinor,null);
 });
-test('Customer PO analytics API is read-only, separate from Supplier data and guarded by existing permissions',async t=>{
+test('Customer PO analytics API is read-only, separate from Supplier data and guarded by its independent Analytics permission',async t=>{
   const db=new Database(':memory:'),app=express();
   db.exec('CREATE TABLE customer_po_records(id TEXT,entity TEXT,customer_po TEXT,data_json TEXT,proposed_value_minor INTEGER,currency TEXT); CREATE TABLE supplier_po_records(id TEXT,amount INTEGER);');
   db.prepare('INSERT INTO supplier_po_records VALUES(?,?)').run('SUPPLIER-ONLY',999999999);
   const rows=[row('A'),row('B','sp')];for(const r of rows)db.prepare('INSERT INTO customer_po_records VALUES(@id,@entity,@customer_po,@data_json,@proposed_value_minor,@currency)').run(r);
   const schema=db.prepare('SELECT * FROM sqlite_master').all();
-  const admin={requirePerm:(module,permission)=>{assert.equal(module,'tenders');assert.equal(permission,'view');return (req,res,next)=>req.get('X-User-Email')==='viewer@test'?next():res.status(403).json({error:'Denied'});}};
+  const admin={requirePerm:(module,permission)=>{assert.equal(module,'customer_po_performance');assert.equal(permission,'view');return (req,res,next)=>req.get('X-User-Email')==='viewer@test'?next():res.status(403).json({error:'Denied'});}};
   require('../customer-po-performance')(app,db,admin);
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
   const url='http://127.0.0.1:'+server.address().port+'/api/customer-po-performance';

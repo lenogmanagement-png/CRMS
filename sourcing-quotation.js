@@ -87,7 +87,7 @@ function commit(db,parsed,filename,user,expectedVersion,admin,fileHash){
 }
 function referenceFile(){const dir=path.join(__dirname,'reference_files/sourcing_quotation'),exact='Executive_Dashboard_Total_RFx_Submission_2026-11-11_153403.xlsx';if(fs.existsSync(path.join(dir,exact)))return path.join(dir,exact);const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>/\.xlsx$/i.test(f)&&!f.startsWith('~$')):[];if(files.length!==1)throw fail('Reference workbook is unavailable or ambiguous. Browse an updated template workbook.',404);return path.join(dir,files[0]);}
 module.exports=function install(app,db,admin){
- const base='/api/sourcing-quotation',view=admin.requirePerm('tenders','view'),edit=admin.requirePerm('tenders'),pending=new Map();let parsing=0;
+ const base='/api/sourcing-quotation',view=admin.requirePerm('sourcing_quotation_performance','view'),edit=admin.requirePerm('sourcing_quotation_performance'),pending=new Map();let parsing=0;
  app.use(base,(req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
  const history=s=>s.imports.map(({changes,...r})=>({...r,changeCount:changes.length})).reverse();
  app.get(base,view,(req,res)=>{const s=read(db);res.json({records:s.records,version:s.version,today:m.today(),imports:history(s).slice(0,100)});});

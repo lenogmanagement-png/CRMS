@@ -11,19 +11,31 @@
 //   View — the module is visible and its data is sent to the browser.
 //   Edit — may add / edit / delete / import (always implies View).
 const MODULES = [
-  { id: "clients", label: "Clients" },
-  { id: "contacts", label: "Contacts" },
-  { id: "opportunities", label: "Opportunities" },
-  { id: "proposals", label: "Proposals" },
-  { id: "tenders", label: "Tenders & Trading" },
-  { id: "visits", label: "Client Visits" },
-  { id: "equipment", label: "Database Management" },
-  { id: "reports", label: "View Reports" },
-  { id: "reports_generate", label: "Generate Reports" },
-  { id: "reports_manage", label: "Manage Reports" },
-  { id: "reports_finalize", label: "Finalize Reports" },
-  { id: "admin", label: "Admin" },
+  { id: "clients", label: "Clients", group: "Shared Resources & Pipeline" },
+  { id: "contacts", label: "Contacts", group: "Shared Resources & Pipeline" },
+  { id: "opportunities", label: "Opportunities", group: "Shared Resources & Pipeline" },
+  { id: "proposals", label: "Proposals", group: "Shared Resources & Pipeline" },
+  { id: "tenders", label: "Tenders & Trading", group: "Shared Resources & Pipeline" },
+  { id: "activities", label: "Activities", group: "Shared Resources & Pipeline", editable: false },
+  { id: "visits", label: "Client Visits", group: "Shared Resources & Pipeline" },
+  { id: "equipment", label: "Machinery & Equipment", group: "Database Management" },
+  { id: "bapteec_bom", label: "BAPTEEC BOM", group: "Database Management" },
+  { id: "bapteec_inquiry", label: "BAPTEEC Inquiry", group: "Database Management" },
+  { id: "swec_code", label: "SWEC Code", group: "Database Management" },
+  { id: "trading_performance", label: "Trading Performance", group: "Analytics" },
+  { id: "tender_performance", label: "Tender Performance", group: "Analytics", editable: false },
+  { id: "supplier_po_performance", label: "Supplier PO Performance", group: "Analytics" },
+  { id: "customer_po_performance", label: "Customer PO Performance", group: "Analytics", editable: false },
+  { id: "sourcing_quotation_performance", label: "Sourcing & Quotation Performance", group: "Analytics" },
+  { id: "reports", label: "View Reports", group: "Reports" },
+  { id: "reports_generate", label: "Generate Reports", group: "Reports" },
+  { id: "reports_manage", label: "Manage Reports", group: "Reports" },
+  { id: "reports_finalize", label: "Finalize Reports", group: "Reports" },
+  { id: "admin", label: "User Access", group: "Administration" },
+  { id: "admin_log", label: "Activities Log", group: "Administration", editable: false },
 ];
+// Split permissions inherit the former guard only when no explicit key exists.
+const SPLIT_PARENT = { activities: "tenders", bapteec_bom: "equipment", bapteec_inquiry: "equipment", swec_code: "equipment", admin_log: "admin" };
 const MODULE_IDS = MODULES.map((m) => m.id);
 const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]));
 
@@ -42,15 +54,29 @@ const KEY_MODULE = {
   lenog_crm_bb_counters: { module: "tenders", log: false },
   lenog_tenders_v20260824: { module: "tenders", log: false },
   lenog_crm_entity_owners: { module: "tenders", noun: "BD assignment" },
-  lenog_crm_trading: { module: "tenders", noun: "trading quote" },
+  lenog_crm_trading: { module: "trading_performance", noun: "trading quote" },
 };
 
 // Accepts the stored shape ({view, edit}), or the older single checkbox
 // (true = edit; false = view, since everyone could view back then — except
 // Admin, which non-admins never saw).
-function cleanPerms(p) {
-  return Object.fromEntries(MODULE_IDS.map((m) => {
+function cleanPerms(p, legacy = true) {
+  // Missing Analytics keys on existing accounts inherit exactly the old
+  // Tenders & Trading entitlement. Explicit keys always win, including denials.
+  const old = p && p.tenders;
+  const inherited = old && typeof old === "object"
+    ? { view: !!(old.view || old.edit), edit: !!old.edit }
+    : { view: true, edit: !!old };
+  const result = Object.fromEntries(MODULE_IDS.filter(m => !SPLIT_PARENT[m]).map((m) => {
     const v = p && p[m];
+    if (m.endsWith("_performance") && v == null)
+      return [m, legacy ? { ...inherited } : { view: false, edit: false }];
+    if (m.endsWith("_performance") && typeof v === "boolean")
+      return [m, { view: v, edit: v }];
+    if (m === "reports" && legacy && v && typeof v === "object" && v.edit == null) {
+      const edit = !!v.view && ["admin", "reports_generate", "reports_manage", "reports_finalize"].some(k => p[k] && (typeof p[k] === "object" ? p[k].edit : p[k]));
+      return [m, { view: !!v.view, edit }];
+    }
     if (v && typeof v === "object") return [m, { view: !!(v.view || v.edit), edit: !!v.edit }];
     // New module: preserve legacy defaults elsewhere, but grant no equipment
     // access to ordinary users. Existing administrators can manage the module
@@ -63,6 +89,12 @@ function cleanPerms(p) {
     }
     return [m, { view: m === "admin" ? !!v : true, edit: !!v }]; // Admin was never visible by default
   }));
+  for (const [id, parent] of Object.entries(SPLIT_PARENT)) {
+    const v = p && p[id];
+    result[id] = v == null ? (legacy ? { ...result[parent] } : { view: false, edit: false })
+      : typeof v === "object" ? { view: !!(v.view || v.edit), edit: !!v.edit } : { view: !!v, edit: !!v };
+  }
+  return result;
 }
 const accessLevel = (p) => (p.edit ? "edit" : p.view ? "view" : "none");
 const FULL_PERMS = Object.fromEntries(MODULE_IDS.map((m) => [m, { view: true, edit: true }]));
@@ -408,6 +440,15 @@ module.exports = function installAdmin(app, db) {
   // Everything else under /api needs a signed-in user.
   app.use("/api", (req, res, next) => (req.path === "/health" ? next() : requireUser(req, res, next)));
 
+  app.get("/api/activities", requirePerm("activities", "view"), (req, res) => {
+    const row = q.getKv.get("lenog_crm_tenders");
+    const records = row ? JSON.parse(row.value) : db.prepare("SELECT * FROM tenders ORDER BY id").all();
+    res.set("Cache-Control", "no-store").json({ records: records.map(t => ({
+      eid: t.eid, bbRef: t.bbRef, client: t.client,
+      checklist: Object.fromEntries(["commercial", "technical"].map(type => [type, (t.checklist?.[type] || []).map(item => ({ label: item.label, dueDate: item.dueDate, status: item.status }))]))
+    })) });
+  });
+
   // ── Access (users & permissions) ───────────────────────────────────────────
   app.get("/api/admin/users", requirePerm("admin", "view"), (req, res) => {
     res.json({ users: q.allUsers.all().map(toUser), modules: MODULES });
@@ -421,7 +462,7 @@ module.exports = function installAdmin(app, db) {
     const name = String(req.body.name || "").trim();
     if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: "Name and a valid work email are required" });
     if (q.getUser.get(email)) return res.status(409).json({ error: "A user with this email already exists" });
-    const perms = cleanPerms(req.body.perms);
+    const perms = cleanPerms(req.body.perms, false);
     q.insertUser.run({ email, name, perms: JSON.stringify(perms), active: 1, ts: new Date().toISOString() });
     log(req.user, "admin", "create", `Added user ${name} (${email}) — ${permList(perms)}`, { email, perms });
     res.status(201).json({ user: toUser(q.getUser.get(email)) });
@@ -431,17 +472,19 @@ module.exports = function installAdmin(app, db) {
     const email = normEmail(req.params.email);
     const before = toUser(q.getUser.get(email));
     if (!before) return res.status(404).json({ error: "User not found" });
+    if (req.body.updatedAt != null && req.body.updatedAt !== before.updatedAt)
+      return res.status(409).json({ error: "This user's access changed. Refresh the page before saving your changes." });
     const after = {
       email,
       name: req.body.name != null ? String(req.body.name).trim() || before.name : before.name,
-      perms: req.body.perms ? cleanPerms(req.body.perms) : before.perms,
+      perms: req.body.perms ? cleanPerms({ ...before.perms, ...req.body.perms }) : before.perms,
       active: req.body.active != null ? !!req.body.active : before.active,
     };
     const losesAdmin = before.active && before.perms.admin.edit && (!after.active || !after.perms.admin.edit);
     if (losesAdmin && activeAdmins().length <= 1)
       return res.status(400).json({ error: "At least one active administrator is required" });
 
-    q.updateUser.run({ email, name: after.name, perms: JSON.stringify(after.perms), active: after.active ? 1 : 0, ts: new Date().toISOString() });
+    q.updateUser.run({ email, name: after.name, perms: JSON.stringify({ ...JSON.parse(q.getUser.get(email).perms || "{}"), ...after.perms }), active: after.active ? 1 : 0, ts: new Date().toISOString() });
 
     const changes = [];
     if (after.name !== before.name) changes.push({ field: "name", from: before.name, to: after.name });
@@ -471,7 +514,7 @@ module.exports = function installAdmin(app, db) {
   });
 
   // ── Activities Log ─────────────────────────────────────────────────────────
-  app.get("/api/admin/log", requirePerm("admin", "view"), (req, res) => {
+  app.get("/api/admin/log", requirePerm("admin_log", "view"), (req, res) => {
     const where = [];
     const args = {};
     if (req.query.module) { where.push("module = @module"); args.module = String(req.query.module); }

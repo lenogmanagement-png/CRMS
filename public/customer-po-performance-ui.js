@@ -37,7 +37,7 @@
     el('page-label').textContent=tableRows.length?(page*50+1)+'–'+(page*50+visible.length)+' of '+tableRows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=tableRows.length;
   }
   async function load(){
-    if(!window.lenogCanView?.('tenders'))return;const own=++generation;
+    if(!window.lenogCanView?.('customer_po_performance'))return;const own=++generation;
     try{const response=await fetch('/api/customer-po-performance',{headers:{'X-User-Email':window.__LENOG_USER__?.email||''}}),result=await response.json();if(own!==generation)return;if(!response.ok)throw Error(result.error||'Unable to load Customer PO performance.');data=result;options();render();}
     catch(error){if(own!==generation)return;data=null;render();el('quality').textContent=error.message;}
   }

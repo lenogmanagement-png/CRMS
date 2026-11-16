@@ -4,7 +4,7 @@
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fields=['no','serial','drawing','tag','model','partName','partNo','materials','remark'];
   const filters=[['serial','Serial No.'],['drawing','Drawing No.'],['tag','TAG No.'],['model','Model No.'],['partName','Part Name'],['materials','Materials']];
-  const editable=()=>window.lenogCanEdit('equipment');
+  const editable=()=>window.lenogCanEdit('bapteec_bom');
   const model=window.BapteecBomModel,expanded=new Set();
   let view='explorer';
   let records=[],preview=null,busy=false,page=0,loadId=0,editing=null,revealId=null;
@@ -44,7 +44,7 @@
   }
   function actions(r){return (editable()?'<button class="ten-act-btn bom-edit" data-bom-edit="'+esc(r.id)+'">Edit</button> ':'')+'<button class="ten-act-btn" data-bom-history="'+esc(r.id)+'">v'+r.version+' · History</button>';}
   async function load(){
-    if(!window.lenogCanView('equipment'))return false;
+    if(!window.lenogCanView('bapteec_bom'))return false;
     const id=++loadId;
     try{const [data,history]=await Promise.all([api(),api('/imports')]);if(id!==loadId)return;records=data.records;options();render();
       el('imports').innerHTML=history.imports.map(i=>'<tr><td>'+esc(i.filename)+'</td><td>'+esc(new Date(i.imported_at).toLocaleString())+'</td><td>'+esc(i.user_email)+'</td><td>'+summary(i.summary)+'</td><td><button class="ten-act-btn" data-bom-download="'+i.id+'">Download</button></td></tr>').join('')||'<tr><td colspan="5">No imports yet.</td></tr>';return true;

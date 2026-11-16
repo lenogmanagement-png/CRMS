@@ -724,6 +724,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 }
 @media (prefers-reduced-motion:reduce){.sidebar,.crm .sidebar,.ni{transition:none}}
 </style>
+<link rel="stylesheet" href="/admin-access.css">
 </head>
 <body>
 
@@ -1019,20 +1020,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
       <!-- ADMIN · ACCESS -->
       <div id="v-admin-access" class="view">
-        <div class="ph"><div><h2>Access</h2><p><b>View</b> — can open the module and see its data. <b>Edit</b> — can also add, edit, delete and import (ticking Edit ticks View too).</p></div></div>
-        <div class="panel adm-add adm-edit-only">
-          <div class="adm-add-title"><i class="ti ti-user-plus"></i>Add a user</div>
-          <form id="adm-add-form" class="adm-add-row" onsubmit="admAddUser(event)">
-            <input class="adm-inp" id="adm-new-name" placeholder="Full name" autocomplete="off" required>
-            <input class="adm-inp" id="adm-new-email" type="email" placeholder="Work email" autocomplete="off" required>
-            <button class="btn btn-add" type="submit"><i class="ti ti-plus"></i>Add user</button>
-          </form>
-          <div class="adm-hint">New users can view every module but edit none — adjust their View / Edit boxes below.</div>
-        </div>
-        <div class="panel">
-          <div class="adm-toolbar"><input class="adm-inp" id="adm-user-q" placeholder="Search name or email" oninput="renderAdminAccess()"><span class="adm-count" id="adm-user-count"></span></div>
-          <div class="adm-scroll"><table class="dt adm-matrix"><thead id="adm-users-head"></thead><tbody id="adm-users-body"></tbody></table></div>
-        </div>
+        <div id="admin-access-app"></div>
       </div>
 
       <!-- ADMIN · ACTIVITIES LOG -->
@@ -1963,7 +1951,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 <script>
 (function(){
   var MANAGED=['lenog_crm_contacts','lenog_crm_clients','lenog_crm_opps','lenog_crm_opps_ctr','lenog_crm_proposals','lenog_crm_pro_ctr','lenog_crm_visits_v3','lenog_crm_visit_counter','lenog_crm_entity_owners','lenog_crm_tenders','lenog_crm_bb_counters','lenog_tenders_v20260824','lenog_crm_trading'];
-  var KEY_MODULE={lenog_crm_contacts:'contacts',lenog_crm_clients:'clients',lenog_crm_opps:'opportunities',lenog_crm_opps_ctr:'opportunities',lenog_crm_proposals:'proposals',lenog_crm_pro_ctr:'proposals',lenog_crm_visits_v3:'visits',lenog_crm_visit_counter:'visits',lenog_crm_entity_owners:'tenders',lenog_crm_tenders:'tenders',lenog_crm_bb_counters:'tenders',lenog_tenders_v20260824:'tenders',lenog_crm_trading:'tenders'};
+  var KEY_MODULE={lenog_crm_contacts:'contacts',lenog_crm_clients:'clients',lenog_crm_opps:'opportunities',lenog_crm_opps_ctr:'opportunities',lenog_crm_proposals:'proposals',lenog_crm_pro_ctr:'proposals',lenog_crm_visits_v3:'visits',lenog_crm_visit_counter:'visits',lenog_crm_entity_owners:'tenders',lenog_crm_tenders:'tenders',lenog_crm_bb_counters:'tenders',lenog_tenders_v20260824:'tenders',lenog_crm_trading:'trading_performance'};
   var SESSION_KEY='lenog_session_email';
   var MSET={}; MANAGED.forEach(function(k){MSET[k]=true;});
   var rawSet=localStorage.setItem.bind(localStorage);
@@ -2830,11 +2818,11 @@ function openAddProposal(){
 }
 
 function renderReports(){if(window.loadReports)window.loadReports();}
-function renderActivities(){
+function renderActivities(activityRecords=TENDERS){
   document.getElementById('act-efilt').innerHTML=efiltHTML(curEntity.activities);
   const today=new Date(); today.setHours(0,0,0,0);
   const overdue=[], upcoming=[];
-  TENDERS.forEach((t,tIdx)=>{
+  activityRecords.forEach((t,tIdx)=>{
     if(curEntity.activities!=='all'&&t.eid!==curEntity.activities)return;
     if(!t.checklist) return;
     ['commercial','technical'].forEach(type=>{
@@ -2859,14 +2847,14 @@ function renderActivities(){
       </div>
       ${overdue.map(e=>`<div class="ali ov2">
         <i class="ti ti-file-alert" style="font-size:14px;color:var(--c-text-danger);flex-shrink:0;"></i>
-        <div class="alm"><div class="alt">${e.label}</div>
+        <div class="alm"><div class="alt">${escT(e.label)}</div>
           <div class="als">${escT(e.tRef)} · ${escT(e.client)} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
         </div>
         <div style="text-align:right;flex-shrink:0;"><div style="font-size:11px;">${fmtD(e.dueDate)}</div><div>${diffLabel(e.diff)}</div></div>
       </div>`).join('')}
       ${upcoming.map(e=>`<div class="ali tod">
         <i class="ti ti-file-time" style="font-size:14px;color:var(--c-text-warning);flex-shrink:0;"></i>
-        <div class="alm"><div class="alt">${e.label}</div>
+        <div class="alm"><div class="alt">${escT(e.label)}</div>
           <div class="als">${escT(e.tRef)} · ${escT(e.client)} · ${e.type==='commercial'?'Commercial':'Technical'}</div>
         </div>
         <div style="text-align:right;flex-shrink:0;"><div style="font-size:11px;">${fmtD(e.dueDate)}</div><div>${diffLabel(e.diff)}</div></div>
@@ -3180,6 +3168,7 @@ function closeBDEdit(){document.getElementById('bd-edit-modal')?.classList.remov
 function saveBDEdit(){['lsb','lsk','sp'].forEach(eid=>{ENTITY_OWNERS[eid]={bdHead:document.getElementById('bd-head-'+eid)?.value.trim()||'',phone:document.getElementById('bd-phone-'+eid)?.value.trim()||'',email:document.getElementById('bd-email-'+eid)?.value.trim()||''};});saveEntityOwners();closeBDEdit();renderDashboard();}
 
 // ── TENDER WIN RATE OVERLAY ──────────────────────────────────────
+let tenderPerformanceRecords=[];
 let tenderWinEntity='all';let twChart=null;let twStatusChart=null;let _twFilter='all';
 function setTWFilter(filter){
   _twFilter=filter==='all'&&_twFilter===filter?'all':filter; // click same card = clear
@@ -3187,7 +3176,12 @@ function setTWFilter(filter){
   // Scroll table into view smoothly
   setTimeout(()=>{const el=document.getElementById('tw-tbody');if(el)el.closest('.panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});},100);
 }
-function openTenderWinView(){
+async function openTenderWinView(){
+  try {
+    const response=await fetch('/api/tender-performance',{headers:{'X-User-Email':window.__LENOG_USER__?.email||''}});
+    if(!response.ok)throw Error('Tender Performance access denied or source unavailable.');
+    tenderPerformanceRecords=(await response.json()).records;
+  } catch(e){window.lenogToast?.(e.message,'err');return;}
   tenderWinEntity='all';_twFilter='all';
   const el=document.getElementById('tw-overlay');if(!el)return;
   document.body.appendChild(el);
@@ -3202,7 +3196,7 @@ function setTenderWinEntity(e){
   renderTenderWinView(e);
 }
 function renderTenderWinView(entity){
-  const tens=TenderPerformance.filter(TENDERS,{entity});
+  const tens=TenderPerformance.filter(tenderPerformanceRecords,{entity});
   const {total,submitted,awarded,evaluation,active,closed,cancelled,inPrep,withdrawn,noBid,winrate}=TenderPerformance.summarize(tens);
   const inProgress=inPrep;
   const entityNames={lsb:'Lenog Sdn Bhd (LSB)',lsk:'Lenog Sarawak (LSK)',sp:'SP Pengerang (SP)'};
@@ -3262,9 +3256,9 @@ function renderTenderWinView(entity){
 function renderTenderWinCharts(entity,counts){
   if(twChart){twChart.destroy();twChart=null;}if(twStatusChart){twStatusChart.destroy();twStatusChart=null;}
   const font="'DM Sans',sans-serif";const entities=entity==='all'?['lsb','lsk','sp']:[entity];const entLabels={lsb:'LSB',lsk:'LSK',sp:'SP'};
-  const dataSubmitted=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).submitted);
-  const dataInPrep=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).inPrep);
-  const dataWithdrawn=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(TENDERS,{entity:e})).withdrawn);
+  const dataSubmitted=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(tenderPerformanceRecords,{entity:e})).submitted);
+  const dataInPrep=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(tenderPerformanceRecords,{entity:e})).inPrep);
+  const dataWithdrawn=entities.map(e=>TenderPerformance.summarize(TenderPerformance.filter(tenderPerformanceRecords,{entity:e})).withdrawn);
   const ctx1=document.getElementById('tw-chart-main')?.getContext('2d');
   if(ctx1)twChart=new Chart(ctx1,{type:'bar',data:{labels:entities.map(e=>entLabels[e]),datasets:[{label:'Submitted',data:dataSubmitted,backgroundColor:'#03B08C',borderRadius:4,borderSkipped:false},{label:'In Preparation',data:dataInPrep,backgroundColor:'#f59e0b',borderRadius:4,borderSkipped:false},{label:'Withdrawn',data:dataWithdrawn,backgroundColor:'#b91c1c',borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{font:{family:font,size:11},boxWidth:12,padding:12}},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6}},scales:{x:{grid:{display:false},ticks:{font:{family:font,size:12}}},y:{ticks:{stepSize:1,font:{family:font,size:11}},grid:{color:'#e6f5f1'}}}}});
   const statusData=[counts.active,counts.evaluation,counts.awarded,counts.closed,counts.cancelled];
@@ -3455,7 +3449,7 @@ function downloadTradingTemplate(kind='rfx'){
 }
 function handleTradingUpload(file,kind='rfx'){
   if(!file)return;
-  if(window.lenogCanEdit&&!window.lenogCanEdit('tenders')){showUploadStatus('err','You do not have edit access to Tenders & Trading.',kind);return;}
+  if(window.lenogCanEdit&&!window.lenogCanEdit('trading_performance')){showUploadStatus('err','You do not have edit access to Trading Performance.',kind);return;}
   if(!['xlsx','xls'].includes(file.name.split('.').pop().toLowerCase())){showUploadStatus('err','Please upload an .xlsx or .xls file.',kind);return;}
   const reader=new FileReader();
   reader.onerror=()=>showUploadStatus('err','Could not read the selected file.',kind);
@@ -5009,16 +5003,16 @@ body.admin-ro .adm-edit-only{display:none}
 .adm-toast.err{background:#7f1d1d}
 body:not(.is-admin) .adm-only{display:none!important}
 body.ro-clients #v-clients .btn-add,body.ro-contacts #v-contacts .btn-add,body.ro-opportunities #v-opportunities .btn-add,
-body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body.ro-tenders .t-upload-wrap,body.ro-visits #v-visits .btn-add{display:none}
+body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body.ro-trading_performance .t-upload-wrap,body.ro-visits #v-visits .btn-add{display:none}
 </style>
 <script>
 (function(){
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={reports:'Reports',reports_generate:'Generate Reports',reports_manage:'Manage Reports',reports_finalize:'Finalize Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
+const MODULE_LABEL={activities:'Activities',bapteec_bom:'BAPTEEC BOM',bapteec_inquiry:'BAPTEEC Inquiry',swec_code:'SWEC Code',admin_log:'Activities Log',trading_performance:'Trading Performance',tender_performance:'Tender Performance',supplier_po_performance:'Supplier PO Performance',customer_po_performance:'Customer PO Performance',sourcing_quotation_performance:'Sourcing & Quotation Performance',reports:'Reports',reports_generate:'Generate Reports',reports_manage:'Manage Reports',reports_finalize:'Finalize Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={reports:'reports','customer-po-performance':'tenders','sourcing-quotation-performance':'tenders','supplier-po-performance':'tenders',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'equipment','bapteec-inquiry':'equipment','swec-code':'equipment','admin-access':'admin','admin-log':'admin'};
+const VIEW_MODULE={reports:'reports','customer-po-performance':'customer_po_performance','sourcing-quotation-performance':'sourcing_quotation_performance','supplier-po-performance':'supplier_po_performance',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'bapteec_bom','bapteec-inquiry':'bapteec_inquiry','swec-code':'swec_code','admin-access':'admin','admin-log':'admin_log'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -5111,19 +5105,20 @@ if(!USER){showGate();return;}
 
 // ── signed-in chrome ─────────────────────────────────────────────
 const canView=m=>!!(USER.perms[m]&&USER.perms[m].view),canEdit=m=>!!(USER.perms[m]&&USER.perms[m].edit);
-document.body.classList.toggle('is-admin',canView('admin'));
+document.body.classList.toggle('is-admin',canView('admin')||canView('admin_log'));
 document.body.classList.toggle('admin-ro',!canEdit('admin'));
 Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add('ro-'+m);});
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // records so nothing from them shows up on the dashboard either.
-const NAV_OF={reports:['reports'],clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders','activities','supplier-po-performance','customer-po-performance','sourcing-quotation-performance'],visits:['visits'],equipment:['equipment-rates','bapteec-bom','bapteec-inquiry','swec-code']};
+const NAV_OF={reports:['reports'],clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders'],activities:['activities'],supplier_po_performance:['supplier-po-performance'],customer_po_performance:['customer-po-performance'],sourcing_quotation_performance:['sourcing-quotation-performance'],trading_performance:[],tender_performance:[],visits:['visits'],equipment:['equipment-rates'],bapteec_bom:['bapteec-bom'],bapteec_inquiry:['bapteec-inquiry'],swec_code:['swec-code'],admin:['admin-access'],admin_log:['admin-log']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
-  if(canView(m)||(m==='reports'&&canEdit('admin')))return;
+  if(canView(m))return;
   NAV_OF[m].forEach(v=>hiddenNav.push(`.ni[data-v="${v}"]`));
-  if(m==='tenders')hiddenNav.push('#nav-trading','#nav-tenderperf');
+  if(m==='trading_performance')hiddenNav.push('#nav-trading');
+  if(m==='tender_performance')hiddenNav.push('#nav-tenderperf');
   try{if(DATA_OF[m])DATA_OF[m]().length=0;}catch(e){}
   if(m==='tenders')try{Object.keys(ENTITY_OWNERS).forEach(k=>delete ENTITY_OWNERS[k]);}catch(e){}
 });
@@ -5156,7 +5151,8 @@ const GUARDED={
   clients:['openClientEdit','saveClientEdit','deleteClient','openAddClient'],
   opportunities:['openOppEdit','saveOppEdit','deleteOpp','openAddOpp'],
   proposals:['openProposalEdit','saveProposalEdit','deleteProposal','openAddProposal'],
-  tenders:['saveTenderDetail','deleteTender','clearAllTenders','openRegisterTender','submitRegisterTender','handleTenderImport','handleTradingUpload','openBDEdit','saveBDEdit','setChecklistDueDate','toggleChecklistItem','removeChecklistItem','deleteChecklistItem','confirmAddItem','addDocListItem','removeDocItem'],
+  tenders:['saveTenderDetail','deleteTender','clearAllTenders','openRegisterTender','submitRegisterTender','handleTenderImport','openBDEdit','saveBDEdit','setChecklistDueDate','toggleChecklistItem','removeChecklistItem','deleteChecklistItem','confirmAddItem','addDocListItem','removeDocItem'],
+  trading_performance:['handleTradingUpload'],
   visits:['saveVisitDetail','deleteVisit','openRegisterVisit','submitRegisterVisit','handleVisitImport'],
 };
 Object.entries(GUARDED).forEach(([mod,fns])=>fns.forEach(fn=>{
@@ -5180,77 +5176,38 @@ Object.entries(GUARDED).forEach(([mod,fns])=>{
 if(hideSel.length){const st=document.createElement('style');st.textContent=hideSel.join(',')+'{display:none!important}';document.head.appendChild(st);}
 
 const origNav=window.nav;
-VIEW_MODULE.activities='tenders';
+VIEW_MODULE.activities='activities';
+RENDERERS.activities=async()=>{
+  try { const result=await api('GET','/api/activities');renderActivities(result.records); }
+  catch(e){renderActivities([]);lenogToast(e.message,'err');}
+};
 window.nav=function(v){
   const need=VIEW_MODULE[v];
-  if(need&&!canView(need)&&!(v==='reports'&&canEdit('admin'))){lenogToast(`You do not have access to ${MODULE_LABEL[need]}.`,'err');v='dashboard';}
+  if(need&&!canView(need)){lenogToast(`You do not have access to ${MODULE_LABEL[need]}.`,'err');v='dashboard';}
   origNav(v);
   const m=VIEW_MODULE[v];
   const reportAccess=canEdit('admin')||['reports_generate','reports_manage','reports_finalize'].some(canEdit);
   ro.style.display=m==='reports'?(reportAccess?'none':'inline-flex'):(m&&m!=='admin'&&!canEdit(m)?'inline-flex':'none');
 };
-['openTradingView','openTenderWinView','openTSR','openTP','openMMR'].forEach(fn=>{
-  const orig=window[fn];if(typeof orig!=='function'||canView('tenders'))return;
-  window[fn]=function(){lenogToast('You do not have access to Tenders & Trading.','err');};
+Object.entries({openTradingView:'trading_performance',openTenderWinView:'tender_performance',openTSR:'tenders',openTP:'tender_performance',openMMR:'reports'}).forEach(([fn,permission])=>{
+  const orig=window[fn];if(typeof orig!=='function'||canView(permission))return;
+  window[fn]=function(){lenogToast('You do not have access to '+MODULE_LABEL[permission]+'.','err');};
+});
+// Legacy report drawers use operational data already in memory. Require the
+// corresponding Analytics permissions before building or printing them too.
+Object.entries({openMMR:['reports','trading_performance','tender_performance'],renderMMR:['reports','trading_performance','tender_performance'],printMMR:['reports','trading_performance','tender_performance'],openTP:['reports','tender_performance'],renderTP:['reports','tender_performance'],printTP:['reports','tender_performance']}).forEach(([fn,permissions])=>{
+  const original=window[fn];
+  if(typeof original!=='function')return;
+  window[fn]=function(){
+    if(!permissions.every(canView)){lenogToast('You do not have access to all sections of this report.','err');return;}
+    if(!canEdit('reports')||(!canEdit('admin')&&!canEdit('reports_generate'))){lenogToast('Generate Reports permission is required.','err');return;}
+    return original.apply(this,arguments);
+  };
 });
 TITLES['admin-access']='Admin · Access';TITLES['admin-log']='Admin · Activities Log';
-RENDERERS['admin-access']=()=>loadAdminAccess();
+
 RENDERERS['admin-log']=()=>{fillLogFilters();loadAdminLog(true);};
 SHARED.push('admin-access','admin-log'); // hides the entity selector on admin screens
-
-// ── ACCESS ───────────────────────────────────────────────────────
-let USERS=[],MODULES=[];
-async function loadAdminAccess(){
-  try{const d=await api('GET','/api/admin/users');USERS=d.users;MODULES=d.modules;renderAdminAccess();}
-  catch(e){document.getElementById('adm-users-body').innerHTML=`<tr><td class="adm-empty" colspan="12">${esc(e.message)}</td></tr>`;}
-}
-window.renderAdminAccess=function(){
-  const qv=(document.getElementById('adm-user-q').value||'').toLowerCase();
-  const list=USERS.filter(u=>!qv||u.name.toLowerCase().includes(qv)||u.email.includes(qv));
-  document.getElementById('adm-user-count').textContent=`${USERS.length} user${USERS.length===1?'':'s'} · ${USERS.filter(u=>u.active).length} active`;
-  document.getElementById('adm-users-head').innerHTML=`<tr><th rowspan="2">Name</th><th rowspan="2">Work email</th>${MODULES.map(m=>`<th class="c grp" colspan="2">${esc(m.label)}</th>`).join('')}<th class="c" rowspan="2">Active</th><th rowspan="2"></th></tr>
-    <tr>${MODULES.map(()=>'<th class="c sub grp-l">View</th><th class="c sub">Edit</th>').join('')}</tr>`;
-  const dis=canEdit('admin')?'':'disabled';
-  document.getElementById('adm-users-body').innerHTML=list.length?list.map(u=>{
-    const me=u.email===USER.email;const k=encodeURIComponent(u.email);
-    return `<tr class="${u.active?'':'off'}"><td><b>${esc(u.name)}</b>${me?'<span class="adm-you">YOU</span>':''}</td><td>${esc(u.email)}</td>
-      ${MODULES.map(m=>`<td class="c grp-l"><input type="checkbox" class="cb-view" title="View ${esc(m.label)}" aria-label="${esc(u.name)} can view ${esc(m.label)}" ${u.perms[m.id].view?'checked':''} ${dis} onchange="admSetPerm('${k}','${m.id}','view',this)"></td><td class="c"><input type="checkbox" title="Edit ${esc(m.label)}" aria-label="${esc(u.name)} can edit ${esc(m.label)}" ${u.perms[m.id].edit?'checked':''} ${dis} onchange="admSetPerm('${k}','${m.id}','edit',this)"></td>`).join('')}
-      <td class="c c-act"><input type="checkbox" aria-label="${esc(u.name)} active" ${u.active?'checked':''} ${me||dis?'disabled':''} onchange="admSetActive('${k}',this)"></td>
-      <td class="c"><button class="adm-icon-btn" title="Remove user" ${me||dis?'disabled':''} onclick="admRemoveUser('${k}')"><i class="ti ti-trash"></i></button></td></tr>`;
-  }).join(''):`<tr><td class="adm-empty" colspan="${MODULES.length*2+4}">No users match.</td></tr>`;
-};
-async function updateUser(email,patch,revert){
-  try{
-    const d=await api('PUT','/api/admin/users/'+encodeURIComponent(email),patch);
-    USERS=USERS.map(u=>u.email===email?d.user:u);renderAdminAccess();
-    lenogToast(`Saved access for ${d.user.name}`);
-    if(email===USER.email)setTimeout(()=>location.reload(),900); // own rights changed
-  }catch(e){revert();lenogToast(e.message,'err');}
-}
-// Edit implies View: ticking Edit also ticks View; unticking View also unticks Edit.
-window.admSetPerm=function(k,mod,level,cb){
-  const email=decodeURIComponent(k);const u=USERS.find(x=>x.email===email);if(!u)return;
-  const p=Object.assign({},u.perms[mod]);p[level]=cb.checked;
-  if(level==='edit'&&cb.checked)p.view=true;
-  if(level==='view'&&!cb.checked)p.edit=false;
-  updateUser(email,{perms:Object.assign({},u.perms,{[mod]:p})},()=>{cb.checked=!cb.checked;});
-};
-window.admSetActive=function(k,cb){updateUser(decodeURIComponent(k),{active:cb.checked},()=>{cb.checked=!cb.checked;});};
-window.admRemoveUser=async function(k){
-  const email=decodeURIComponent(k);const u=USERS.find(x=>x.email===email);
-  if(!u||!confirm(`Remove ${u.name} (${u.email}) from the access list?\n\nTheir past changes stay in the Activities Log.`))return;
-  try{await api('DELETE','/api/admin/users/'+k);USERS=USERS.filter(x=>x.email!==email);renderAdminAccess();lenogToast(`Removed ${u.name}`);}
-  catch(e){lenogToast(e.message,'err');}
-};
-window.admAddUser=async function(ev){
-  ev.preventDefault();
-  const name=document.getElementById('adm-new-name'),email=document.getElementById('adm-new-email');
-  try{
-    const d=await api('POST','/api/admin/users',{name:name.value.trim(),email:email.value.trim(),perms:{}});
-    USERS.push(d.user);USERS.sort((a,b)=>a.name.localeCompare(b.name));renderAdminAccess();
-    name.value='';email.value='';lenogToast(`Added ${d.user.name} — tick the modules they can edit`);
-  }catch(e){lenogToast(e.message,'err');}
-};
 
 // ── ACTIVITIES LOG ───────────────────────────────────────────────
 let LOG=[],logDone=false,qTimer;
@@ -5258,6 +5215,7 @@ const ACT_LABEL={create:'Added',update:'Edited',delete:'Deleted',import:'Bulk',l
 async function fillLogFilters(){
   const ms=document.getElementById('adm-log-module');
   if(ms.options.length<=1)Object.entries(MODULE_LABEL).forEach(([id,l])=>ms.add(new Option(l,id)));
+  if(!canView('admin'))return;
   try{
     const d=await api('GET','/api/admin/users');const us=document.getElementById('adm-log-user');const cur=us.value;
     us.innerHTML='<option value="">All users</option>'+d.users.map(u=>`<option value="${esc(u.email)}">${esc(u.name)}</option>`).join('');us.value=cur;
@@ -5371,5 +5329,6 @@ window.__LENOG_READY__=true;
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&crm.classList.contains('sb-open')){crm.classList.remove('sb-open');sync();btn.focus();}});
 })();
 </script>
+<script src="/admin-access-ui.js"></script>
 </body>
 </html>

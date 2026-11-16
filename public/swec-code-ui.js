@@ -3,7 +3,7 @@
   const m=window.SwecCode,el=id=>document.getElementById('swec-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let records=[],asOf=m.today(),page=0,generation=0,editing=null,busy=false;const expanded=new Set();
   const date=v=>m.day(v)===null?'—':v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4);
-  const canEdit=()=>!!window.lenogCanEdit?.('equipment');
+  const canEdit=()=>!!window.lenogCanEdit?.('swec_code');
   const details=[['latestRenewalDate','Latest Renewal Date'],['number','No.'],['manufacturer','Manufacturer / Supplier Name'],['manufacturerRemarks','Manufacturer / Supplier Remarks'],['additionalRequirements','Renew / New Application — If Any'],['detailsNeeded','Details Needed'],['appliedDate','Application Applied (Date)'],['applicationRemarks','Application Remarks'],['additionalNotes','Additional Notes'],['sourceAction','Original Workbook Action'],['sourceRow','Source Row']];
   function render(){
     asOf=m.today();el('create').hidden=!canEdit();
@@ -21,7 +21,7 @@
     el('page').textContent='Page '+(page+1)+' of '+Math.max(1,Math.ceil(rows.length/50));el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=rows.length;
   }
   async function load(){
-    if(!window.lenogCanView?.('equipment'))return;const own=++generation;
+    if(!window.lenogCanView?.('swec_code'))return;const own=++generation;
     try{const response=await fetch('/api/swec-code',{headers:{'X-User-Email':window.__LENOG_USER__?.email||''}}),data=await response.json();if(own!==generation)return;if(!response.ok)throw new Error(data.error||'Unable to load SWEC codes.');records=data.records;const selectedMoo=el('moo').value,mooValues=[...new Set(records.map(r=>r.moo||''))].sort((a,b)=>a.localeCompare(b));el('moo').innerHTML='<option value="">All MOO</option>'+mooValues.map(value=>'<option value="'+esc(JSON.stringify(value))+'">'+esc(value||'Not provided')+'</option>').join('');el('moo').value=mooValues.some(value=>JSON.stringify(value)===selectedMoo)?selectedMoo:'';el('source').textContent=data.source.filename+' · '+data.source.worksheet;el('status').textContent='';render();return true;}
     catch(e){if(own===generation){el('status').textContent=e.message+' Use Refresh to retry.';el('status').setAttribute('role','alert');}return false;}
   }

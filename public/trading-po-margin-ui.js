@@ -4,7 +4,7 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const decimalMinor=value=>{const n=BigInt(value),absolute=n<0n?-n:n;return (n<0n?'-':'')+(absolute/100n).toString()+'.'+(absolute%100n).toString().padStart(2,'0');};
   const money=value=>value==null?'—':'RM '+decimalMinor(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');
-  const canEdit=()=>!!window.lenogCanEdit?.('tenders');
+  const canEdit=()=>!!window.lenogCanEdit?.('trading_performance');
   let activeFilters={},data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
   async function api(path='',options={}){
     const response=await fetch('/api/trading-po-margin'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});
@@ -95,7 +95,7 @@
   }
   window.loadTradingPOMargin=async function(entity,filters){
     if(filters)activeFilters={...filters};
-    if(!window.lenogCanView?.('tenders'))return;
+    if(!window.lenogCanView?.('trading_performance'))return;
     if(['all','lsb','lsk','sp'].includes(entity))el('entity').value=entity;
     const own=++generation;
     try{const result=await api('?'+new URLSearchParams(activeFilters));if(own!==generation)return;data=result;render();}

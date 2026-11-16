@@ -45,8 +45,8 @@ module.exports=function installCustomerPO(app,db,admin){
     amount_status='unconfirmed',amount_scope='unconfirmed',revision=revision+1,updated_at=@ts,source_json=@source WHERE id=@id`);
   const summary=rows=>({new:rows.filter(r=>r.kind==='new').length,review:rows.filter(r=>r.kind==='review').length,
     duplicates:rows.filter(r=>r.kind==='duplicate').length,invalid:rows.filter(r=>r.kind==='invalid').length});
-  app.get('/api/customer-pos',admin.requirePerm('tenders','view'),(req,res)=>res.json({records:records()}));
-  app.post('/api/customer-pos/preview',admin.requirePerm('tenders'),(req,res)=>{
+  app.get('/api/customer-pos',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:records()}));
+  app.post('/api/customer-pos/preview',admin.requirePerm('trading_performance'),(req,res)=>{
     try{
       const body=req.body||{};
       if(!Number.isInteger(body.firstRow)||body.firstRow<1)throw new Error('A valid source row number is required.');
@@ -65,7 +65,7 @@ module.exports=function installCustomerPO(app,db,admin){
       res.json({token,rows:rows.map(({sourceCells,...row})=>row),summary:summary(rows)});
     }catch(e){res.status(400).json({error:e.message});}
   });
-  app.post('/api/customer-pos/import',admin.requirePerm('tenders'),(req,res)=>{
+  app.post('/api/customer-pos/import',admin.requirePerm('trading_performance'),(req,res)=>{
     const body=req.body||{},pending=previews.get(body.token);
     if(!pending||pending.email!==req.user.email||pending.expires<Date.now())return res.status(409).json({error:'Preview expired. Preview the workbook again.'});
     if(body.confirmUnverifiedAmounts!==true)return res.status(400).json({error:'Confirm that PO amounts remain unverified and excluded from totals.'});

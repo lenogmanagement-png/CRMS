@@ -39,7 +39,7 @@ module.exports=function install(app,db,admin){
     CREATE TABLE IF NOT EXISTS bapteec_inquiry_imports(id TEXT PRIMARY KEY,filename TEXT NOT NULL,hash TEXT NOT NULL,imported_at TEXT NOT NULL,user_email TEXT NOT NULL,summary_json TEXT NOT NULL,source_json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bapteec_inquiry_revisions(id TEXT PRIMARY KEY,record_id TEXT NOT NULL REFERENCES bapteec_inquiry_records(id),version INTEGER NOT NULL,source_type TEXT NOT NULL,source_id TEXT,source_row INTEGER NOT NULL,data_json TEXT NOT NULL,user_email TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(record_id,version));
     CREATE TABLE IF NOT EXISTS bapteec_inquiry_settings(id INTEGER PRIMARY KEY CHECK(id=1),data_json TEXT NOT NULL,version INTEGER NOT NULL,user_email TEXT NOT NULL,updated_at TEXT NOT NULL);`);
-  const base='/api/bapteec-inquiry',view=admin.requirePerm('equipment','view'),edit=admin.requirePerm('equipment'),pending=new Map();let parsing=0;
+  const base='/api/bapteec-inquiry',view=admin.requirePerm('bapteec_inquiry','view'),edit=admin.requirePerm('bapteec_inquiry'),pending=new Map();let parsing=0;
   const all=()=>db.prepare('SELECT * FROM bapteec_inquiry_records ORDER BY rowid').all();
   const find=key=>db.prepare('SELECT r.* FROM bapteec_inquiry_keys k JOIN bapteec_inquiry_records r ON r.id=k.record_id WHERE k.record_key=?').get(key);
   const revision=()=>hash(JSON.stringify(all()));

@@ -95,9 +95,12 @@ app.use(express.static(path.join(__dirname, "public"))); // optional: drop an in
 const admin = require("./admin")(app, db);
 require("./reports")(app, db, admin);
 const tradingAnalytics = require('./trading-analytics')(db);
-app.get('/api/trading-analytics', admin.requirePerm('tenders','view'), (req,res) => {
+app.get('/api/trading-analytics', admin.requirePerm('trading_performance','view'), (req,res) => {
   try { res.json(req.query.mode==='records'?{records:tradingAnalytics.records()}:tradingAnalytics.analyze(req.query)); }
   catch(error) { res.status(400).json({error:error.message}); }
+});
+app.get('/api/tender-performance', admin.requirePerm('tender_performance','view'), (req,res) => {
+  res.set('Cache-Control','no-store').json({records:require('./tender-import').readState(db).records});
 });
 require("./customer-po")(app, db, admin);
 require("./customer-po-performance")(app, db, admin);

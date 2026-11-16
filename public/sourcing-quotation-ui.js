@@ -7,7 +7,7 @@ const box=(title,body)=>`<section class="sq-panel"><h3>${title}</h3>${body}</sec
 const when=d=>new Date(d).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});
 const badge=s=>`<span class="sq-badge" style="--status:${m.colors[m.statuses.indexOf(s)]||'#687e71'}">${esc(s)}</span>`;
 let records=[],imports=[],now=m.today(),loaded=false,loadError='',page=0,sort='created_date',direction=-1,generation=0,identity='',preview=null,previewPage=0,busy=false,deadline='all',requestGeneration=0;
-const canEdit=()=>!!window.lenogCanEdit?.('tenders');
+const canEdit=()=>!!window.lenogCanEdit?.('sourcing_quotation_performance');
 $('workspace').innerHTML=`<div class="sq-workspace"><div class="ph"><div><h2>Sourcing &amp; Quotation Performance</h2><p>RFx submission monitoring, quotation workload, customer analysis and deadline tracking.</p></div><div class="sq-actions">${btn('upload','Upload / Update Excel',true)}${btn('excel','Export Excel')}${btn('pdf','Export PDF')}${btn('refresh','Refresh')}</div></div>
 <div id="sq-message" class="sq-status-message" role="status" aria-live="polite"></div>
 ${box('Reporting filters',`<div class="sq-filters"><label>Date basis<select id="sq-basis"><option value="created_date">Created Date</option><option value="due_date">Due Date</option></select></label>${filterFields.map(([k,label])=>`<label>${label}<select id="sq-${k}"><option value="">All</option></select></label>`).join('')}<label>From<input id="sq-from" type="date"></label><label>To<input id="sq-to" type="date"></label></div><div class="sq-row" style="margin-top:12px"><span class="sq-note">Shared RFx dataset · Dates and deadlines use Malaysia time · No entity field is supplied.</span>${btn('reset','Reset Filters')}</div>`)}
@@ -25,7 +25,7 @@ function filters(){return Object.fromEntries(['basis','year','month','from','to'
 function selected(){return m.select(records,filters());}
 function status(text,error=false,id='message'){$(id).textContent=text;$(id).classList.toggle('sq-error',error);}
 async function api(route='',options={}){const r=await fetch('/api/sourcing-quotation'+route,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed ('+r.status+').');return d;}
-function lock(){for(const id of ['file','reference'])$(id).disabled=busy||!canEdit();$('upload').disabled=!canEdit();$('upload').title=canEdit()?'Import quotation data':'Tenders & Trading edit permission is required.';$('confirm').disabled=busy||!canEdit()||!preview?.token;$('cancel').disabled=busy;for(const id of ['excel','pdf'])$(id).disabled=!loaded;}
+function lock(){for(const id of ['file','reference'])$(id).disabled=busy||!canEdit();$('upload').disabled=!canEdit();$('upload').title=canEdit()?'Import quotation data':'Sourcing & Quotation Performance edit permission is required.';$('confirm').disabled=busy||!canEdit()||!preview?.token;$('cancel').disabled=busy;for(const id of ['excel','pdf'])$(id).disabled=!loaded;}
 function options(){
  const basis=$('basis').value;
  for(const [k]of filterFields){const old=$(k).value;let values;if(k==='year')values=[...new Set(records.map(r=>r[basis]?.slice(0,4)).filter(Boolean))].sort().reverse();else if(k==='month')values=Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0'));else values=[...new Set(records.map(r=>r[k]||'__blank__'))].sort();
@@ -60,7 +60,7 @@ function render(){
 async function load(){
  const email=window.__LENOG_USER__?.email||'',own=++generation;
  if(email!==identity){identity=email;records=[];imports=[];preview=null;loaded=false;$('import-dialog').close();$('detail-dialog').close();}
- if(!window.lenogCanView?.('tenders')){records=[];imports=[];loaded=false;loadError='View permission is required.';render();return;}
+ if(!window.lenogCanView?.('sourcing_quotation_performance')){records=[];imports=[];loaded=false;loadError='View permission is required.';render();return;}
  loadError='';status('Refreshing quotation data…');
  try{const data=await api();if(own!==generation)return;records=data.records;imports=data.imports;now=data.today;loaded=true;options();render();}catch(e){if(own!==generation)return;records=[];imports=[];loaded=false;loadError=e.message;render();}
 }
