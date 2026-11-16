@@ -26,7 +26,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     async function contextFor(name){const context=await browser.newContext({viewport:{width:1440,height:1000}});await context.addInitScript(email=>localStorage.setItem('lenog_session_email',email),name+'@cpp.test');await context.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());return context;}
     const context=await contextFor('viewer'),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
     const labels=await page.locator('.sidebar .ni').allTextContents(),start=labels.indexOf('Trading Performance');
-    assert.deepEqual(labels.slice(start,start+6),['Trading Performance','Tender Performance','Supplier PO Performance','Customer PO Performance','Sourcing & Quotation Performance','Reports']);
+    assert.deepEqual(labels.slice(start,start+6),['Trading Performance','Tender Performance','Supplier PO Performance','Customer PO Performance','Sourcing vs Quotation Performance','Reports']);
     const sidebarWidth=await page.locator('.sidebar').evaluate(e=>e.getBoundingClientRect().width);
     await page.locator('[data-v="customer-po-performance"]').click();await page.waitForFunction(()=>document.getElementById('cpp-count').textContent==='(60)');
     assert.deepEqual(await page.locator('#cpp-kpis strong').allTextContents(),['60','RM 6,552.00','RM 112.97','3','3']);

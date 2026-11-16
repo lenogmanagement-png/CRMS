@@ -8,7 +8,10 @@ const when=d=>new Date(d).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',d
 const badge=s=>`<span class="sq-badge" style="--status:${m.colors[m.statuses.indexOf(s)]||'#687e71'}">${esc(s)}</span>`;
 let records=[],imports=[],now=m.today(),loaded=false,loadError='',page=0,sort='created_date',direction=-1,generation=0,identity='',preview=null,previewPage=0,busy=false,deadline='all',requestGeneration=0;
 const canEdit=()=>!!window.lenogCanEdit?.('sourcing_quotation_performance');
-$('workspace').innerHTML=`<div class="sq-workspace"><div class="ph"><div><h2>Sourcing &amp; Quotation Performance</h2><p>RFx submission monitoring, quotation workload, customer analysis and deadline tracking.</p></div><div class="sq-actions">${btn('upload','Upload / Update Excel',true)}${btn('excel','Export Excel')}${btn('pdf','Export PDF')}${btn('refresh','Refresh')}</div></div>
+// Keep the navigation display current when the server retains older homepage HTML.
+const nav=document.querySelector('[data-v="sourcing-quotation-performance"]');
+if(nav)for(const node of nav.childNodes)if(node.nodeType===Node.TEXT_NODE)node.textContent='Sourcing vs Quotation Performance';
+$('workspace').innerHTML=`<div class="sq-workspace"><div class="ph"><div><h2>Sourcing vs Quotation Performance</h2><p>RFx submission monitoring, quotation workload, customer analysis and deadline tracking.</p></div><div class="sq-actions">${btn('upload','Upload / Update Excel',true)}${btn('excel','Export Excel')}${btn('pdf','Export PDF')}${btn('refresh','Refresh')}</div></div>
 <div id="sq-message" class="sq-status-message" role="status" aria-live="polite"></div>
 ${box('Reporting filters',`<div class="sq-filters"><label>Date basis<select id="sq-basis"><option value="created_date">Created Date</option><option value="due_date">Due Date</option></select></label>${filterFields.map(([k,label])=>`<label>${label}<select id="sq-${k}"><option value="">All</option></select></label>`).join('')}<label>From<input id="sq-from" type="date"></label><label>To<input id="sq-to" type="date"></label></div><div class="sq-row" style="margin-top:12px"><span class="sq-note">Shared RFx dataset · Dates and deadlines use Malaysia time · No entity field is supplied.</span>${btn('reset','Reset Filters')}</div>`)}
 <div id="sq-kpis" class="sq-kpis"></div><p id="sq-data-note" class="sq-note"></p>

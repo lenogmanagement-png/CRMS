@@ -45,7 +45,7 @@
   el('reset').onclick=()=>{for(const key of filters)el(key).value=['year','entity'].includes(key)?'all':'';selectedKpi=null;page=0;render();};
   el('kpis').onclick=event=>{const button=event.target.closest('[data-cpp-kpi]');if(!button||button.disabled)return;selectedKpi=button.dataset.cppKpi;page=0;render();el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});};
   el('clear-drilldown').onclick=()=>{selectedKpi=null;page=0;render();};el('prev').onclick=()=>{page--;render();};el('next').onclick=()=>{page++;render();};el('refresh').onclick=load;
-  for(const [view,title]of [['customer-po-performance','Customer PO Performance'],['sourcing-quotation-performance','Sourcing & Quotation Performance']]){TITLES[view]=title;SHARED.push(view);}
+  for(const [view,title]of [['customer-po-performance','Customer PO Performance'],['sourcing-quotation-performance','Sourcing vs Quotation Performance']]){TITLES[view]=title;SHARED.push(view);}
   RENDERERS['customer-po-performance']=load;
   // Match the existing view routing; the reserved module has no analytics or data calls.
   RENDERERS['sourcing-quotation-performance']=()=>{};
