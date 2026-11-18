@@ -55,9 +55,21 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
   await t.test('homepage, readiness, static assets, accounts and access guards',async()=>{
     assert.equal((await request('/')).status,200);
     const ready=await(await request('/api/ready')).json();assert.equal(ready.ready,true);assert.equal(ready.database.healthy,true);
-    const html=await(await request('/')).text();
-    const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/[^"?]+\.(?:js|css))"/g)].map(m=>m[1]))];
+    const homepage=await request('/');
+    assert.equal(homepage.headers.get('cache-control'),'no-store');
+    const html=await homepage.text();
+    const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/[^"?]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1]))];
     for(const asset of assets)assert.equal((await request(asset)).status,200,asset);
+    for(const filename of ['trading-performance-model.js','trading-po-margin-ui.js','trading-po-margin.css']){
+      const asset=assets.find(url=>url.startsWith('/'+filename+'?v='));
+      assert.ok(asset,'The homepage must reference a versioned '+filename);
+      const response=await request(asset);
+      assert.equal(response.headers.get('cache-control'),'no-cache');
+      assert.equal(await response.text(),fs.readFileSync(path.join(root,'public',filename),'utf8'));
+      const etag=response.headers.get('etag');
+      assert.ok(etag,asset);
+      assert.equal((await request(asset,{headers:{'If-None-Match':etag,'Cache-Control':'max-age=0'}})).status,304);
+    }
     assert.equal((await request('/api/store')).status,401);
     assert.equal((await login('not-authorized@example.invalid')).status,401);
     for(const user of users){const res=await login(user.email);assert.equal(res.status,200);assert.equal((await res.json()).user.active,true);}

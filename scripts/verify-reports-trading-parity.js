@@ -16,6 +16,40 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
  await context.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>process.env.REPORT_CHART_BUNDLE&&route.request().url().includes('/Chart.js/')?route.fulfill({path:process.env.REPORT_CHART_BUNDLE,contentType:'application/javascript'}):route.abort());
  const page=await context.newPage(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  const money=n=>'RM '+n.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+ await page.evaluate(()=>openTradingView());
+ for(const [entity,award,marginText,reason] of [
+  ['lsb','RM 12,431,482.66','57.30%','PO-specific checks'],
+  ['lsk','RM 3,588,857.72','—','No financial Supplier PO costs in scope'],
+  ['sp','RM 33,000.00','—','No financial Customer or Supplier PO observations in scope']
+ ]){
+  await page.locator('#po-margin-entity').selectOption(entity);
+  await page.waitForFunction(()=>!document.getElementById('po-margin-po').disabled);
+  const reconciliation=page.locator('#po-margin-reconciliation-rows');
+  assert.match(await reconciliation.innerText(),new RegExp(reason));
+  assert.ok((await reconciliation.innerText()).includes(award));
+  assert.equal(await page.locator('#po-margin-percent').innerText(),marginText);
+  if(entity!=='lsb')assert.match(await page.locator('#po-margin-status').innerText(),/No financially eligible records/);
+  const poOptions=await page.locator('#po-margin-po option').allTextContents();
+  assert.equal(poOptions.length===1,entity==='sp');
+  if(entity!=='sp'){
+   const po=await page.locator('#po-margin-po option').nth(1).getAttribute('value');
+   assert.equal(JSON.parse(po)[0],entity);
+   await page.locator('#po-margin-po').selectOption(po);
+   await page.locator('#po-margin-refresh').click();
+   await page.waitForFunction(value=>document.getElementById('po-margin-po').value===value,po);
+  }
+ }
+ const chartUrl='**/chart.umd.min.js';
+ await page.route(chartUrl,route=>route.abort());
+ await page.reload();
+ await page.evaluate(()=>{openTradingView();setTradingEntity('lsb');});
+ await page.waitForFunction(()=>document.getElementById('po-margin-percent').textContent==='57.30%');
+ assert.equal(await page.evaluate(()=>typeof window.Chart),'undefined');
+ await page.unroute(chartUrl);
+ await page.reload();
+ await page.evaluate(()=>{openTradingView();setTradingEntity('lsb');});
+ await page.waitForFunction(()=>document.getElementById('po-margin-percent').textContent==='57.30%');
+ assert.deepEqual(errors,[]);
  const checks=[];
  for(const month of [1,8])for(const entity of ['all','lsb','lsk','sp']){
   console.log('Comparing dashboard and report:',month,entity);const monthName=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug'][month-1];await page.evaluate(({entity,monthName})=>{openTradingView();setTradingYear('2026');setTradingEntity(entity);setTradingMonth(monthName);},{entity,monthName});

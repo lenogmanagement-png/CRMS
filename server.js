@@ -88,7 +88,12 @@ db.exec(`
 const app = express();
 app.use("/api", persist.middleware);
 app.use(express.json({ limit: "25mb" }));
-app.use(express.static(path.join(__dirname, "public"))); // optional: drop an index.html here to serve a UI
+const revalidatedAssets=new Set(['index.html','trading-performance-model.js','trading-po-margin-ui.js','trading-po-margin.css']);
+app.use(express.static(path.join(__dirname, "public"), {
+  setHeaders(res,filename) {
+    if(revalidatedAssets.has(path.basename(filename)))res.setHeader('Cache-Control','no-cache');
+  }
+}));
 
 // Admin module: sign-in, per-module edit permissions, activity log.
 // Must be installed before the routes below so its guards run first.
@@ -96,6 +101,7 @@ const admin = require("./admin")(app, db);
 require("./reports")(app, db, admin);
 const tradingAnalytics = require('./trading-analytics')(db);
 app.get('/api/trading-analytics', admin.requirePerm('trading_performance','view'), (req,res) => {
+  res.set('Cache-Control','no-store');
   try { res.json(req.query.mode==='records'?{records:tradingAnalytics.records()}:tradingAnalytics.analyze(req.query)); }
   catch(error) { res.status(400).json({error:error.message}); }
 });

@@ -20,6 +20,7 @@
   function sourceCells(row){return '<td>'+esc(row.type==='customer'?'Customer':'Supplier')+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.supplier||'')+'</td><td>'+esc(row.type==='supplier'?row.supplierPo||'No Supplier PO':row.customerPo||'No Customer PO')+'<br>'+esc(row.jobNo||'')+'<br>'+esc(row.quoteNo||'')+'</td><td>'+esc(sourceMoney(row))+'</td>';}
   const provisional=()=>el('view').value==='provisional';
   const viewLabel=()=>provisional()?'Estimated Margin · Provisional':'Verified Margin';
+  const emptyMargin='No financially eligible records';
   const normalize=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
   const poKey=row=>JSON.stringify([row.entity,normalize(row.customerPo)]);
   function poOptions(customers){
@@ -38,7 +39,7 @@
     const costShare=hasShares?cost/sales*100:0;
     const basis=provisional()?'Estimated':'Verified',resultLabel=basis+(profit<0?' loss':' profit');
     const title=viewLabel()+' · supplier costs versus gross profit';
-    const status=sales==null?'No financially eligible groups for these filters.':profit<0?resultLabel+': '+money(-profit)+'. Costs exceed sales.':sales===0?'Zero sales. Margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
+    const status=sales==null?emptyMargin+' for these filters.':profit<0?resultLabel+': '+money(-profit)+'. Costs exceed sales.':sales===0?'Zero sales. Margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
     const segments=hasShares?'<circle class="po-margin-doughnut-cost" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+costShare+' '+(100-costShare)+'"><title>Supplier costs '+money(cost)+'</title></circle><circle class="po-margin-doughnut-profit" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+(100-costShare)+' '+costShare+'" stroke-dashoffset="'+(-costShare)+'"><title>'+resultLabel+' '+money(profit)+'</title></circle>':'';
     el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>'+resultLabel+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
   }
@@ -56,7 +57,7 @@
     }
     el('financial-checks').innerHTML=checks.size?[...checks.values()].map(c=>'<tr><td>'+esc(c.label)+'</td><td>'+c.groups+' of '+groups.length+'</td><td>'+esc(c.required)+'</td></tr>').join(''):'<tr><td colspan="3">'+(groups.length?'Financial checks are resolved. Any remaining reference, revision or allocation conflicts are listed against the POs below.':'No reference-matched groups for these filters.')+'</td></tr>';
   }
-  function clearTotals(){renderDoughnut();for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
+  function clearTotals(){renderDoughnut();for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent=emptyMargin+'.';el('chart-empty').setAttribute('aria-label',emptyMargin);}
   function setFilterOptionsDisabled(disabled){
     for(const id of ['customer','po','po-search'])el(id).disabled=disabled;
   }
@@ -71,24 +72,30 @@
     el('status').textContent=message;
   }
   function renderReconciliation(){
+    const view=provisional()?data.estimated:data;
     const r=TradingPerformance.reconcileTrading(registerRows,data,provisional());
-    const show=(label,group)=>[label,group.count,group.minor];
+    const missingSource=!view.customerRecords.length&&!view.supplierRecords.length
+      ?'No financial Customer or Supplier PO observations in scope.'
+      :!view.customerRecords.length?'No financial Customer PO observations in scope.'
+      :!view.supplierRecords.length?'No financial Supplier PO costs in scope.':'';
+    const reviewReason=missingSource||'See Excluded / awaiting reconciliation for the PO-specific checks.';
+    const show=(label,group,reason)=>[label,group.count,group.minor,group.count?reason:''];
     const rows=[
       show('Trading register awards',r.award),
-      ['Eligible Customer PO sales · '+viewLabel(),r.eligibleStored.count,r.eligibleMinor],
+      ['Eligible Customer PO sales · '+viewLabel(),r.eligibleStored.count,r.eligibleMinor,r.eligibleMinor==null?emptyMargin+'. '+reviewReason:''],
       ['Register awards less eligible Customer PO sales',null,r.differenceMinor],
-      ['Won register records with missing awarded amounts',r.missingAwards,null],
-      show('Won register records without a unique Customer PO reference match',r.withoutUniqueLink),
-      show('Of those, register records without PO, job or quote references',r.withoutReferences),
+      ['Won register records with missing awarded amounts',r.missingAwards,null,r.missingAwards?'No awarded amount recorded.':''],
+      show('Won register records without a unique Customer PO reference match',r.withoutUniqueLink,'The stored references do not establish a unique link.'),
+      show('Of those, register records without PO, job or quote references',r.withoutReferences,'Original PO or award documentation is needed to confirm a link.'),
       show('Stored Customer PO observations · source amounts',r.customerStored),
       show('Of those, Customer POs without a unique won register match',r.withoutRegisterLink),
       show('Stored amount on eligible Customer POs',r.eligibleStored),
-      show('Reference-matched Customer POs excluded from this margin view',r.matchedExcluded),
-      show('Customer POs without a reliable Supplier PO match',r.unmatched),
+      show('Reference-matched Customer POs excluded from this margin view',r.matchedExcluded,'See Excluded / awaiting reconciliation for the PO-specific checks.'),
+      show('Customer POs without a reliable Supplier PO match',r.unmatched,missingSource||'Supplier references or cost coverage could not be established.'),
       ...(r.customerStored.missing?[['Customer PO observations with missing source amounts',r.customerStored.missing,null]]:[]),
       ...(r.adjustmentMinor?[['Reporting adjustment to eligible source amounts',null,r.adjustmentMinor]]:[])
     ];
-    el('reconciliation-rows').innerHTML=rows.map(([label,count,minor])=>'<tr><td>'+esc(label)+'</td><td>'+(count??'—')+'</td><td>'+money(minor)+'</td></tr>').join('');
+    el('reconciliation-rows').innerHTML=rows.map(([label,count,minor,reason])=>'<tr><td>'+esc(label)+'</td><td>'+(count??'—')+'</td><td>'+money(minor)+'</td><td>'+esc(reason)+'</td></tr>').join('');
     el('reconciliation').hidden=false;
   }
   function render(){
@@ -145,7 +152,7 @@
     const eligibility=provisional()
       ?displayed.length+' reliably matched groups. '+comparison.length+' eligible for Estimated Margin. Provisional reporting uses stored MYR amounts and whole PO values where financial reviews are pending. Tax, final status and cost completeness may be unconfirmed.'
       :comparison.length+' verified matched groups. Verified totals use confirmed net MYR values and explicit allocations.';
-    el('status').textContent=[coverage.trim(),availability,eligibility,(customers.length-comparison.length)+' Customer PO observations excluded or awaiting reconciliation.'].filter(Boolean).join(' ');
+    el('status').textContent=[comparison.length?'':emptyMargin+'.',coverage.trim(),availability,eligibility,(customers.length-comparison.length)+' Customer PO observations excluded or awaiting reconciliation.'].filter(Boolean).join(' ');
   }
   window.loadTradingPOMargin=async function(entity,filters,rows){
     if(!window.lenogCanView?.('trading_performance'))return;

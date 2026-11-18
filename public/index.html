@@ -10,12 +10,12 @@
 <link rel="stylesheet" href="/bapteec-inquiry.css">
 <link rel="stylesheet" href="/swec-code.css">
 <link rel="stylesheet" href="/supplier-po.css">
-<link rel="stylesheet" href="/trading-po-margin.css">
+<link rel="stylesheet" href="/trading-po-margin.css?v=20261118">
 <link rel="stylesheet" href="/supplier-po-performance.css">
 <link rel="stylesheet" href="/customer-po-performance.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<script src="/trading-performance-model.js"></script>
+<script src="/trading-performance-model.js?v=20261118"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -1547,7 +1547,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <details class="po-margin-financial-audit" id="po-margin-reconciliation" hidden open>
         <summary>Trading value reconciliation</summary>
         <p class="cpo-note">Uses the shared entity, year and month filters. Customer and PO selections refine the margin cards and review tables. Register awards and stored Customer PO amounts come from separate sources.</p>
-        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Measure</th><th>Records</th><th>Amount (RM)</th></tr></thead><tbody id="po-margin-reconciliation-rows"></tbody></table></div>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Measure</th><th>Records</th><th>Amount (RM)</th><th>Reconciliation reason</th></tr></thead><tbody id="po-margin-reconciliation-rows"></tbody></table></div>
         <p class="cpo-note">Register reference checks explain source coverage. Supplier costs enter margin through the PO matching and financial eligibility rules.</p>
       </details>
       <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>
@@ -1604,7 +1604,10 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </dialog>
     </section>
     <div class="panel" style="margin-bottom:16px;">
-      <div class="ph2"><span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count"></span><button class="t-quote-clear" id="t-quotes-clear" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button></div>
+      <div class="ph2">
+        <span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count" role="status"></span><button class="t-quote-clear" id="t-quotes-clear" type="button" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button>
+        <label style="margin-left:auto;">Entity <select class="reg-sel" id="t-quotes-entity" style="width:auto;" onchange="setTradingQuoteEntity(this.value)"><option value="all">All Entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
+      </div>
       <div class="t-quote-toolbar"><label for="t-quotes-search">Search quotes</label><input class="t-quote-search" id="t-quotes-search" type="search" placeholder="Quote, client, RFQ, PO, PIC, date or amount" oninput="setTradingQuoteSearch(this.value)"></div>
       <div class="t-quote-scroll" id="t-quotes-scroll" role="region" aria-label="Trading quotes table" tabindex="0"><table class="t-client-table" id="t-quotes-table"><thead><tr id="t-quotes-head"></tr></thead><tbody id="t-quotes-body"></tbody></table></div>
       <div class="t-quote-scroll-hint" id="t-quotes-scroll-hint" style="display:none;">Scroll inside the table to see more quotes.</div>
@@ -3351,6 +3354,7 @@ function renderTradingView(entity){
 }
 function renderTradingCharts(md,winRates,selectedMonth){
   if(tradingChart){tradingChart.destroy();tradingChart=null;}if(tradingValChart){tradingValChart.destroy();tradingValChart=null;}
+  if(!window.Chart)return;
   const font="'DM Sans',sans-serif";const sel=selectedMonth||'all';
   const wonColors=md.months.map(m=>sel==='all'||m===sel?'#03B08C':'rgba(3,176,140,0.18)');
   const lostColors=md.months.map(m=>sel==='all'||m===sel?'#fca5a5':'rgba(252,165,165,0.18)');
@@ -3370,7 +3374,7 @@ function renderClientDonut(clients){
   const legendEl=document.getElementById('t-donut-legend');
   if(!clients.length){if(legendEl)legendEl.textContent='';return;}
   const ctx=document.getElementById('t-client-donut')?.getContext('2d');
-  if(ctx)clientDonut=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6,callbacks:{label:ctx=>` RM ${ctx.parsed.toFixed(2)}M  ·  ${clients[ctx.dataIndex].pct}%`}}}}});
+  if(ctx&&window.Chart)clientDonut=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6,callbacks:{label:ctx=>` RM ${ctx.parsed.toFixed(2)}M  ·  ${clients[ctx.dataIndex].pct}%`}}}}});
   if(legendEl)legendEl.innerHTML=clients.slice(0,6).map((c,i)=>`<div style="display:flex;align-items:center;gap:7px;font-size:11px;"><span class="t-legend-dot" style="background:${CLIENT_COLORS[i]||'#ccc'};"></span><span style="color:var(--c-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.client}</span><span style="font-weight:500;color:var(--brand-dark);flex-shrink:0;">${c.pct}%</span></div>`).join('');
 }
 // ── TRADING UPLOAD (RFx Sales Submitted template) ────────────────
@@ -3502,6 +3506,7 @@ const tradingQuoteFilters=new Map();
 let tradingQuoteSort={key:null,direction:'asc'};
 let tradingQuoteDeals=[];
 let tradingQuoteSearch='';
+let tradingQuoteEntity='all';
 let tradingQuoteMenu=null;
 let tradingQuoteEventsInstalled=false;
 function tradingQuoteValue(deal,key){
@@ -3522,8 +3527,8 @@ function tradingQuoteMatchesSearch(deal,search){
   const text=[...TRADING_QUOTE_COLUMNS.flatMap(column=>{const value=tradingQuoteValue(deal,column.key);return [value,value?tradingQuoteOptionLabel(column.key,value):''];}),deal.type,deal.category,deal.brand].filter(value=>value!=null).join(' ').toLocaleLowerCase();
   return terms.every(term=>text.includes(term));
 }
-function tradingQuoteRecords(deals,filters=tradingQuoteFilters,sort=tradingQuoteSort,excludeKey=null,search=tradingQuoteSearch){
-  const records=deals.filter(d=>d.no&&tradingQuoteMatchesSearch(d,search)&&[...filters].every(([key,selected])=>key===excludeKey||selected.has(tradingQuoteValue(d,key))));
+function tradingQuoteRecords(deals,filters=tradingQuoteFilters,sort=tradingQuoteSort,excludeKey=null,search=tradingQuoteSearch,entity=tradingQuoteEntity){
+  const records=deals.filter(d=>d.no&&TradingPerformance.entityMatches(d,entity)&&tradingQuoteMatchesSearch(d,search)&&[...filters].every(([key,selected])=>key===excludeKey||selected.has(tradingQuoteValue(d,key))));
   if(TRADING_QUOTE_COLUMNS.some(c=>c.key===sort.key&&c.date))records.sort((a,b)=>{
     const av=tradingQuoteValue(a,sort.key),bv=tradingQuoteValue(b,sort.key);
     if(!av||!bv)return av? -1:bv?1:0;
@@ -3531,8 +3536,8 @@ function tradingQuoteRecords(deals,filters=tradingQuoteFilters,sort=tradingQuote
   });
   return records;
 }
-function tradingQuoteFilterOptions(deals,key,filters=tradingQuoteFilters,search=tradingQuoteSearch){
-  return [...new Set(tradingQuoteRecords(deals,filters,{key:null},key,search).map(d=>tradingQuoteValue(d,key)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
+function tradingQuoteFilterOptions(deals,key,filters=tradingQuoteFilters,search=tradingQuoteSearch,entity=tradingQuoteEntity){
+  return [...new Set(tradingQuoteRecords(deals,filters,{key:null},key,search,entity).map(d=>tradingQuoteValue(d,key)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
 }
 function closeTradingQuoteFilter(restoreFocus=false){
   if(!tradingQuoteMenu)return;
@@ -3552,7 +3557,14 @@ function sortTradingQuotes(key,direction){
   renderTradingQuotes(tradingQuoteDeals);
 }
 function setTradingQuoteSearch(search){tradingQuoteSearch=String(search||'');renderTradingQuotes(tradingQuoteDeals);}
-function clearTradingQuoteFilters(){tradingQuoteFilters.clear();tradingQuoteSearch='';const search=document.getElementById('t-quotes-search');if(search)search.value='';renderTradingQuotes(tradingQuoteDeals);}
+function setTradingQuoteEntity(entity){tradingQuoteEntity=entity;renderTradingQuotes(tradingQuoteDeals);}
+function clearTradingQuoteFilters(){
+  tradingQuoteFilters.clear();
+  tradingQuoteSearch='';
+  tradingQuoteEntity='all';
+  document.getElementById('t-quotes-search').value='';
+  renderTradingQuotes(tradingQuoteDeals);
+}
 function visibleTradingQuoteOptions(){
   const menu=tradingQuoteMenu;
   const search=menu.element.querySelector('[data-filter-search]').value.trim().toLocaleLowerCase();
@@ -3628,7 +3640,8 @@ function renderTradingQuotes(deals){
     return `<th ${column.date?'aria-sort="'+(sorted?(tradingQuoteSort.direction==='asc'?'ascending':'descending'):'none')+'"':''}><div class="t-quote-heading">${heading}<button class="t-quote-filter-button${tradingQuoteFilters.has(column.key)?' active':''}" id="t-quote-filter-${column.key}" onclick="openTradingQuoteFilter('${column.key}',this)" aria-label="Filter ${column.label}" aria-haspopup="dialog" aria-expanded="false"><i class="ti ti-filter" aria-hidden="true"></i></button></div></th>`;
   }).join('');
   const records=tradingQuoteRecords(deals),total=deals.filter(d=>d.no).length;
-  const hasFilters=tradingQuoteFilters.size||tradingQuoteSearch.trim();
+  document.getElementById('t-quotes-entity').value=tradingQuoteEntity;
+  const hasFilters=tradingQuoteEntity!=='all'||tradingQuoteFilters.size||tradingQuoteSearch.trim();
   document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes';
   document.getElementById('t-quotes-clear').style.display=hasFilters?'':'none';
   document.getElementById('t-quotes-scroll-hint').style.display=records.length>10?'':'none';
@@ -5291,7 +5304,7 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-ui.js"></script>
 <script src="/supplier-po-model.js"></script>
 <script src="/supplier-po-ui.js"></script>
-<script src="/trading-po-margin-ui.js"></script>
+<script src="/trading-po-margin-ui.js?v=20261118"></script>
 <script src="/equipment-rates-ui.js"></script>
 <script src="/bapteec-bom-model.js"></script>
 <script src="/bapteec-bom-ui.js"></script>

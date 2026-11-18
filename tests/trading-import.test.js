@@ -167,3 +167,26 @@ test('table search combines with checkbox filters, date sorting, and filter opti
   assert.deepEqual(json(context.imports.tradingQuoteFilterOptions(data,'entity',filters,'pump')),['LSB']);
   assert.deepEqual(json(context.imports.tradingQuoteFilterOptions(data,'status',filters,'pump')),['Lost','Won']);
 });
+
+test('quote entity narrows the complete dashboard selection before search, column filters, and sorting', () => {
+  const data=[
+    ...Array.from({length:12},(_,i)=>({no:'LSB-'+i,entity:'lsb',title:'Pump',status:'Lost'})),
+    {no:'LSK-1',entity:'lsk',title:'Pump',status:'Won',createdDate:'2026-09-01'},
+    {no:'SP-1',entity:'sp',title:'Pump',status:'Won'},
+    {no:'LSK-2',entity:'lsk',title:'Pump',status:'Lost',createdDate:'2026-09-03'},
+    {no:'LSK-3',entity:'lsk',title:'Valve',status:'Won'},
+    {entity:'sp',title:'Legacy award'}
+  ];
+  const {tradingQuoteRecords,tradingQuoteFilterOptions}=context.imports;
+  const filtered=(entity,search='',filters=new Map(),deals=data)=>
+    tradingQuoteRecords(deals,filters,{key:'createdDate',direction:'desc'},null,search,entity);
+  assert.equal(filtered('all').length,16);
+  assert.equal(filtered('lsb').length,12);
+  assert.deepEqual(json(filtered('lsk')).map(d=>d.no),['LSK-2','LSK-1','LSK-3']);
+  assert.deepEqual(json(filtered('sp')).map(d=>d.no),['SP-1']);
+  assert.deepEqual(json(filtered('lsk','pump')).map(d=>d.no),['LSK-2','LSK-1']);
+  assert.deepEqual(json(filtered('lsk','pump',new Map([['status',new Set(['Won'])]]))).map(d=>d.no),['LSK-1']);
+  assert.equal(filtered('sp','valve').length,0);
+  assert.equal(filtered('sp','',new Map(),data.filter(d=>d.entity==='lsb')).length,0);
+  assert.deepEqual(json(tradingQuoteFilterOptions(data,'entity',new Map(),'pump','lsk')),['LSK']);
+});

@@ -20,6 +20,7 @@ module.exports=function installTradingPOMargin(app,db,admin){
   const {read,state}=require('./trading-po-margin-source')(db);
   const revision=()=>{const current=read();return model.hash([current.customers.map(r=>[r.id,r.sourceTag,r.review]),current.suppliers.map(r=>[r.id,r.sourceTag,r.review])]);};
   app.get('/api/trading-po-margin',admin.requirePerm('trading_performance','view'),(req,res)=>{
+    res.set('Cache-Control','no-store');
     try{
       const full=state();
       const periodYears=[...new Set(full.customerRecords.map(r=>businessDate(r.data?.createdDate)?.slice(0,4)).filter(Boolean))];
