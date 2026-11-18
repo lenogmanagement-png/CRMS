@@ -11,6 +11,12 @@ const root=path.resolve(__dirname,'..');
   try{admin=require('../admin')(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   for(const [email,edit]of [['editor@example.com',true],['viewer@example.com',false]])db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit},admin:{view:false,edit:false}}),1,'before','before');
   require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
+  const register=[
+    {entity:'lsb',createdDate:'2026-01-12',status:'Won',client:'Estimate client',no:'Q1',customerPo:'SEARCH-PO-1',awardedAmount:1000},
+    {entity:'lsk',createdDate:'2026-02-12',status:'Won',client:'LSK test client',no:'Q1',customerPo:'SEARCH-PO-1',awardedAmount:2100},
+    {entity:'sp',createdDate:'2025-01-12',status:'Won',client:'Other client',no:'Q1',customerPo:'SEARCH-PO-1',awardedAmount:500}
+  ];
+  app.get('/api/trading-analytics',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:register}));
   app.get('/api/store',(req,res)=>res.json({data:{}}));app.use(express.static(path.join(root,'public')));
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));const base='http://127.0.0.1:'+server.address().port;
   let browser;
@@ -46,7 +52,7 @@ const root=path.resolve(__dirname,'..');
     await page.waitForFunction(()=>document.getElementById('po-margin-review-count').textContent==='(866)');assert.ok(refreshes>=2);
     assert.notEqual(await page.locator('#po-margin-sales').innerText(),'—');assert.notEqual(await page.locator('#po-margin-cost').innerText(),'—');
     assert.equal(await page.locator('#po-margin-view').inputValue(),'provisional');
-    assert.match(await page.locator('#po-margin-status').innerText(),/278 Customer POs and 588 Supplier POs loaded from the CRM/);
+    assert.match(await page.locator('#po-margin-status').innerText(),/278 Customer PO and 588 financial Supplier PO observations/);
     assert.ok(Number((await page.locator('#po-margin-matched-count').innerText()).replace(/[()]/g,''))>0);
     assert.match(await page.locator('#po-margin-doughnut').innerText(),/Estimated Margin/);
     assert.equal(await page.locator('.po-margin-doughnut-cost').count(),1);
@@ -102,8 +108,15 @@ const root=path.resolve(__dirname,'..');
     const viewer=await browser.newContext();await viewer.addInitScript(()=>localStorage.setItem('lenog_session_email','viewer@example.com'));const viewerPage=await viewer.newPage();await viewerPage.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());await viewerPage.goto(base);const response=await viewerPage.request.get(base+'/api/trading-po-margin',{headers:{'X-User-Email':'viewer@example.com'}});assert.equal(response.status(),200);assert.equal((await response.json()).summary.salesMinor,50000);
     const denied=await viewerPage.request.post(base+'/api/trading-po-margin/review/preview',{headers:{'X-User-Email':'viewer@example.com'},data:{type:'customer',id:customer.id}});assert.equal(denied.status(),403);
     const finalState=await page.request.get(base+'/api/trading-po-margin',{headers:{'X-User-Email':'editor@example.com'}}).then(r=>r.json());
-    let chartState=structuredClone(finalState);
-    await page.route(base+'/api/trading-po-margin',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(chartState)}));
+    let chartState=structuredClone(finalState),holdLSK,requestHeld,failSP=false;
+    const trading=require('../public/trading-performance-model');
+    await page.route(url=>url.origin===base&&url.pathname==='/api/trading-po-margin',async route=>{
+      const query=Object.fromEntries(new URL(route.request().url()).searchParams);
+      if(query.entity==='sp'&&failSP)return route.fulfill({status:503,json:{error:'Synthetic margin request failed.'}});
+      const response=trading.scopeMargin(chartState,query);
+      if(query.entity==='lsk'&&holdLSK){requestHeld();await holdLSK;}
+      return route.fulfill({json:response});
+    });
     await page.locator('#po-margin-view').selectOption('provisional');
     await page.locator('#po-margin-customer').selectOption(customer.customer);
     await page.locator('#po-margin-po').selectOption(JSON.stringify([customer.entity,customer.customerPo.normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase()]));
@@ -121,10 +134,15 @@ const root=path.resolve(__dirname,'..');
     const cs=[{id:'c1',entity:'lsb',customer:'Estimate client',customerPo:'SEARCH-PO-1',quoteNo:'Q1',jobNo:'J1',sourceAmountDecimal:'1000'},
       {id:'c2',entity:'lsb',customer:'Estimate client',customerPo:'SEARCH-PO-2',quoteNo:'Q2',jobNo:'J2',sourceAmountDecimal:'100'},
       {id:'c3',entity:'lsb',customer:'Estimate client',customerPo:'SEARCH-UNMATCHED',quoteNo:'Q3',jobNo:'J3',sourceAmountDecimal:'900'},
-      {id:'c4',entity:'sp',customer:'Other client',customerPo:'SEARCH-PO-1',quoteNo:'Q1',jobNo:'J1',sourceAmountDecimal:'500'}].map(r=>({...r,type:'customer',sourceTag:r.id}));
-    const ss=[['s1','c1','200.25'],['s2','c1','99.75'],['s3','c2','100'],['s4','c4','100']].map(([id,cid,amount])=>{
+      {id:'c4',entity:'sp',customer:'Other client',customerPo:'SEARCH-PO-1',quoteNo:'Q1',jobNo:'J1',sourceAmountDecimal:'500'},
+      {id:'c5',entity:'lsk',customer:'LSK test client',customerPo:'SEARCH-PO-1',quoteNo:'Q1',jobNo:'J1',sourceAmountDecimal:'2000'}].map(r=>({
+      ...r,type:'customer',sourceTag:r.id,data:{sourceAwardedAmountMinor:Number(r.sourceAmountDecimal)*100,
+        createdDate:r.entity==='lsb'?'2026-01-12':r.entity==='lsk'?'2026-02-12':'2025-01-12'}
+    }));
+    const ss=[['s1','c1','200.25'],['s2','c1','99.75'],['s3','c2','100'],['s4','c4','100'],['s5','c5','750']].map(([id,cid,amount])=>{
       const c=cs.find(r=>r.id===cid);return {...c,id,type:'supplier',supplierPo:'SUPPLIER-'+id,sourceTag:id,sourceCurrency:'MYR',sourceAmountDecimal:amount};
     });
+    ss.push({...ss.at(-1),id:'s6',supplierPo:'SUPPLIER-ORPHAN',customerPo:'ORPHAN',quoteNo:'ORPHAN',jobNo:'ORPHAN',sourceAmountDecimal:'999'});
     chartState={...finalState,estimated:model.evaluateEstimated(cs,ss)};
     await page.evaluate(()=>window.loadTradingPOMargin());
     await page.locator('#po-margin-entity').selectOption('lsb');
@@ -148,9 +166,54 @@ const root=path.resolve(__dirname,'..');
     await page.locator('#po-margin-po').selectOption(JSON.stringify(['sp','SEARCH-PO-1']));
     assert.equal(await page.locator('#po-margin-sales').innerText(),'RM 500.00');
     await page.locator('#po-margin-entity').selectOption('all');
-    await page.locator('#po-margin-customer').selectOption('');
-    await page.locator('#po-margin-po').selectOption('');
-    assert.deepEqual(await page.locator('.po-margin-cards strong').allTextContents(),['RM 1,600.00','RM 500.00','RM 1,100.00','68.75%']);
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 3,600.00');
+    assert.deepEqual(await page.locator('.po-margin-cards strong').allTextContents(),['RM 3,600.00','RM 1,250.00','RM 2,350.00','65.28%']);
+
+    await page.locator('.t-efp[data-te=lsk]').click();
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 2,000.00');
+    assert.equal(await page.locator('#po-margin-entity').inputValue(),'lsk');
+    assert.equal(await page.locator('#t-kpis .val .t-kv').innerText(),'RM 2,100.00');
+    assert.equal(await page.locator('#po-margin-cost').innerText(),'RM 750.00');
+    assert.match(await page.locator('#po-margin-reconciliation-rows').innerText(),/Register awards less eligible Customer PO sales\s+—\s+RM 100.00/);
+    await page.locator('#t-year').selectOption('2026');
+    await page.locator('.t-mfp[data-tm=Feb]').click();
+    await page.waitForFunction(()=>document.getElementById('po-margin-cost').textContent==='RM 750.00');
+    assert.match(await page.locator('#po-margin-excluded').textContent(),/SUPPLIER-ORPHAN/);
+    assert.match(await page.locator('#po-margin-excluded').textContent(),/Unassigned to a reporting period/);
+    assert.deepEqual(await page.evaluate(()=>Chart.getChart('t-chart-value').data.labels),['Feb']);
+    await page.locator('.t-mfp[data-tm=Mar]').click();
+    await page.waitForFunction(()=>document.getElementById('po-margin-status').textContent.includes('No financial Customer PO'));
+    assert.deepEqual(await page.locator('#po-margin-po option').allTextContents(),['All Customer POs']);
+    assert.equal(await page.locator('#t-kpis .val .t-kv').innerText(),'—');
+    assert.equal(await page.locator('#t-donut-legend').textContent(),'');
+
+    await page.locator('#t-year').selectOption('all');
+    await page.locator('#po-margin-entity').selectOption('lsb');
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 1,100.00');
+    let release;
+    holdLSK=new Promise(resolve=>{release=resolve;});
+    const held=new Promise(resolve=>{requestHeld=resolve;});
+    await page.locator('#po-margin-entity').selectOption('lsk');
+    await held;
+    assert.equal(await page.locator('#po-margin-sales').innerText(),'—');
+    assert.equal(await page.locator('#po-margin-po').isDisabled(),true);
+    assert.equal(await page.locator('#po-margin-review-count').textContent(),'');
+    await page.locator('#po-margin-entity').selectOption('sp');
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 500.00');
+    const lateResponse=page.waitForResponse(r=>r.url().includes('/api/trading-po-margin?entity=lsk'));
+    release();holdLSK=null;await (await lateResponse).finished();
+    assert.equal(await page.locator('#po-margin-sales').innerText(),'RM 500.00');
+    assert.equal(await page.locator('#po-margin-entity').inputValue(),'sp');
+    failSP=true;
+    await page.locator('#po-margin-refresh').click();
+    await page.waitForFunction(()=>document.getElementById('po-margin-status').textContent==='Synthetic margin request failed.');
+    assert.equal(await page.locator('#po-margin-sales').innerText(),'—');
+    assert.equal(await page.locator('#po-margin-po').isDisabled(),true);
+    assert.equal(await page.locator('#po-margin-excluded-count').textContent(),'');
+    assert.equal(await page.locator('#po-margin-reconciliation').isHidden(),true);
+    failSP=false;
+    await page.locator('#po-margin-refresh').click();
+    await page.waitForFunction(()=>document.getElementById('po-margin-sales').textContent==='RM 500.00');
     chartState=finalState;await page.evaluate(()=>window.loadTradingPOMargin());
     assert.deepEqual(unrelated(),before);assert.deepEqual(errors,[]);
     console.log('PO margin browser workflow passed: full Customer/Supplier Excel imports (278 valid Customer rows; 2 pre-existing precision validation failures; 588 Supplier rows), automatic refresh, explicit review and links, multiple costs, cards/chart, entity/customer/Customer PO filters, new-cost invalidation/reconfirmation, reload persistence, mobile layout and permissions. Verified test example: MYR 500 sales, 189.90 cost, 310.10 profit, 62.02% margin. Original observations and RFx/RFQ data preserved.');

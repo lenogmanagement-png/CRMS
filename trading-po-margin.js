@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const model=require('./trading-po-margin-model');
+const {businessDate,scopeMargin}=require('./public/trading-performance-model');
 
 module.exports=function installTradingPOMargin(app,db,admin){
   // Review metadata is separate from immutable import observations.
@@ -19,7 +20,11 @@ module.exports=function installTradingPOMargin(app,db,admin){
   const {read,state}=require('./trading-po-margin-source')(db);
   const revision=()=>{const current=read();return model.hash([current.customers.map(r=>[r.id,r.sourceTag,r.review]),current.suppliers.map(r=>[r.id,r.sourceTag,r.review])]);};
   app.get('/api/trading-po-margin',admin.requirePerm('trading_performance','view'),(req,res)=>{
-    try{res.json(require('./public/trading-performance-model').scopeMargin(state(),req.query));}catch(error){res.status(400).json({error:error.message});}
+    try{
+      const full=state();
+      const periodYears=[...new Set(full.customerRecords.map(r=>businessDate(r.data?.createdDate)?.slice(0,4)).filter(Boolean))];
+      res.json({...scopeMargin(full,req.query),periodYears});
+    }catch(error){res.status(400).json({error:error.message});}
   });
   app.post('/api/trading-po-margin/review/value-preview',admin.requirePerm('trading_performance'),(req,res)=>{
     try{

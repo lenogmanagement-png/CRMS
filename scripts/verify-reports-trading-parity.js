@@ -20,17 +20,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
  for(const month of [1,8])for(const entity of ['all','lsb','lsk','sp']){
   console.log('Comparing dashboard and report:',month,entity);const monthName=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug'][month-1];await page.evaluate(({entity,monthName})=>{openTradingView();setTradingYear('2026');setTradingEntity(entity);setTradingMonth(monthName);},{entity,monthName});
   const direct=service.analyze({entity,year:'2026',month:monthName});
-  console.log('Expected value',direct.kpis.value);await page.waitForFunction(value=>document.querySelector('#t-kpis .t-kv')?.textContent===value,money(direct.kpis.value));
+  const hasAwards=direct.reconciliation.award.minor!=null;
+  console.log('Expected value',direct.kpis.value);await page.waitForFunction(value=>document.querySelector('#t-kpis .t-kv')?.textContent===value,hasAwards?money(direct.kpis.value):'—');
   const expectedMargin=trading.scopeMargin(margin,{entity,year:'2026',month:monthName}).estimated.summary;
   console.log('Expected margin',expectedMargin.marginMinor);await page.waitForFunction(expected=>document.getElementById('po-margin-rm').textContent===expected,expectedMargin.marginMinor==null?'—':money(expectedMargin.marginMinor/100));
   const dashboard=await page.locator('#t-kpis .t-kv').allTextContents();const dashboardCustomers=await page.locator('#t-client-table-body tr').evaluateAll(rows=>rows.slice(0,5).map(r=>[...r.cells].slice(1).map(c=>c.textContent.trim())));
   const periodComparison=await page.evaluate(({entity,monthName})=>getMoMData(entity,monthName,'2026'),{entity,monthName});
   await page.evaluate(()=>closeTradingView());await page.locator('[data-v="reports"]').click();await page.locator('#rep-type').selectOption('monthly');await page.locator('#rep-month').fill(`2026-${String(month).padStart(2,'0')}`);await page.locator('#rep-entity').selectOption(entity);
-  const response=page.waitForResponse(r=>r.url().endsWith('/api/reports/preview'));await page.locator('#rep-generate').click();const report=(await(await response).json()).snapshot;await page.waitForFunction(()=>document.getElementById('reports-app').getAttribute('aria-busy')!=='true');const cards=await page.locator('.rep-kpis .t-kv').allTextContents();
-  assert.equal(cards[0],dashboard[0]);assert.equal(cards[1],dashboard[1]);assert.equal(cards[2],dashboard[4]);assert.equal(report.kpis.grossMargin,expectedMargin.marginMinor==null?null:expectedMargin.marginMinor/100);assert.equal(report.kpis.marginPct,expectedMargin.marginPercent);
+  const response=page.waitForResponse(r=>r.url().endsWith('/api/reports/preview'));await page.locator('#rep-generate').click();const report=(await(await response).json()).snapshot.sections.trading;await page.waitForFunction(()=>document.getElementById('reports-app').getAttribute('aria-busy')!=='true');
+  const tradingCard=metric=>page.locator('#rep-section-trading [data-metric="'+metric+'"] .t-kv').textContent();
+  assert.deepEqual([await tradingCard('value'),await tradingCard('count'),await tradingCard('average')],[money(direct.kpis.value),direct.kpis.count.toLocaleString('en-MY'),money(direct.kpis.average)]);
+  assert.deepEqual([dashboard[0],dashboard[1],dashboard[4]],[hasAwards?money(direct.kpis.value):'—',String(direct.kpis.count),hasAwards?money(direct.kpis.average):'—']);
+  assert.equal(report.kpis.grossMargin,expectedMargin.marginMinor==null?null:expectedMargin.marginMinor/100);assert.equal(report.kpis.marginPct,expectedMargin.marginPercent);
   assert.equal(+report.comparison[0].previous.toFixed(2),+periodComparison.prev.val.toFixed(2));const previousMargin=trading.scopeMargin(margin,{entity,from:report.previousPeriod.start,to:report.previousPeriod.end}).estimated.summary;assert.equal(report.comparison.find(c=>c.metric==='grossMargin').previous,previousMargin.marginMinor==null?null:previousMargin.marginMinor/100);assert.equal(report.comparison.find(c=>c.metric==='marginPct').previous,previousMargin.marginPercent);for(const row of report.entities){const expected=trading.tradingTotals(direct.records.filter(r=>r.entity===row.entity));assert.equal(row.value,+(expected.value*1e6).toFixed(2));assert.equal(row.count,expected.won);assert.equal(row.contribution,report.kpis.value?row.value/report.kpis.value*100:0);}
   assert.deepEqual(report.customers.map(c=>[c.customer,money(c.value),String(c.count),c.contribution+'%']),direct.customers.slice(0,5).map(c=>[c.client,money(+(c.value*1e6).toFixed(2)),String(c.count),c.pct+'%']));
-  if(report.customers.length)assert.deepEqual(dashboardCustomers,report.customers.map(c=>[c.customer,money(c.value),String(c.count),c.contribution+'%']));
+  const valuedClients=new Set(direct.records.filter(r=>r.status==='Won'&&trading.awardValue(r)!=null).map(r=>r.client));
+  if(report.customers.length)assert.deepEqual(dashboardCustomers,report.customers.map(c=>[c.customer,valuedClients.has(c.customer)?money(c.value):'—',String(c.count),c.contribution+'%']));
   checks.push({period:report.period.label,entity,value:report.kpis.value,count:report.kpis.count,margin:report.kpis.grossMargin,marginPct:report.kpis.marginPct});
  }
  // Test both standardized halves and Malaysia final-day filtering on the real source.

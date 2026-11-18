@@ -10,7 +10,7 @@ module.exports=function createTradingAnalytics(db){
   function analyze(filters={}){
     const rows=trading.filterTradingRecords(records(),filters),margin=trading.scopeMargin(marginSource.state(),filters);
     const kpis=trading.tradingKpis(rows);
-    return {records:rows,kpis,customers:trading.computeClients(rows),margin};
+    return {records:rows,kpis,customers:trading.computeClients(rows),margin,reconciliation:trading.reconcileTrading(rows,margin)};
   }
   return {records,analyze,margin:()=>marginSource.state()};
 };

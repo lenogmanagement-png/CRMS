@@ -1,9 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
+const {norm,placeholder,poRefs}=require('./public/trading-performance-model');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const norm=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
-const placeholder=value=>['','TBC','IN PROGRESS','PENDING','N/A','NA','NONE','-'].includes(norm(value));
-const poRefs=value=>[...new Set(String(value??'').split(/\s*(?:[&,;]|\bAND\b)\s*/i).map(v=>norm(v).replace(/^PO\s+/, '')).filter(v=>!placeholder(v)))];
 const intersects=(a,b)=>a.some(v=>b.includes(v));
 const exclusions=new Set(['duplicate','cancelled','superseded']);
 const family=value=>norm(value).replace(/[-_]R\d+$/,'');

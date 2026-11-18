@@ -9,6 +9,7 @@ const { required, safeError } = require('./persistence-config');
 if (isMainThread) {
   const fs = require('node:fs/promises');
   const port = process.env.PORT || 5000;
+  const homepagePath = path.join(__dirname, 'public/index.html');
   let worker, backendPort, homepage, ready = false, stopping = false;
   let persisted = required();
   let persistence = { required: persisted, healthy: !persisted, status: persisted ? 'starting' : 'disabled', code: null };
@@ -37,7 +38,7 @@ if (isMainThread) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
     res.end(body);
   }
-  const listener = http.createServer((req, res) => {
+  const listener = http.createServer(async (req, res) => {
     const started = Date.now();
     const pathname = req.url.split('?')[0];
     // Do not log emails, record identifiers, query strings, or request bodies.
@@ -52,7 +53,20 @@ if (isMainThread) {
     const read = req.method === 'GET' || req.method === 'HEAD';
     const serving = available();
     if (read && pathname === '/') {
-      const body = serving ? homepage : Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
+      let body;
+      if (serving) {
+        try {
+          // Workspace assets are served from disk; use the same policy for HTML
+          // so preview edits don't mix an old page with newer scripts.
+          body = process.env.REPLIT_DEPLOYMENT ? homepage : await fs.readFile(homepagePath);
+        } catch (error) {
+          console.error('CRM homepage unavailable:', error.code);
+          res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '2' });
+          return res.end('LENOG CRM is temporarily unavailable. Please refresh in a moment.');
+        }
+      } else {
+        body = Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
+      }
       res.writeHead(200, {
         'Content-Type': serving ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
         'Content-Length': body.length,
@@ -103,7 +117,7 @@ if (isMainThread) {
   listener.on('error', fail);
   listener.listen(port, '0.0.0.0', () => {
     console.log(`LENOG CRM listening on port ${port} (starting up)`);
-    fs.readFile(path.join(__dirname, 'public/index.html')).then(buffer => {
+    fs.readFile(homepagePath).then(buffer => {
       homepage = buffer;
       announceReady();
     }, fail);

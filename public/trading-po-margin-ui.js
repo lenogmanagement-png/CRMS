@@ -5,7 +5,7 @@
   const decimalMinor=value=>{const n=BigInt(value),absolute=n<0n?-n:n;return (n<0n?'-':'')+(absolute/100n).toString()+'.'+(absolute%100n).toString().padStart(2,'0');};
   const money=value=>value==null?'—':'RM '+decimalMinor(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const canEdit=()=>!!window.lenogCanEdit?.('trading_performance');
-  let activeFilters={},data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
+  let activeFilters={},registerRows=[],data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
   async function api(path='',options={}){
     const response=await fetch('/api/trading-po-margin'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'PO margin request failed ('+response.status+').');return result;
@@ -19,7 +19,7 @@
   const sourceMoney=row=>row.type==='supplier'?String(row.sourceAmount??'Not supplied'):String(row.sourceAmount??'Not supplied')+' · currency unverified';
   function sourceCells(row){return '<td>'+esc(row.type==='customer'?'Customer':'Supplier')+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.supplier||'')+'</td><td>'+esc(row.type==='supplier'?row.supplierPo||'No Supplier PO':row.customerPo||'No Customer PO')+'<br>'+esc(row.jobNo||'')+'<br>'+esc(row.quoteNo||'')+'</td><td>'+esc(sourceMoney(row))+'</td>';}
   const provisional=()=>el('view').value==='provisional';
-  const viewLabel=()=>provisional()?'Estimated Margin · Provisional':'Estimated Margin · Verified';
+  const viewLabel=()=>provisional()?'Estimated Margin · Provisional':'Verified Margin';
   const normalize=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
   const poKey=row=>JSON.stringify([row.entity,normalize(row.customerPo)]);
   function poOptions(customers){
@@ -36,10 +36,11 @@
     const profit=sales==null?null:sales-cost,hasShares=sales>0&&profit>=0;
     const percent=sales>0?(profit/sales*100).toFixed(2)+'%':'—';
     const costShare=hasShares?cost/sales*100:0;
-    const title=viewLabel()+' · supplier costs versus estimated profit';
-    const status=sales==null?'No financially eligible groups for these filters. Review outstanding checks below.':profit<0?'Estimated loss: '+money(-profit)+'. Costs exceed sales; a costs/profit share cannot represent a loss.':sales===0?'Zero sales; margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
-    const segments=hasShares?'<circle class="po-margin-doughnut-cost" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+costShare+' '+(100-costShare)+'"><title>Supplier costs '+money(cost)+'</title></circle><circle class="po-margin-doughnut-profit" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+(100-costShare)+' '+costShare+'" stroke-dashoffset="'+(-costShare)+'"><title>Estimated profit '+money(profit)+'</title></circle>':'';
-    el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>Estimated '+(profit<0?'loss':'profit')+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
+    const basis=provisional()?'Estimated':'Verified',resultLabel=basis+(profit<0?' loss':' profit');
+    const title=viewLabel()+' · supplier costs versus gross profit';
+    const status=sales==null?'No financially eligible groups for these filters.':profit<0?resultLabel+': '+money(-profit)+'. Costs exceed sales.':sales===0?'Zero sales. Margin percentage is unavailable.':'Eligible sales '+money(sales)+' · gross margin '+percent;
+    const segments=hasShares?'<circle class="po-margin-doughnut-cost" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+costShare+' '+(100-costShare)+'"><title>Supplier costs '+money(cost)+'</title></circle><circle class="po-margin-doughnut-profit" pathLength="100" cx="60" cy="60" r="43" stroke-dasharray="'+(100-costShare)+' '+costShare+'" stroke-dashoffset="'+(-costShare)+'"><title>'+resultLabel+' '+money(profit)+'</title></circle>':'';
+    el('doughnut').innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="'+esc(title+'. '+status)+'"><circle class="po-margin-doughnut-track" cx="60" cy="60" r="43"/>'+segments+'<text x="60" y="64" text-anchor="middle">'+(sales==null?'—':profit<0?'Loss':percent)+'</text></svg><div><strong>'+esc(title)+'</strong><div class="po-margin-doughnut-legend"><span><i class="po-margin-cost-key"></i>Supplier costs <b>'+money(cost)+'</b></span><span><i class="po-margin-profit-key"></i>'+resultLabel+' <b>'+money(profit<0?-profit:profit)+'</b></span></div><p>'+esc(status)+'</p></div>';
   }
   function renderFinancialChecks(groups){
     el('financial-audit').hidden=false;
@@ -56,11 +57,47 @@
     el('financial-checks').innerHTML=checks.size?[...checks.values()].map(c=>'<tr><td>'+esc(c.label)+'</td><td>'+c.groups+' of '+groups.length+'</td><td>'+esc(c.required)+'</td></tr>').join(''):'<tr><td colspan="3">'+(groups.length?'Financial checks are resolved. Any remaining reference, revision or allocation conflicts are listed against the POs below.':'No reference-matched groups for these filters.')+'</td></tr>';
   }
   function clearTotals(){renderDoughnut();for(const id of ['sales','cost','rm','percent'])el(id).textContent='—';el('chart-empty').textContent='No eligible values are available for '+viewLabel()+'.';el('chart-empty').setAttribute('aria-label','No eligible values are available for '+viewLabel()+'.');}
+  function setFilterOptionsDisabled(disabled){
+    for(const id of ['customer','po','po-search'])el(id).disabled=disabled;
+  }
+  function clearView(message){
+    clearTotals();
+    for(const id of ['financial-audit','reconciliation'])el(id).hidden=true;
+    for(const id of ['review-records','review-count','matched','matched-count','excluded','excluded-count','duplicates','financial-checks','reconciliation-rows'])el(id).textContent='';
+    options('customer',[],'All customers');el('po-search').value='';poOptions([]);
+    setFilterOptionsDisabled(true);
+    el('chart-empty').textContent=message;el('chart-empty').setAttribute('aria-label',message);
+    el('doughnut').textContent=message;
+    el('status').textContent=message;
+  }
+  function renderReconciliation(){
+    const r=TradingPerformance.reconcileTrading(registerRows,data,provisional());
+    const show=(label,group)=>[label,group.count,group.minor];
+    const rows=[
+      show('Trading register awards',r.award),
+      ['Eligible Customer PO sales · '+viewLabel(),r.eligibleStored.count,r.eligibleMinor],
+      ['Register awards less eligible Customer PO sales',null,r.differenceMinor],
+      ['Won register records with missing awarded amounts',r.missingAwards,null],
+      show('Won register records without a unique Customer PO reference match',r.withoutUniqueLink),
+      show('Of those, register records without PO, job or quote references',r.withoutReferences),
+      show('Stored Customer PO observations · source amounts',r.customerStored),
+      show('Of those, Customer POs without a unique won register match',r.withoutRegisterLink),
+      show('Stored amount on eligible Customer POs',r.eligibleStored),
+      show('Reference-matched Customer POs excluded from this margin view',r.matchedExcluded),
+      show('Customer POs without a reliable Supplier PO match',r.unmatched),
+      ...(r.customerStored.missing?[['Customer PO observations with missing source amounts',r.customerStored.missing,null]]:[]),
+      ...(r.adjustmentMinor?[['Reporting adjustment to eligible source amounts',null,r.adjustmentMinor]]:[])
+    ];
+    el('reconciliation-rows').innerHTML=rows.map(([label,count,minor])=>'<tr><td>'+esc(label)+'</td><td>'+(count??'—')+'</td><td>'+money(minor)+'</td></tr>').join('');
+    el('reconciliation').hidden=false;
+  }
   function render(){
-    if(!data){clearTotals();el('financial-audit').hidden=true;return;}
+    if(!data)return;
     const view=provisional()?data.estimated:data;
     el('view-label').textContent=viewLabel()+(provisional()?' · MYR stored amounts; tax basis unconfirmed':' · MYR excluding identified SST');
-    const entity=el('entity').value,allCustomers=view.customerRecords.filter(row=>entity==='all'||row.entity===entity),allSuppliers=view.supplierRecords.filter(row=>entity==='all'||row.entity===entity);
+    el('profit-label').textContent=provisional()?'Estimated Gross Profit':'Verified Gross Profit';
+    el('percent-label').textContent=provisional()?'Estimated Margin %':'Verified Margin %';
+    const {customerRecords:allCustomers,supplierRecords:allSuppliers}=view;
     options('customer',[...allCustomers,...allSuppliers].map(row=>row.customer),'All customers');
     const customer=el('customer').value;
     poOptions(allCustomers.filter(row=>!customer||row.customer===customer));
@@ -68,7 +105,11 @@
     const customers=allCustomers.filter(row=>(!customer||row.customer===customer)&&(!po||poKey(row)===po)),ids=new Set(customers.map(row=>row.id));
     const comparison=view.comparison.filter(row=>ids.has(row.customerId));
     const linkedSuppliers=new Set(comparison.flatMap(row=>row.supplierCosts.map(cost=>cost.supplierId)));
-    const suppliers=allSuppliers.filter(row=>linkedSuppliers.has(row.id)||((!customer||row.customer===customer||row.candidates.some(c=>ids.has(c.id)))&&(!po||row.candidates.some(c=>ids.has(c.id)))));
+    const suppliers=allSuppliers.filter(row=>{
+      if(linkedSuppliers.has(row.id))return true;
+      const candidate=(row.candidates||[]).some(c=>ids.has(c.id));
+      return (!customer||row.customer===customer||candidate)&&(!po||candidate);
+    });
     if(comparison.length){
       const sales=comparison.reduce((n,row)=>n+row.salesMinor,0),cost=comparison.reduce((n,row)=>n+row.costMinor,0),profit=sales-cost;
       renderDoughnut(sales,cost);
@@ -84,23 +125,50 @@
     el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'<br><strong>'+esc(row.verification||(provisional()?'Provisional':'Verified'))+'</strong>'+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
     const all=[...customers,...suppliers];
     el('review-count').textContent='('+all.length+')';
-    el('review-records').innerHTML=all.length?all.map(row=>'<tr>'+sourceCells(row)+'<td>'+esc(row.review?row.review.valid?row.review.decision:'Stale review':provisional()?'Provisional stored amount':'Unverified')+(row.eligible?' · included':' · excluded')+'</td><td><button class="ten-act-btn'+(canEdit()?'':'')+'" data-margin-review="'+row.type+'|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>').join(''):'<tr><td colspan="7">Upload Customer and Supplier PO masterlists to start verification.</td></tr>';
-    const excluded=all.filter(row=>row.reasons.length);
+    el('review-records').innerHTML=all.length?all.map(row=>{
+      const included=row.type==='supplier'?linkedSuppliers.has(row.id):row.eligible;
+      const review=row.review?row.review.valid?row.review.decision:'Stale review':provisional()?'Provisional stored amount':'Unverified';
+      return '<tr>'+sourceCells(row)+'<td>'+esc(review)+(included?' · included':' · excluded')+'</td><td><button class="ten-act-btn" data-margin-review="'+row.type+'|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>';
+    }).join(''):'<tr><td colspan="7">No financial PO observations for these filters.</td></tr>';
+    const excluded=all.filter(row=>row.reasons.length||row.periodUnassigned);
     el('excluded-count').textContent='('+excluded.length+')';
-    el('excluded').innerHTML=excluded.length?excluded.map(row=>'<tr>'+sourceCells(row)+'<td>'+row.reasons.map(esc).join('<br>')+'</td></tr>').join(''):'<tr><td colspan="6">No excluded observations for these filters.</td></tr>';
+    el('excluded').innerHTML=excluded.length?excluded.map(row=>'<tr>'+sourceCells(row)+'<td>'+[...row.reasons,...(row.periodUnassigned?['Unassigned to a reporting period. No dated Customer PO candidate.']:[])].map(esc).join('<br>')+'</td></tr>').join(''):'<tr><td colspan="6">No excluded observations for these filters.</td></tr>';
     const importNotices=[...data.duplicateImports.map(i=>i.count+' exact duplicate rows skipped in '+i.type+' import '+i.filename),...(data.importWarnings||[]).map(i=>i.invalid+' invalid source rows were not stored or included in '+i.type+' import '+i.filename)];
-    el('duplicates').textContent=importNotices.length?importNotices.join(' · '):'Importers prevent exact duplicate observations from being stored twice.';
-    el('status').textContent=provisional()?view.counts.customers+' Customer POs and '+view.counts.suppliers+' Supplier POs loaded from the CRM. '+displayed.length+' reliably matched groups for these filters; '+comparison.length+' eligible for Estimated Margin. '+(customers.length-comparison.length)+' Customer PO observations excluded / unmatched or ambiguous. Overall margin is weighted: total estimated profit ÷ total eligible sales. Provisional amounts assume the Customer import MYR default and whole PO values; tax, final status and cost completeness are unconfirmed. Revisions, overlapping totals, ambiguous links and unknown/foreign currency without verified conversion are excluded. Missing costs are never zero.':comparison.length?comparison.length+' verified matched sales groups. Totals include only confirmed MYR net values and explicit cost allocations; overall margin uses aggregate totals.':
-      data.sources.customer==='missing'||data.sources.supplier==='missing'?'Customer and Supplier masterlists are required. Unmatched or unverified values remain excluded.':'No verified matched groups for these filters. Review values, status, currency, SST, references and allocations to include eligible comparisons.';
+    el('duplicates').textContent=importNotices.length?'Import notices across all entities · '+importNotices.join(' · '):'';
+    const unassigned=suppliers.filter(row=>row.periodUnassigned).length;
+    const coverage=customers.length+' Customer PO and '+suppliers.length+' financial Supplier PO observations for these filters. ';
+    const availability=[
+      !allCustomers.length?'No financial Customer PO observations in scope.':'',
+      !allSuppliers.length?'No financial Supplier PO observations in scope.':'',
+      unassigned?unassigned+' Supplier POs are unassigned to a reporting period and listed for reconciliation.':''
+    ].filter(Boolean).join(' ');
+    const eligibility=provisional()
+      ?displayed.length+' reliably matched groups. '+comparison.length+' eligible for Estimated Margin. Provisional reporting uses stored MYR amounts and whole PO values where financial reviews are pending. Tax, final status and cost completeness may be unconfirmed.'
+      :comparison.length+' verified matched groups. Verified totals use confirmed net MYR values and explicit allocations.';
+    el('status').textContent=[coverage.trim(),availability,eligibility,(customers.length-comparison.length)+' Customer PO observations excluded or awaiting reconciliation.'].filter(Boolean).join(' ');
   }
-  window.loadTradingPOMargin=async function(entity,filters){
-    if(filters)activeFilters={...filters};
+  window.loadTradingPOMargin=async function(entity,filters,rows){
     if(!window.lenogCanView?.('trading_performance'))return;
-    if(['all','lsb','lsk','sp'].includes(entity))el('entity').value=entity;
+    const next={...(filters||activeFilters),entity:entity??activeFilters.entity};
+    const query=scopeQuery(next);
+    const changed=query!==scopeQuery(activeFilters);
+    activeFilters=next;
+    if(rows)registerRows=rows;
+    el('entity').value=activeFilters.entity||'all';
+    if(changed||!data){data=null;clearView('Loading PO records for the selected filters…');}
     const own=++generation;
-    try{const result=await api('?'+new URLSearchParams(activeFilters));if(own!==generation)return;data=result;render();}
-    catch(error){if(own!==generation)return;data=null;clearTotals();el('financial-audit').hidden=true;el('status').textContent=error.message;el('review-records').innerHTML='<tr><td colspan="7">'+esc(error.message)+'</td></tr>';el('excluded').innerHTML='';el('matched').innerHTML='';}
+    try{
+      const result=await api(query);
+      if(own!==generation)return;
+      data=result;
+      if(result.periodYears)window.renderTradingYearOptions(result.periodYears);
+      render();renderReconciliation();setFilterOptionsDisabled(false);
+    }catch(error){if(own===generation){data=null;clearView(error.message);}}
   };
+  function scopeQuery(filters){
+    const query=new URLSearchParams(Object.entries(filters).filter(([,value])=>value&&value!=='all')).toString();
+    return query?'?'+query:'';
+  }
   function invalidate(){
     const old=reviewToken;reviewToken=null;reviewGeneration++;el('review-confirm-wrap').hidden=true;el('review-output').hidden=true;el('review-confirm-check').checked=false;el('review-save').disabled=true;
     el('value-estimate').textContent='';
@@ -171,11 +239,13 @@
   }
   async function saveReview(){
     if(busy||!reviewToken||!canEdit()||!el('review-confirm-check').checked)return;lock(true);el('review-error').textContent='';
-    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=TradingPerformance.scopeMargin(result,activeFilters);render();el('review-dialog').close();}
+    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=TradingPerformance.scopeMargin(result,activeFilters);render();renderReconciliation();setFilterOptionsDisabled(false);el('review-dialog').close();}
     catch(error){el('review-error').textContent=error.message;}
     finally{lock(false);}
   }
-  ['view','entity','customer','po'].forEach(id=>el(id).addEventListener('change',render));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
+  el('entity').addEventListener('change',()=>window.setTradingEntity(el('entity').value));
+  el('view').addEventListener('change',()=>{render();if(data)renderReconciliation();});
+  ['customer','po'].forEach(id=>el(id).addEventListener('change',render));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
   el('review-records').addEventListener('click',event=>{const button=event.target.closest('[data-margin-review]');if(button&&!busy){const [type,id]=button.dataset.marginReview.split('|');openReview(type,id);}});
   el('review-form').addEventListener('submit',previewReview);el('review-save').addEventListener('click',saveReview);
     el('review-form').addEventListener('input',event=>{if(event.target.id==='po-margin-review-confirm-check'){el('review-save').disabled=busy||!reviewToken||!event.target.checked;return;}if(!busy){invalidate();if(event.target.id==='po-margin-po-refs')bundleFields();visibility();}});

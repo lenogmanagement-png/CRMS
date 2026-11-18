@@ -26,3 +26,9 @@ Do not start a second CRM server on the managed workflow's port for manual verif
 **Why:** A separate coding session repeatedly launched the production entry point through `npm start` on port 5000 while the workflow used the development entry point. The separate server served healthy responses but blocked the workflow with `EADDRINUSE`. This explains some, not all, observed failures.
 
 **How to apply:** Inspect the listener's command and parent before treating a healthy response as proof that the managed workflow is running. Use the existing workflow for preview checks, or an isolated temporary port and database for entry-point tests. A competing launch may return if another session is still starting it.
+
+Serve workspace HTML and its JavaScript from the same revision. Do not cache the workspace homepage at startup while serving scripts from disk.
+
+**Why:** Trading Performance crashed when a new script expected reconciliation markup missing from the old homepage, even though the server was ready.
+
+**How to apply:** When a browser error references a missing element that exists on disk, compare the served HTML and JavaScript with the workspace files before editing the UI.

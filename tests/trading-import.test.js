@@ -145,6 +145,8 @@ test('January month comparison uses December from the previous year and awarded 
   assert.equal(comparison.prev.val,100.25);
   assert.equal(comparison.curLabel,'Jan 2027');
   assert.equal(comparison.prevLabel,'Dec 2026');
+  assert.equal(comparison.prev.hasAwards,true);
+  assert.equal(context.monthComparison('lsk','Jan','2027').cur.hasAwards,false);
 });
 test('table search matches quote details, displayed dates, and formatted amounts', () => {
   const data=[

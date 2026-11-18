@@ -52,6 +52,79 @@ async function basic(f,suppliers=[{Amount:'MYR 100.00'},{Amount:'MYR 200.00'}]){
   const c=await f.importCustomer([{}]),s=await f.importSupplier(suppliers);return {c:c.records[0].id,s:s.records.map(row=>row.id)};
 }
 
+test('entity and period scope agree with trading reconciliation and retain unmatched supplier observations',async t=>{
+  const f=await fixture(t),analytics=require('../trading-analytics')(f.db);
+  const entries=[
+    {entity:'lsb',date:'2026-01-10',sales:1000,cost:300},
+    {entity:'lsk',date:'2026-02-10',sales:2000,cost:750},
+    {entity:'sp',date:'2025-01-10',sales:500,cost:125}
+  ];
+  const register=entries.map(({entity,date,sales})=>({entity,createdDate:date,status:'Won',client:'Customer A',no:'Q-1',jobNo:'JOB-1',customerPo:'CPO-1',awardedAmount:sales}));
+  register.push(
+    {entity:'lsk',month:'Feb',status:'Won',client:'Legacy',value:.0001},
+    {entity:'lsk',createdDate:'2026-02-11',status:'Won',client:'Missing award',no:'RFx-MISSING',quotationAmount:400},
+    {entity:'lsk',createdDate:'2026-02-12',status:'Won',client:'Conflicting reference',no:'Q-2',customerPo:'CPO-CONFLICT',awardedAmount:25}
+  );
+  f.db.prepare("UPDATE kv_store SET value=? WHERE key='lenog_crm_trading'").run(JSON.stringify(register));
+  const reviews=[];
+  for(const {entity,date,sales,cost} of entries){
+    const c=await f.importCustomer([{'Created Date':date,'Awarded Amount':String(sales)}],entity);
+    const s=await f.importSupplier([{Amount:'MYR '+cost}],entity);
+    reviews.push([c.records.find(r=>r.entity===entity).id,s.records.find(r=>r.entity===entity).id]);
+  }
+  await f.importCustomer([
+    {'Customer PO':'CPO-2','Quote No.':'Q-2','Job No.':'J-2','Created Date':'2026-02-13','Awarded Amount':'80'},
+    {'Customer PO':'CPO-3','Quote No.':'Q-3','Job No.':'J-3','Created Date':'2026-03-13','Awarded Amount':'50'}
+  ],'lsk');
+  await f.importSupplier([
+    {'PO No.':'ORPHAN','RFx No.':'OTHER','Customer PO No.':'OTHER',Amount:'MYR 999'},
+    {'PO No.':'MARCH','RFx No.':'Q-3','Customer PO No.':'CPO-3',Amount:'MYR 10'}
+  ],'lsk');
+  const baseline=f.snapshot();
+  for(const [index,{entity,date,sales,cost}] of entries.entries()){
+    const query={entity,year:date.slice(0,4),month:date.slice(5,7)};
+    const path='/api/trading-po-margin?'+new URLSearchParams(query);
+    const response=await f.request(path);
+    assert.equal(response.status,200);
+    const view=response.data;
+    const report=analytics.analyze(query);
+    assert.deepEqual([...view.periodYears].sort(),['2025','2026']);
+    assert.deepEqual(view.estimated.summary,report.margin.estimated.summary);
+    assert.deepEqual(view.estimated.summary,{salesMinor:sales*100,costMinor:cost*100,marginMinor:(sales-cost)*100,marginPercent:(sales-cost)*100/sales});
+    assert.ok(view.estimated.customerRecords.every(r=>r.entity===entity));
+    assert.ok(view.estimated.supplierRecords.every(r=>r.entity===entity));
+    assert.equal(view.calculationReady,false);
+    if(entity==='lsk'){
+      assert.deepEqual(view.estimated.supplierRecords.map(r=>r.supplierPo).sort(),['ORPHAN','SPO-1']);
+      assert.equal(view.estimated.excludedSupplierRecords.find(r=>r.supplierPo==='ORPHAN').periodUnassigned,true);
+      const entityOnly=(await f.request('/api/trading-po-margin?entity=lsk')).data;
+      assert.deepEqual(entityOnly.estimated.supplierRecords.map(r=>r.supplierPo).sort(),['MARCH','ORPHAN','SPO-1']);
+      assert.equal(report.kpis.value,2125);
+      assert.deepEqual(report.reconciliation.award,{count:4,minor:212500});
+      assert.deepEqual(report.reconciliation.withoutUniqueLink,{count:3,minor:12500});
+      assert.deepEqual(report.reconciliation.unmatched,{count:1,minor:8000,missing:0});
+      assert.equal(report.reconciliation.missingAwards,1);
+      assert.equal(report.reconciliation.differenceMinor,12500);
+    }else{
+      assert.equal(report.kpis.value,sales);
+      assert.deepEqual(report.reconciliation.customerStored,{count:1,minor:sales*100,missing:0});
+    }
+    const [customerId,supplierId]=reviews[index];
+    await f.verifyCustomer(customerId);
+    await f.verifySupplier(supplierId,customerId);
+    const verified=(await f.request(path)).data;
+    assert.equal(verified.calculationReady,true);
+    assert.deepEqual(verified.summary,view.estimated.summary);
+  }
+  const empty=(await f.request('/api/trading-po-margin?entity=sp&year=2026&month=Jan')).data;
+  assert.deepEqual(empty.customerRecords,[]);
+  assert.deepEqual(empty.supplierRecords,[]);
+  assert.equal(empty.calculationReady,false);
+  assert.equal(empty.summary.salesMinor,null);
+  assert.equal(empty.estimated.summary.costMinor,null);
+  assert.deepEqual(f.snapshot(),baseline);
+});
+
 test('imported records stay unverified; multiple confirmed supplier costs update sales/profit/margin without mutating originals',async t=>{
   const f=await fixture(t),ids=await basic(f),before=f.snapshot();let state=await f.read();assert.equal(state.calculationReady,false);assert.equal(state.summary.salesMinor,null);assert.equal(state.supplierRecords[0].candidates.length,1);
   await f.verifyCustomer(ids.c);state=await f.verifySupplier(ids.s[0],ids.c);assert.equal(state.summary.salesMinor,null);

@@ -46,8 +46,26 @@ async function fixture(t, { restore, server, entrypoint = 'start.js', env = {} }
   async function request(url, options = {}) {
     return fetch('http://127.0.0.1:' + port + url, { ...options, signal: AbortSignal.timeout(1500) });
   }
-  return { child, waitOutput, request, exited, output: () => output };
+  return { child, waitOutput, request, exited, directory, output: () => output };
 }
+
+test('workspace homepage edits are served without restarting CRM', { timeout: 15000 }, async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>res.end('ok');`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  assert.match(await (await f.request('/')).text(), /LENOG fixture/);
+  const homepage = path.join(f.directory, 'public/index.html');
+  fs.writeFileSync(homepage, '<html><body id="po-margin-reconciliation">Updated fixture</body></html>');
+  const updated = await f.request('/');
+  assert.equal(updated.status, 200);
+  assert.equal(updated.headers.get('cache-control'), 'no-store');
+  assert.match(await updated.text(), /id="po-margin-reconciliation"/);
+  fs.unlinkSync(homepage);
+  assert.equal((await f.request('/')).status, 503);
+  assert.equal((await f.request('/api/health')).status, 200);
+});
 
 const slowServer = `
 console.log('Fixture synchronous initialization started');

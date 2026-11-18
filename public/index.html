@@ -1538,12 +1538,18 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <p class="cpo-note">Counts overlap because a group may need several checks. The matched groups and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
       </details>
       <div class="po-margin-cards">
-        <div class="po-margin-card"><span>Total Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
+        <div class="po-margin-card"><span>Eligible Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
         <div class="po-margin-card"><span>Total Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
-        <div class="po-margin-card"><span>Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
-        <div class="po-margin-card"><span>Estimated Margin %</span><strong id="po-margin-percent">—</strong></div>
+        <div class="po-margin-card"><span id="po-margin-profit-label">Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
+        <div class="po-margin-card"><span id="po-margin-percent-label">Estimated Margin %</span><strong id="po-margin-percent">—</strong></div>
       </div>
       <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Retrieving stored PO records…</div>
+      <details class="po-margin-financial-audit" id="po-margin-reconciliation" hidden open>
+        <summary>Trading value reconciliation</summary>
+        <p class="cpo-note">Uses the shared entity, year and month filters. Customer and PO selections refine the margin cards and review tables. Register awards and stored Customer PO amounts come from separate sources.</p>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Measure</th><th>Records</th><th>Amount (RM)</th></tr></thead><tbody id="po-margin-reconciliation-rows"></tbody></table></div>
+        <p class="cpo-note">Register reference checks explain source coverage. Supplier costs enter margin through the PO matching and financial eligibility rules.</p>
+      </details>
       <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>
       <details style="padding:0 14px 12px;"><summary>Matched groups <span id="po-margin-matched-count"></span></summary>
         <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer / Job</th><th>Customer PO / Quote</th><th>Sales (MYR)</th><th>Costs (MYR)</th><th>Gross profit</th><th>Margin %</th><th>Supplier POs</th></tr></thead><tbody id="po-margin-matched"></tbody></table></div>
@@ -3268,6 +3274,7 @@ function renderTenderWinCharts(entity,counts){
 
 // ── TRADING OVERLAY ──────────────────────────────────────────────
 let tradingEntity='all';let tradingMonth='all';let tradingYear='all';let tradingChart=null;let tradingValChart=null;let clientDonut=null;
+let tradingPOYears=[];
 const CLIENT_COLORS=['#03715A','#03B08C','#6DC6B0','#95d4c6','#b5e5db','#cfeee8'];
 const MONTH_NORM={january:'Jan',february:'Feb',march:'Mar',april:'Apr',may:'May',june:'Jun',july:'Jul',august:'Aug',september:'Sep',october:'Oct',november:'Nov',december:'Dec'};
 function normaliseMonth(raw){const k=String(raw||'').trim().toLowerCase();return MONTH_NORM[k]||String(raw).trim();}
@@ -3303,18 +3310,28 @@ function setTradingEntity(e){
   document.querySelectorAll('.t-efp[data-te]').forEach(el=>{const a=el.dataset.te===e;el.classList.toggle('active',a);el.classList.toggle('te-all',a&&e==='all');if(a&&e!=='all'){const cfg={lsb:['#03715A','#fff'],lsk:['#03B08C','#fff'],sp:['#6DC6B0','#03715A']};const[bg,col]=cfg[e]||['#03715A','#fff'];el.style.background=bg;el.style.color=col;el.style.borderColor=bg;}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
   renderTradingView(e);
 }
+function renderTradingYearOptions(poYears=tradingPOYears){
+  tradingPOYears=poYears;
+  const select=document.getElementById('t-year');
+  const years=[...new Set([...TDEALS.map(d=>String(tradingDealYear(d))),...tradingPOYears])].sort((a,b)=>b-a);
+  select.innerHTML='<option value="all">All years</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join('');
+  select.value=tradingYear;
+}
 function renderTradingView(entity){
   if(window.loadCustomerPORecords)window.loadCustomerPORecords();
   closeTradingQuoteFilter();
-  entity=entity||'all';const deals=tradingDealsForYear(filteredDeals(entity),tradingYear);const md=computeMonthly(deals);
-  const yearSelect=document.getElementById('t-year');
-  if(yearSelect){const years=[...new Set(TDEALS.map(tradingDealYear))].sort((a,b)=>b-a);yearSelect.innerHTML='<option value="all">All years</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join('');yearSelect.value=tradingYear;}
-  // Keep an explicitly selected month when an entity has no activity in it.
+  entity=entity||'all';
+  const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
+  const md=computeMonthly(kpiDeals);
+  const awarded=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)!=null);
+  const valuedMonths=new Set(awarded.map(TradingPerformance.tradingMonthOf));
+  const valuedClients=new Set(awarded.map(d=>d.client));
+  md.value=md.value.map((value,i)=>valuedMonths.has(md.months[i])?value:null);
+  renderTradingYearOptions();
   const winRates=md.months.map((_,i)=>{const w=md.won[i],l=md.lost[i];return w+l>0?Math.round((w/(w+l))*100):0;});
   const pillsWrap=document.getElementById('t-month-pills');
-  if(pillsWrap)pillsWrap.innerHTML=[`<div class="t-mfp${tradingMonth==='all'?' active':''}" data-tm="all" style="${tradingMonth==='all'?'background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);':''}" onclick="setTradingMonth('all')">All months</div>`].concat(md.months.map(m=>`<div class="t-mfp${tradingMonth===m?' active':''}" data-tm="${m}" style="${tradingMonth===m?'background:var(--brand-primary);color:#fff;border-color:var(--brand-primary);':''}" onclick="setTradingMonth('${m}')">${m}</div>`)).join('');
-  const kpiDeals=TradingPerformance.filterTradingRecords(deals,{month:tradingMonth});
-  if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity,{year:tradingYear,month:tradingMonth});
+  if(pillsWrap)pillsWrap.innerHTML=[`<div class="t-mfp${tradingMonth==='all'?' active':''}" data-tm="all" style="${tradingMonth==='all'?'background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);':''}" onclick="setTradingMonth('all')">All months</div>`].concat(TradingPerformance.monthOrder.map(m=>`<div class="t-mfp${tradingMonth===m?' active':''}" data-tm="${m}" style="${tradingMonth===m?'background:var(--brand-primary);color:#fff;border-color:var(--brand-primary);':''}" onclick="setTradingMonth('${m}')">${m}</div>`)).join('');
+  if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity,{year:tradingYear,month:tradingMonth},kpiDeals);
   const clients=computeClients(kpiDeals);const tot=tradingTotals(kpiDeals);
   renderTradingQuotes(kpiDeals);
   const avgDeal=TradingPerformance.tradingKpis(kpiDeals).average/1e6;const topClient=clients.length>0?clients[0].client.split(' ').slice(0,2).join(' '):'—';
@@ -3323,14 +3340,14 @@ function renderTradingView(entity){
   const yearLabel=tradingYear==='all'?'All years':tradingYear;
   const monLabel=(tradingMonth==='all'?'All months':tradingMonth)+' · '+yearLabel;
   const el=document.getElementById('t-section-label');if(el)el.textContent=entLabel+' — '+monLabel;
-  document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">RM ${(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</div><div class="t-ks">Awarded PO value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">RM ${(parseFloat(avgDeal)*1e6||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
-  document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">RM ${(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
+  document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">${valuedMonths.size?"RM "+(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Register awarded value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">${valuedMonths.size?"RM "+(avgDeal*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
+  document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">${md.value[i]==null?'—':"RM "+(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
   const cTitle=document.getElementById('t-client-section-title');if(cTitle)cTitle.textContent=tradingMonth==='all'?'Top trading clients / end users':`Top trading clients / end users — ${monLabel}`;
-  document.getElementById('t-client-table-body').innerHTML=clients.length?clients.map((c,i)=>`<tr><td><span class="t-rank-badge" style="background:${CLIENT_COLORS[i]||'#ccc'};color:${i<3?'#fff':'#03715A'};">${i+1}</span></td><td><div style="font-weight:500;">${c.client}</div></td><td style="font-weight:500;white-space:nowrap;">RM ${(c.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td style="color:var(--brand-primary);font-weight:500;">${c.count}</td><td><div class="t-pct-bar-wrap"><div class="t-pct-track"><div class="t-pct-fill" style="width:${c.pct}%;background:${CLIENT_COLORS[i]||'#ccc'};"></div></div><span style="font-size:11px;font-weight:600;color:var(--brand-dark);width:38px;text-align:right;">${c.pct}%</span></div></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--c-text-tertiary);padding:20px;">No won deals for the selected filter.</td></tr>`;
+  document.getElementById('t-client-table-body').innerHTML=clients.length?clients.map((c,i)=>`<tr><td><span class="t-rank-badge" style="background:${CLIENT_COLORS[i]||'#ccc'};color:${i<3?'#fff':'#03715A'};">${i+1}</span></td><td><div style="font-weight:500;">${c.client}</div></td><td style="font-weight:500;white-space:nowrap;">${valuedClients.has(c.client)?"RM "+(c.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</td><td style="color:var(--brand-primary);font-weight:500;">${c.count}</td><td><div class="t-pct-bar-wrap"><div class="t-pct-track"><div class="t-pct-fill" style="width:${c.pct}%;background:${CLIENT_COLORS[i]||'#ccc'};"></div></div><span style="font-size:11px;font-weight:600;color:var(--brand-dark);width:38px;text-align:right;">${c.pct}%</span></div></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--c-text-tertiary);padding:20px;">No won deals for the selected filter.</td></tr>`;
   // Render month-over-month panel
   const momWrap=document.getElementById('t-mom-wrap');
   if(momWrap) momWrap.innerHTML=renderMoMPanel(entity,tradingMonth,tradingYear);
-  renderTradingCharts(md,winRates,tradingMonth);renderClientDonut(clients);
+  renderTradingCharts(md,winRates,tradingMonth);renderClientDonut(clients.filter(c=>valuedClients.has(c.client)));
 }
 function renderTradingCharts(md,winRates,selectedMonth){
   if(tradingChart){tradingChart.destroy();tradingChart=null;}if(tradingValChart){tradingValChart.destroy();tradingValChart=null;}
@@ -3349,11 +3366,11 @@ function renderClientDonut(clients){
   if(clientDonut){clientDonut.destroy();clientDonut=null;}
   const font="'DM Sans',sans-serif";const labels=clients.map(c=>c.client.length>22?c.client.substring(0,20)+'…':c.client);const data=clients.map(c=>c.value);const colors=clients.map((_,i)=>CLIENT_COLORS[i]||'#ccc');const total=clients.reduce((s,c)=>s+c.value,0);
   const cv=document.getElementById('t-donut-center-val');const cl=document.getElementById('t-donut-center-lbl');
-  if(cv)cv.textContent='RM '+(total*1e6).toLocaleString('en-MY',{maximumFractionDigits:0});if(cl)cl.textContent='Total won';
-  if(!clients.length)return;
+  if(cv)cv.textContent=clients.length?'RM '+(total*1e6).toLocaleString('en-MY',{maximumFractionDigits:0}):'—';if(cl)cl.textContent='Total won';
+  const legendEl=document.getElementById('t-donut-legend');
+  if(!clients.length){if(legendEl)legendEl.textContent='';return;}
   const ctx=document.getElementById('t-client-donut')?.getContext('2d');
   if(ctx)clientDonut=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6,callbacks:{label:ctx=>` RM ${ctx.parsed.toFixed(2)}M  ·  ${clients[ctx.dataIndex].pct}%`}}}}});
-  const legendEl=document.getElementById('t-donut-legend');
   if(legendEl)legendEl.innerHTML=clients.slice(0,6).map((c,i)=>`<div style="display:flex;align-items:center;gap:7px;font-size:11px;"><span class="t-legend-dot" style="background:${CLIENT_COLORS[i]||'#ccc'};"></span><span style="color:var(--c-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.client}</span><span style="font-weight:500;color:var(--brand-dark);flex-shrink:0;">${c.pct}%</span></div>`).join('');
 }
 // ── TRADING UPLOAD (RFx Sales Submitted template) ────────────────
@@ -4816,7 +4833,7 @@ function getMoMData(entity, selectedMonth, year='all'){
     const lost = deals.filter(d=>d.status==='Lost');
     const wr   = won.length+lost.length>0 ? (won.length/(won.length+lost.length)*100) : 0;
     const val  = won.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6;
-    return {won:won.length, lost:lost.length, wr:Math.round(wr*10)/10, val};
+    return {won:won.length, lost:lost.length, wr:Math.round(wr*10)/10, val, hasAwards:won.some(d=>TradingPerformance.awardValue(d)!=null)};
   };
   const cur  = calc(curD);
   const prev = calc(prevD);
@@ -4836,7 +4853,7 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
     {label:'Deals Won',   cur:cur.won,  prev:prev.won,  fmt:v=>v,                  col:'#03B08C'},
     {label:'Deals Lost',  cur:cur.lost, prev:prev.lost, fmt:v=>v,                  col:'#ef4444'},
     {label:'Win Rate',    cur:cur.wr,   prev:prev.wr,   fmt:v=>v.toFixed(1)+'%',   col:'#03715A'},
-    {label:'Won Value',   cur:cur.val/1e6, prev:prev.val/1e6, fmt:v=>'RM'+(v>=1?v.toFixed(2)+'M':(v*1e3).toFixed(0)+'K'), col:'#03B08C'},
+    {label:'Won Value',   cur:cur.hasAwards?cur.val/1e6:null, prev:prev.hasAwards?prev.val/1e6:null, fmt:v=>'RM'+(v>=1?v.toFixed(2)+'M':(v*1e3).toFixed(0)+'K'), col:'#03B08C'},
   ];
   const W=420,H=170,padX=10,maxBarH=100,groupW=(W-padX*2)/4,barW=groupW*0.28,barGap=groupW*0.06;
   let bars='';
@@ -4848,11 +4865,11 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
     const cx=gx+groupW/2-barGap/2-barW; // prev bar (grey, left)
     const nx=gx+groupW/2+barGap/2;      // cur bar (green, right)
     // prev bar
-    bars+=`<rect x="${cx.toFixed(1)}" y="${(H-40-prevH).toFixed(1)}" width="${barW.toFixed(1)}" height="${prevH.toFixed(1)}" fill="#d1d5db" rx="2"/>`;
-    bars+=`<text x="${(cx+barW/2).toFixed(1)}" y="${(H-40-prevH-4).toFixed(1)}" text-anchor="middle" font-size="9" fill="#9ca3af">${m.fmt(m.prev)}</text>`;
+    if(m.prev!=null)bars+=`<rect x="${cx.toFixed(1)}" y="${(H-40-prevH).toFixed(1)}" width="${barW.toFixed(1)}" height="${prevH.toFixed(1)}" fill="#d1d5db" rx="2"/>`;
+    bars+=`<text x="${(cx+barW/2).toFixed(1)}" y="${(H-40-prevH-4).toFixed(1)}" text-anchor="middle" font-size="9" fill="#9ca3af">${m.prev==null?'—':m.fmt(m.prev)}</text>`;
     // cur bar
-    bars+=`<rect x="${nx.toFixed(1)}" y="${(H-40-curH).toFixed(1)}" width="${barW.toFixed(1)}" height="${curH.toFixed(1)}" fill="${m.col}" rx="2"/>`;
-    bars+=`<text x="${(nx+barW/2).toFixed(1)}" y="${(H-40-curH-4).toFixed(1)}" text-anchor="middle" font-size="9" fill="${m.col}" font-weight="700">${m.fmt(m.cur)}</text>`;
+    if(m.cur!=null)bars+=`<rect x="${nx.toFixed(1)}" y="${(H-40-curH).toFixed(1)}" width="${barW.toFixed(1)}" height="${curH.toFixed(1)}" fill="${m.col}" rx="2"/>`;
+    bars+=`<text x="${(nx+barW/2).toFixed(1)}" y="${(H-40-curH-4).toFixed(1)}" text-anchor="middle" font-size="9" fill="${m.col}" font-weight="700">${m.cur==null?'—':m.fmt(m.cur)}</text>`;
     // label
     bars+=`<text x="${(gx+groupW/2).toFixed(1)}" y="${H-20}" text-anchor="middle" font-size="9" fill="#6b7280">${m.label}</text>`;
     // baseline
@@ -4862,7 +4879,7 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
 
   // ── Highlight cards ───────────────────────────────────────────────
   const wrDiff   = cur.wr  - prev.wr;
-  const valDiff  = cur.val - prev.val;
+  const valDiff  = cur.hasAwards&&prev.hasAwards?cur.val-prev.val:null;
   const arrow=v=>v>0?'▲':v<0?'▼':'→';
   const col=v=>v>0?'#03715A':v<0?'#ef4444':'#6b7280';
   const bg=v=>v>0?'#e6f7f3':v<0?'#fef2f2':'#f3f4f6';
@@ -4877,9 +4894,9 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
   const fmtVal=v=>{const a=Math.abs(v);return a>=1e6?'RM '+(a/1e6).toFixed(2)+'M':'RM '+(a/1e3).toFixed(0)+'K';};
   const valCard=`<div class="mom-card">
     <div class="mom-card-label">Won value change</div>
-    <div class="mom-card-val" style="color:${col(valDiff)};">${arrow(valDiff)} ${fmtVal(valDiff)}</div>
-    <div class="mom-card-sub">RM ${(cur.val/1e3).toFixed(0)}K this month vs RM ${(prev.val/1e3).toFixed(0)}K</div>
-    <span class="mom-card-badge" style="background:${bg(valDiff)};color:${col(valDiff)};">${valDiff>=0?'+':''}${fmtVal(valDiff)} vs ${prevM}</span>
+    <div class="mom-card-val" style="color:${col(valDiff)};">${valDiff==null?'—':arrow(valDiff)+' '+fmtVal(valDiff)}</div>
+    <div class="mom-card-sub">${cur.hasAwards?fmtVal(cur.val):'—'} this month vs ${prev.hasAwards?fmtVal(prev.val):'—'}</div>
+    ${valDiff==null?'':`<span class="mom-card-badge" style="background:${bg(valDiff)};color:${col(valDiff)};">${valDiff>=0?'+':''}${fmtVal(valDiff)} vs ${prevM}</span>`}
   </div>`;
 
   const newCli=newClients.length;
