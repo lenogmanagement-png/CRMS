@@ -32,5 +32,15 @@ function trend(rows,period='daily',view){
  }return [...buckets.values()].sort((a,b)=>a.label.localeCompare(b.label));
 }
 function displayDate(s){if(!s)return '—';const [y,m,d]=s.split('-');return d+'/'+m+'/'+y;}
-return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate};
+function comparison(sourcingRecords,submissionRecords,filters={}){
+ const sourcing=new Map(sourcingRecords.map(r=>[key(r),r]));
+ const submission=new Map(submissionRecords.map(r=>[key(r),r]));
+ const rows=select([...sourcing.values()],{...filters,view:'sourcing'}).filter(r=>r.status==='Completed').map(r=>{
+  const matched=submission.get(key(r)),status=matched?.status;
+  return {...r,submission_status:status||'',comparison_status:!matched?'unmatched':status==='Submitted'?'submitted':status==='Not Submitted'?'not_submitted':'other'};
+ });
+ const count=status=>rows.filter(r=>r.comparison_status===status).length;
+ return {rows,completed:rows.length,submitted:count('submitted'),notSubmitted:count('not_submitted'),unmatched:count('unmatched'),other:count('other'),rate:rows.length?count('submitted')/rows.length*100:null};
+}
+return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison};
 });
