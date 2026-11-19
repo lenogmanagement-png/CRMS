@@ -9,8 +9,7 @@ const badge=(s,spec=m.viewOf(view))=>`<span class="sq-badge" style="--status:${m
 let records=[],imports=[],now=m.today(),loaded=false,loadError='',page=0,sort='created_date',direction=-1,generation=0,identity='',preview=null,previewPage=0,busy=false,deadline='all',requestGeneration=0;
  let view='sourcing',comparisonMode=true,uploadView='sourcing',comparisonFilter='not_submitted',comparisonPage=0,datasets={submission:[],sourcing:[]},counterparts=new Map(),asOf='',ageingPage=0;
  try{const saved=sessionStorage.getItem('lenog_sq_comparison_view');if(saved==='sourcing'||saved==='submission'){view=saved;comparisonMode=false;}}catch{}
- const outstandingCategories={not_completed:'Not completed sourcing',in_progress:'Sourcing in progress',not_submitted:'Completed · Not Submitted',unmatched:'Completed · missing submission match'};
- let outstandingSelection=null,outstandingPage=0;
+  let picSelection=null,picDetailPage=0,picCountGroups=[];
 const sourceRecord=row=>counterparts.get(m.key(row));
 const otherView=()=>m.viewOf(view==='sourcing'?'submission':'sourcing');
 const canEdit=()=>!!window.lenogCanEdit?.('sourcing_quotation_performance');
@@ -22,10 +21,9 @@ if(nav)for(const node of nav.childNodes)if(node.nodeType===Node.TEXT_NODE)node.t
  ${box('Reporting filters',`<div class="sq-filters"><label><span id="sq-basis-label">Date basis</span><select id="sq-basis"><option value="created_date">Created Date</option><option value="due_date">Due Date</option><option id="sq-completed-basis" value="completed_date">Completed Date</option></select></label>${filterFields.map(([k,label])=>`<label><span id="sq-filter-label-${k}">${label}</span><select id="sq-${k}"><option value="">All</option></select></label>`).join('')}<label>From<input id="sq-from" type="date"></label><label>To<input id="sq-to" type="date"></label><label>Search RFx fields<input id="sq-search" class="sq-search" placeholder="Quotation, reference, customer, title…" type="search"></label></div><div class="sq-row" style="margin-top:12px"><span class="sq-note">Dates and deadlines use Malaysia time. Entity ownership is unavailable.</span>${btn('reset','Reset Filters')}</div>`)}
  <section id="sq-completion-panel" class="sq-panel sq-completion-panel" aria-labelledby="sq-completion-title"><h3 id="sq-completion-title">Completed sourcing → quotation submission</h3><p class="sq-note">The cohort is completed sourcing records. All reporting filters, including status, dates and search, use sourcing fields. Matches use quotation number; missing submission matches are separate from outstanding work.</p><div id="sq-completion-kpis" class="sq-completion-kpis"></div><p id="sq-coverage" class="sq-note sq-coverage" role="status" aria-live="polite"></p><p class="sq-note">Imports update or add quotations; records absent from a later workbook are retained. This comparison reflects all retained records, not just the latest workbook. Exports retain the existing filtered sourcing-register behavior.</p><div class="sq-row sq-completion-toolbar"><label class="sq-label">Completed sourcing list<select id="sq-completion-filter"><option value="not_submitted">Outstanding — completed but not submitted</option><option value="all">All completed sourcing</option><option value="unmatched">Missing submission match</option><option value="submitted">Completed &amp; submitted</option><option value="other">Other submission statuses</option></select></label><span id="sq-completion-count" class="sq-note"></span></div><div id="sq-completion-table" class="sq-table-wrap"></div><div class="sq-row" style="margin-top:12px"><span id="sq-completion-pages" class="sq-note"></span><div>${btn('completion-prev','Previous')} ${btn('completion-next','Next')}</div></div></section>
  <section id="sq-comparison-report" class="sq-panel sq-comparison-report" aria-labelledby="sq-report-title"><div class="sq-report-heading"><div><h3 id="sq-report-title">Completion cohorts &amp; current submission status</h3><p class="sq-note">Current known submission status from retained records, grouped by sourcing completion date. These are not submissions made during each month. Submission dates and historical status snapshots are unavailable.</p></div><label class="sq-label sq-asof">As-of date<input id="sq-asof" type="date" required aria-describedby="sq-asof-note"></label></div><p id="sq-asof-note" class="sq-note">Defaults to the server's Malaysia date. Changes ageing and the YTD completion cutoff only; it does not reconstruct past submission statuses.</p><p id="sq-report-state" class="sq-note" role="status"></p><div id="sq-report-content"><div class="sq-report-section"><h4>Monthly sourcing completion</h4><p class="sq-note">All reporting filters above apply to the sourcing cohort; months below use Completed Date, regardless of the selected filter date basis. Rate = currently submitted ÷ completed sourcing.</p><div id="sq-monthly-table" class="sq-table-wrap" tabindex="0" role="region" aria-label="Monthly completion and current submission status"></div><p id="sq-undated-note" class="sq-note"></p></div><div class="sq-report-section"><h4>Year-to-date completion summary</h4><p id="sq-ytd-note" class="sq-note"></p><p class="sq-note">Independent of Month, From, To and selected date basis. Uses the selected Year, or the as-of year when Year is All. Customer, sourcing PIC, RFx Type, Sourcing Status, Category and Search still apply. Missing completion dates are excluded.</p><div id="sq-ytd-summary" class="sq-summary"></div></div><div class="sq-report-section"><h4>PIC sourcing &amp; submission comparison</h4><p class="sq-note">Grouped by sourcing PIC, including Unassigned. Assigned = all sourcing records under the current reporting filters; completed and current submission counts use the filtered completed sourcing cohort. Submission rate = submitted ÷ completed, not assigned. The existing PIC workload chart and table below are unchanged.</p><div id="sq-pic-comparison" class="sq-table-wrap" tabindex="0" role="region" aria-label="PIC completion and current submission counts"></div></div><div class="sq-report-section"><h4>Outstanding ageing</h4><p class="sq-note">Only completed sourcing matched to a current Not Submitted record. Missing matches and other submission statuses are excluded. Age is calendar days since sourcing completion at the as-of date; past due means sourcing Due Date is before that date. Current reporting filters apply.</p><dl id="sq-ageing-counts" class="sq-ageing-counts"></dl><div id="sq-ageing-table" class="sq-table-wrap" tabindex="0" role="region" aria-label="Outstanding quotation ageing details"></div><div class="sq-row sq-report-pager"><span id="sq-ageing-pages" class="sq-note"></span><div>${btn('ageing-prev','Previous')} ${btn('ageing-next','Next')}</div></div></div></div></section>
- <section id="sq-outstanding-panel" class="sq-panel sq-outstanding-panel" aria-labelledby="sq-outstanding-title"><h3 id="sq-outstanding-title">PIC outstanding follow-up</h3><p class="sq-note sq-outstanding-guidance">Outstanding means work to follow up, not poor performance. These counts are not overdue counts: only a due date before the as-of date is past due. Missing submission matches need checking and do not establish that a quotation was not submitted.</p><p class="sq-note">All reporting filters use sourcing fields, with one exception for this breakdown: PIC means the responsible follow-up owner and is applied after matching quotation numbers. Other comparison sections retain their sourcing-PIC basis. Not completed and In Progress use sourcing PIC. Completed sourcing with an explicit Not Submitted match uses submission PIC; a blank submission PIC stays Unassigned. Completed sourcing without a submission match uses sourcing PIC.</p><p class="sq-note">Follow-up Due Date uses the submission due date for Not Submitted, otherwise the sourcing due date. No fallback is used for a missing submission due date. Past due uses the as-of date above, or today when unset. Select a count, including zero, to see that exact PIC and category.</p><p id="sq-outstanding-state" class="sq-note" role="status" aria-live="polite"></p><div id="sq-outstanding-groups" class="sq-table-wrap" tabindex="0" role="region" aria-label="Outstanding follow-up counts by responsible PIC"></div><h4 id="sq-outstanding-detail-heading">Follow-up details</h4><div id="sq-outstanding-prompt" class="sq-outstanding-prompt">Select a PIC category count above to review its quotations.</div><div id="sq-outstanding-details" hidden><p id="sq-outstanding-selection" class="sq-note" role="status" aria-live="polite"></p><div id="sq-outstanding-table" class="sq-table-wrap" tabindex="0" role="region" aria-labelledby="sq-outstanding-detail-heading"></div><div class="sq-row sq-report-pager"><span id="sq-outstanding-pages" class="sq-note"></span><div>${btn('outstanding-prev','Previous')} ${btn('outstanding-next','Next')}</div></div></div></section>
   <div id="sq-kpis" class="sq-kpis"></div><p id="sq-data-note" class="sq-note"></p>
 <div class="sq-grid">${box('<span id="sq-trend-title">RFx volume trend</span>',`<div class="sq-row"><span id="sq-trend-basis" class="sq-note"></span><label class="sq-label">Grouping<select id="sq-period"><option value="daily">Daily</option><option value="weekly">Weekly (Monday)</option><option value="monthly">Monthly</option></select></label></div><div class="sq-legend"><button data-sq-type="RFQ"><i style="background:#237b50"></i>RFQ</button><button data-sq-type="Punchout"><i style="background:#8ab69c"></i>Punchout</button></div><div id="sq-trend" class="sq-chart"></div><p id="sq-trend-note" class="sq-note"></p>`)}${box('<span id="sq-status-title">Quotation status breakdown</span>','<div id="sq-donut" class="sq-donut"><div><strong id="sq-donut-total">0</strong><small>RFx records</small></div></div><div id="sq-status-chart" class="sq-status-list"></div>')}</div>
-${box('PIC workload & performance',`<p id="sq-pic-note" class="sq-note"></p><div id="sq-pic-chart" class="sq-bars"></div><div id="sq-pic-table" class="sq-table-wrap" style="margin-top:18px"></div>`)}
+ ${box('PIC workload & performance',`<p id="sq-pic-note" class="sq-note"></p><div id="sq-pic-chart" class="sq-bars"></div><div id="sq-pic-table" class="sq-table-wrap" style="margin-top:18px"></div><p class="sq-note">Select any numeric count, including zero, to review its exact filtered records. Comparison and Sourcing views use sourcing PIC and status; Submission view uses submission PIC and status. Past-Due Open uses this view’s due date before today’s Malaysia date, excluding completed/submitted records.</p><div id="sq-pic-details" hidden><h4 id="sq-pic-detail-heading">PIC record details</h4><p id="sq-pic-selection" class="sq-note" role="status" aria-live="polite"></p><div id="sq-pic-detail-table" class="sq-table-wrap" tabindex="0" role="region" aria-labelledby="sq-pic-detail-heading"></div><div class="sq-row sq-report-pager"><span id="sq-pic-detail-pages" class="sq-note"></span><div>${btn('pic-detail-prev','Previous')} ${btn('pic-detail-next','Next')}</div></div></div>`)}
 ${box('Customer analysis',`<p class="sq-note">Top 10 customers by RFx volume. Select a customer to filter the workspace. Original customer names and currency variations remain separate.</p><div id="sq-customer-chart" class="sq-bars"></div><div id="sq-customer-table" class="sq-table-wrap" style="margin-top:18px"></div>`)}
 ${box('RFQ vs Punchout','<div id="sq-comparison" class="sq-compare"></div>')}
 ${box('Deadline monitoring',`<p id="sq-deadline-basis" class="sq-note"></p><div id="sq-deadline-summary" class="sq-summary"></div><div class="sq-row"><label class="sq-label">Priority list<select id="sq-deadline-filter"><option value="all">All upcoming and past-due open RFx</option><option value="past">Past due</option><option value="today">Due today</option><option value="three">Due within 3 days</option><option value="seven">Due within 7 days</option></select></label><span id="sq-deadline-note" class="sq-note"></span></div><div id="sq-deadlines" class="sq-table-wrap"></div>`)}
@@ -81,8 +79,15 @@ function groupBars(id,groups,field){
 }
 function groupTable(id,groups,field){
  const spec=m.viewOf(view),customer=field==='customer';
- $(id).innerHTML=`<table class="sq-table"><thead><tr><th>${customer?'Customer':'PIC'}</th><th>Total RFx</th>${customer?'<th>RFQ</th><th>Punchout</th>':''}${spec.statuses.map(st=>`<th>${st}</th>`).join('')}<th>Open</th><th>${spec.rate}</th><th>Past-Due Open</th></tr></thead><tbody>${groups.map(g=>`<tr><td><button class="sq-link" data-sq-filter="${field}" data-value="${valueAttr(g.value)}">${esc(g.label)}</button></td><td>${g.total}</td>${customer?`<td>${g.rfq}</td><td>${g.punchout}</td>`:''}${spec.statuses.map(st=>`<td>${g.rows.filter(r=>r.status===st).length}</td>`).join('')}<td>${g.total-g[spec.done]}</td><td>${g.rate.toFixed(1)}%</td><td>${g.overdue}</td></tr>`).join('')||'<tr><td colspan="11">No matching records.</td></tr>'}</tbody></table>`;
+  const count=(g,metric,label)=>{
+   const total=picCountRows(g,metric).length;
+   return customer?total:`<button type="button" class="sq-link" data-sq-pic-count="${esc(metric)}" data-sq-pic="${esc(g.value||'')}" aria-controls="sq-pic-details" aria-pressed="${!!picSelection&&picSelection.pic===(g.value||'')&&picSelection.metric===metric}" aria-label="${esc(`${g.label} · ${label}: ${total} records`)}">${total}</button>`;
+  };
+  $(id).innerHTML=`<table class="sq-table"><thead><tr><th>${customer?'Customer':'PIC'}</th><th>Total RFx</th>${customer?'<th>RFQ</th><th>Punchout</th>':''}${spec.statuses.map(st=>`<th>${st}</th>`).join('')}<th>Open</th><th>${spec.rate}</th><th>Past-Due Open</th></tr></thead><tbody>${groups.map(g=>`<tr><td><button class="sq-link" data-sq-filter="${field}" data-value="${valueAttr(g.value)}">${esc(g.label)}</button></td><td>${count(g,'total','Total RFx')}</td>${customer?`<td>${g.rfq}</td><td>${g.punchout}</td>`:''}${spec.statuses.map(st=>`<td>${count(g,'status:'+st,st)}</td>`).join('')}<td>${count(g,'open','Open')}</td><td>${g.rate.toFixed(1)}%</td><td>${count(g,'overdue','Past-Due Open')}</td></tr>`).join('')||'<tr><td colspan="11">No matching records.</td></tr>'}</tbody></table>`;
 }
+ function picCountRows(group,metric){
+  return group.rows.filter(row=>metric==='total'||(metric==='open'?m.isOpen(row,view):metric==='overdue'?m.isOpen(row,view)&&row.due_date&&m.days(row.due_date,now)<0:metric.startsWith('status:')&&row.status===metric.slice(7)));
+ }
  function renderComparisonReports(result,ready){
   const available=typeof m.comparisonBreakdown==='function'&&typeof m.yearToDateComparison==='function';
   $('report-content').hidden=!ready||!available;
@@ -115,37 +120,28 @@ function groupTable(id,groups,field){
   $('ageing-prev').disabled=ageingPage===0;
   $('ageing-next').disabled=(ageingPage+1)*50>=outstanding.length;
  }
- function renderPicOutstanding(){
-  $('outstanding-panel').hidden=!comparisonMode;
-  if(!comparisonMode)return;
-  const ready=loaded&&!loadError,available=typeof m.picOutstanding==='function';
-  $('outstanding-groups').hidden=!ready||!available;
-  $('outstanding-details').hidden=true;
-  $('outstanding-prompt').hidden=false;
-  $('outstanding-state').textContent=!ready?(loadError?'Follow-up breakdown unavailable. Use Refresh to retry.':'Loading follow-up breakdown…'):!available?'Follow-up breakdown is unavailable until the reporting model is updated.':`Follow-up ownership · as of ${m.displayDate(asOf||now)} · counts include work that is not yet due.`;
-  if(!ready||!available){
-   $('outstanding-groups').innerHTML='';
-   $('outstanding-table').innerHTML='';
-   $('outstanding-prompt').textContent=!ready?'Load both datasets to review PIC follow-up.': 'The follow-up reporting model is not available yet.';
-   return;
+  function renderPicDetails(){
+   const group=picSelection&&picCountGroups.find(g=>(g.value||'')===picSelection.pic);
+   $('pic-details').hidden=!group||!loaded||!!loadError;
+   if(!group){
+    picSelection=null;picDetailPage=0;
+    $('pic-detail-table').innerHTML='';
+    $('pic-selection').textContent='';
+    return;
+   }
+   const rows=picCountRows(group,picSelection.metric);
+   const label=picSelection.metric==='total'?'Total RFx':picSelection.metric==='open'?'Open':picSelection.metric==='overdue'?'Past-Due Open':picSelection.metric.slice(7);
+   picDetailPage=Math.min(picDetailPage,Math.max(0,Math.ceil(rows.length/50)-1));
+   const visible=rows.slice(picDetailPage*50,picDetailPage*50+50),sourcing=view==='sourcing';
+   $('pic-selection').textContent=`${sourcing?'Sourcing':'Submission'} PIC: ${group.label} · ${label} · ${rows.length} records under the current reporting filters. Past due evaluated at ${m.displayDate(now)}.`;
+   $('pic-detail-table').innerHTML=`<table class="sq-table"><thead><tr>${['Quotation No','Customer','Title','Sourcing PIC','Submission PIC','Sourcing Status','Submission Status','Sourcing Completed Date',sourcing?'Sourcing Due Date':'Submission Due Date','Past due'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${visible.map(row=>{
+    const other=sourceRecord(row),source=sourcing?row:other,submission=sourcing?other:row,pastDue=!!row.due_date&&m.days(row.due_date,now)<0;
+    return `<tr><td><button type="button" class="sq-link" data-sq-detail="${esc(row.quotation_no)}">${esc(row.quotation_no)}</button></td><td>${esc(row.customer||'Unspecified')}</td><td>${esc(row.title||'—')}</td><td>${source?esc(source.pic||'Unassigned'):'No matching record'}</td><td>${submission?esc(submission.pic||'Unassigned'):'No matching record'}</td><td>${source?badge(source.status,m.viewOf('sourcing')):'No matching record'}</td><td>${submission?badge(submission.status,m.viewOf('submission')):'No matching record'}</td><td>${esc(m.displayDate(source?.completed_date))}</td><td>${esc(m.displayDate(row.due_date))}</td><td${pastDue?' class="sq-priority-overdue"':''}>${!row.due_date?'Unknown — no due date':pastDue?'Yes':'No'}</td></tr>`;
+   }).join('')||'<tr><td colspan="10">No quotations for this PIC and count under the current reporting filters. Select another count or adjust the filters.</td></tr>'}</tbody></table><p class="sq-note">Past due indicates the displayed due date is before today, regardless of status. The Past-Due Open count above additionally excludes completed/submitted records.</p>`;
+   $('pic-detail-pages').textContent=rows.length?`${picDetailPage*50+1}–${picDetailPage*50+visible.length} of ${rows.length} records · 50 per page`:'0 records';
+   $('pic-detail-prev').disabled=picDetailPage===0;
+   $('pic-detail-next').disabled=(picDetailPage+1)*50>=rows.length;
   }
-  const result=m.picOutstanding(datasets.sourcing,datasets.submission,{...filters(),view:'sourcing'},asOf||now);
-  const categories=Object.entries(outstandingCategories);
-  $('outstanding-groups').innerHTML=`<table class="sq-table"><caption>Responsible PIC · select an exact category count to review its records</caption><thead><tr><th scope="col">Responsible PIC</th>${categories.map(([,label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${result.groups.map(group=>{const pic=String(group.pic??'');return `<tr><th scope="row">${esc(pic||'Unassigned')}</th>${categories.map(([category,label])=>`<td><button type="button" class="sq-count" data-sq-outstanding-category="${category}" data-sq-outstanding-pic="${esc(pic)}" aria-controls="sq-outstanding-details" aria-pressed="${!!outstandingSelection&&outstandingSelection.pic===pic&&outstandingSelection.category===category}" aria-label="${esc(`${pic||'Unassigned'} · ${label}: ${group[category]} records`)}">${esc(group[category])}</button></td>`).join('')}</tr>`;}).join('')||'<tr><td colspan="5">No follow-up owners match the reporting filters.</td></tr>'}</tbody></table>`;
-  $('outstanding-prompt').textContent='Select a PIC category count above to review its quotations.';
-  if(!outstandingSelection)return;
-  const {pic,category}=outstandingSelection;
-  const rows=result.items.filter(row=>String(row.owner??'')===pic&&row.category===category);
-  outstandingPage=Math.min(outstandingPage,Math.max(0,Math.ceil(rows.length/50)-1));
-  const visible=rows.slice(outstandingPage*50,outstandingPage*50+50);
-  $('outstanding-prompt').hidden=true;
-  $('outstanding-details').hidden=false;
-  $('outstanding-selection').textContent=`${pic||'Unassigned'} · ${outstandingCategories[category]} · ${rows.length} records under the current reporting filters.`;
-  $('outstanding-table').innerHTML=`<table class="sq-table"><caption>${esc(pic||'Unassigned')} · ${esc(outstandingCategories[category])}</caption><thead><tr>${['Quotation No','Customer','Title','Sourcing PIC','Submission PIC','Sourcing Status','Submission Status','Completed Date','Follow-up Due Date','Past due'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${visible.map(row=>`<tr><td><button type="button" class="sq-link" data-sq-detail="${esc(row.quotation_no)}">${esc(row.quotation_no)}</button></td><td>${esc(row.customer||'Unspecified')}</td><td>${esc(row.title||'—')}</td><td>${esc(row.sourcing_pic||'Unassigned')}</td><td>${esc(row.submission_pic||'Unassigned')}</td><td>${badge(row.status,m.viewOf('sourcing'))}</td><td>${category==='unmatched'?'No matching record':badge(row.submission_status||'Unspecified',m.viewOf('submission'))}</td><td>${esc(m.displayDate(row.completed_date))}</td><td>${esc(m.displayDate(row.followup_due_date))}</td><td${row.pastDue?' class="sq-priority-overdue"':''}>${!row.followup_due_date?'Unknown — no due date':row.pastDue?'Yes':'No'}</td></tr>`).join('')||'<tr><td colspan="10">No quotations for this PIC and category under the current filters. Select another count or adjust the reporting filters.</td></tr>'}</tbody></table>`;
-  $('outstanding-pages').textContent=rows.length?`${outstandingPage*50+1}–${outstandingPage*50+visible.length} of ${rows.length} records · 50 per page`:'0 records';
-  $('outstanding-prev').disabled=outstandingPage===0;
-  $('outstanding-next').disabled=(outstandingPage+1)*50>=rows.length;
- }
   function renderCompletion(){
    $('completion-panel').hidden=!comparisonMode;
    $('comparison-report').hidden=!comparisonMode;
@@ -176,7 +172,6 @@ function groupTable(id,groups,field){
   $('completion-next').disabled=(comparisonPage+1)*50>=rows.length;
  }
  function render(){
-   renderPicOutstanding();
   renderCompletion();
  const spec=m.viewOf(view),other=otherView(),sourcing=view==='sourcing',[done,progress,incomplete]=spec.statuses;
  const f=filters(),rows=selected(),s=m.summary(rows,now,view),invalid=f.from&&f.to&&f.from>f.to;
@@ -196,7 +191,7 @@ function groupTable(id,groups,field){
  $('trend').innerHTML=trend.map(t=>`<div class="sq-column"><button data-sq-period="${esc(t.label)}" title="${esc(t.label)}: ${t.RFQ} RFQ, ${t.Punchout} Punchout" aria-label="${esc(t.label)}: RFQ ${t.RFQ}, Punchout ${t.Punchout}. Filter this period"><i style="height:${t.RFQ/max*130}px;background:#237b50"></i><i style="height:${t.Punchout/max*130}px;background:#8ab69c"></i></button><span>${esc(t.label)}</span></div>`).join('')||'<p class="sq-note">No dated RFx in this selection.</p>';
  let offset=0;const stops=spec.statuses.map((st,i)=>{const count=rows.filter(r=>r.status===st).length,start=offset;offset+=s.total?count/s.total*100:0;return `${m.colors[i]} ${start}% ${offset}%`;});$('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf3ef';$('donut-total').textContent=loaded?s.total:'—';
  $('status-chart').innerHTML=spec.statuses.map(st=>{const count=rows.filter(r=>r.status===st).length;return `<button data-sq-filter="status" data-value="${esc(st)}">${badge(st)}<span>${count} · ${s.total?(count/s.total*100).toFixed(1):'0.0'}%</span></button>`;}).join('');
- const pics=m.groups(rows,'pic',now,view),customers=m.groups(rows,'customer',now,view).slice(0,10);groupBars('pic-chart',pics,'pic');groupTable('pic-table',pics,'pic');groupBars('customer-chart',customers,'customer');groupTable('customer-table',customers,'customer');
+ const pics=m.groups(rows,'pic',now,view),customers=m.groups(rows,'customer',now,view).slice(0,10);picCountGroups=pics;groupBars('pic-chart',pics,'pic');groupTable('pic-table',pics,'pic');renderPicDetails();groupBars('customer-chart',customers,'customer');groupTable('customer-table',customers,'customer');
  $('comparison').innerHTML=['RFQ','Punchout'].map(type=>{const items=rows.filter(r=>r.rfx_type===type),a=m.summary(items,now,view);return `<article><h4><button class="sq-link" data-sq-filter="rfx_type" data-value="${type}">${type} · ${a.total} RFx</button></h4><p class="sq-note">${spec.rate} ${a.rate.toFixed(1)}% · Open ${a.total-a[spec.done]} · Past Due ${a.overdue}</p><div class="sq-legend">${spec.statuses.map(st=>`${badge(st)} ${items.filter(r=>r.status===st).length}`).join(' ')}</div><details><summary>Customer distribution (${m.groups(items,'customer',now,view).length})</summary>${m.groups(items,'customer',now,view).map(g=>`<p>${esc(g.label)}: ${g.total}</p>`).join('')||'No records'}</details><details><summary>PIC workload by type</summary>${m.groups(items,'pic',now,view).map(g=>`<p>${esc(g.label)}: ${g.total} assigned · ${g.total-g[spec.done]} open · ${g.rate.toFixed(1)}% ${done.toLowerCase()}</p>`).join('')||'No records'}</details></article>`;}).join('');
  $('deadline-summary').innerHTML=[['overdue','Past-Due Open RFx'],['today','Due Today'],['three','Due Within 3 Days'],['seven','Due Within 7 Days']].map(([k,label])=>`<div><b>${s[k]}</b><span>${label}</span></div>`).join('');
  let priorities=rows.filter(r=>m.isOpen(r,view)&&r.due_date).filter(r=>{const d=m.days(r.due_date,now);return deadline==='past'?d<0:deadline==='today'?d===0:deadline==='three'?d>0&&d<=3:deadline==='seven'?d>0&&d<=7:true;}).sort((a,b)=>a.due_date.localeCompare(b.due_date)||a.quotation_no.localeCompare(b.quotation_no));
@@ -209,16 +204,17 @@ function groupTable(id,groups,field){
  $('history').innerHTML=`<table class="sq-table"><thead><tr>${['Filename','Performance View','Uploaded By','Malaysia Date & Time','Total','New','Updated','Unchanged','Failed','Status','Audit'].map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>${imports.map(h=>`<tr><td>${esc(h.filename)}</td><td>${m.viewOf(h.view).label}</td><td>${esc(h.uploadedBy)}</td><td>${esc(when(h.uploadedAt))}</td><td>${h.summary.total}</td><td>${h.summary.new}</td><td>${h.summary.updated}</td><td>${h.summary.unchanged}</td><td>${h.summary.invalid}</td><td>${esc(h.status)}</td><td><button class="sq-link" data-sq-history="${h.id}">View changes</button></td></tr>`).join('')||'<tr><td colspan="11">No completed imports yet.</td></tr>'}</tbody></table>`;lock();
 }
 async function load(afterImport=false){
+ picSelection=null;picDetailPage=0;$('pic-details').hidden=true;
  const email=window.__LENOG_USER__?.email||'',own=++generation;
- if(email!==identity){identity=email;datasets={submission:[],sourcing:[]};bindRecords();imports=[];preview=null;loaded=false;outstandingSelection=null;outstandingPage=0;$('import-dialog').close();$('detail-dialog').close();}
+ if(email!==identity){identity=email;datasets={submission:[],sourcing:[]};bindRecords();imports=[];preview=null;loaded=false;$('import-dialog').close();$('detail-dialog').close();}
  if(!window.lenogCanView?.('sourcing_quotation_performance')){datasets={submission:[],sourcing:[]};bindRecords();imports=[];loaded=false;loadError='View permission is required.';render();return;}
  loadError='';status('Refreshing RFx data…');
   try{const data=await api();if(own!==generation)return;datasets={submission:data.records,sourcing:data.sourcingRecords||[]};bindRecords();imports=data.imports;now=data.today;if(!asOf)$('asof').value=now;loaded=true;options();render();return true;}catch(e){if(own!==generation)return;datasets={submission:[],sourcing:[]};bindRecords();imports=[];loaded=false;loadError=(afterImport===true?'Import saved. Use Refresh to reload the dashboard. ':'')+e.message;render();}
 }
-  function refreshFilters(){page=0;comparisonPage=0;ageingPage=0;outstandingPage=0;render();}
-  $('outstanding-prev').onclick=()=>{outstandingPage--;render();};
-  $('outstanding-next').onclick=()=>{outstandingPage++;render();};
-  $('asof').onchange=()=>{if(!$('asof').value||!$('asof').validity.valid){$('asof').value=asOf||now;return;}asOf=$('asof').value;ageingPage=0;outstandingPage=0;render();};
+  function refreshFilters(){page=0;comparisonPage=0;ageingPage=0;picDetailPage=0;picSelection=null;render();}
+  $('pic-detail-prev').onclick=()=>{picDetailPage--;render();};
+  $('pic-detail-next').onclick=()=>{picDetailPage++;render();};
+  $('asof').onchange=()=>{if(!$('asof').value||!$('asof').validity.valid){$('asof').value=asOf||now;return;}asOf=$('asof').value;ageingPage=0;render();};
   $('ageing-prev').onclick=()=>{ageingPage--;render();};
   $('ageing-next').onclick=()=>{ageingPage++;render();};
  $('completion-filter').onchange=()=>{comparisonFilter=$('completion-filter').value;comparisonPage=0;render();};
@@ -230,11 +226,11 @@ $('basis').onchange=()=>{options();refreshFilters();};$('period').onchange=rende
 $('reset').onclick=()=>{for(const k of Object.keys(filters()).filter(k=>k!=='view'))$(k).value=k==='basis'?'created_date':'';deadline='all';$('deadline-filter').value='all';options();refreshFilters();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('refresh').onclick=load;
 $('workspace').addEventListener('click',async event=>{
  const target=event.target.closest('button');if(!target)return;
- if(target.hasAttribute('data-sq-outstanding-category')){
-  const category=target.dataset.sqOutstandingCategory;
-  if(!Object.prototype.hasOwnProperty.call(outstandingCategories,category))return;
-  outstandingSelection={pic:target.dataset.sqOutstandingPic??'',category};outstandingPage=0;render();
-  $('outstanding-table').focus();
+ if(target.hasAttribute('data-sq-pic-count')){
+  const metric=target.dataset.sqPicCount;
+  if(!['total','open','overdue',...m.viewOf(view).statuses.map(st=>'status:'+st)].includes(metric))return;
+  picSelection={pic:target.dataset.sqPic??'',metric};picDetailPage=0;render();
+  $('pic-detail-table').focus();
  }
   if(target.dataset.sqCompletion){comparisonFilter=target.dataset.sqCompletion;$('completion-filter').value=comparisonFilter;comparisonPage=0;render();$('completion-filter').focus();}
  if(target.dataset.sqFilter){$(target.dataset.sqFilter).value=target.dataset.value;refreshFilters();}

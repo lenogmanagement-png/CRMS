@@ -3,6 +3,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const assert=require('node:assert/strict'),path=require('node:path'),express=require('express'),Database=require('better-sqlite3');
 const install=require('../sourcing-quotation');
+const model=require('../public/sourcing-quotation-model');
 (async()=>{
  const db=new Database(':memory:'),app=express();app.use(express.json());
  db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');
@@ -35,18 +36,67 @@ const install=require('../sourcing-quotation');
   assert.equal(await page.locator('#sq-pic-chart').isVisible(),true);
   assert.equal(await page.locator('#sq-pic-table').isVisible(),true);
   assert.match(await page.locator('#sq-pic-note').innerText(),/Sourcing Completion Rate/);
-  for(const [category,total] of [['not_completed',81],['in_progress',56],['not_submitted',2]]){
-   const buttons=page.locator('[data-sq-outstanding-category="'+category+'"]');
-   assert.equal((await buttons.allTextContents()).reduce((sum,v)=>sum+Number(v),0),total);
-   for(let n=0;n<await buttons.count();n++){
-    const button=buttons.nth(n),count=Number(await button.innerText());
-    if(!count)continue;
-    await button.click();
-    assert.equal(await page.locator('#sq-outstanding-table tbody tr').count(),Math.min(count,50));
-    assert.match(await page.locator('#sq-outstanding-selection').innerText(),new RegExp(count+' records'));
-    break;
+   assert.equal(await page.locator('#sq-outstanding-panel').count(),0);
+   let checkedZero=false,checkedPagination=false;
+   async function checkPicCounts(view,metric,filter={}){
+    const state=install.read(db),records=view==='submission'?state.records:state.sourcingRecords;
+    const filtered=model.select(records,{view,...filter}),today=model.today();
+    const buttons=page.locator('#sq-pic-table [data-sq-pic-count="'+metric+'"]');
+    let total=0;
+    for(let n=0;n<await buttons.count();n++){
+     const button=buttons.nth(n),pic=await button.getAttribute('data-sq-pic'),count=Number(await button.innerText());
+     const expected=filtered.filter(row=>(row.pic||'')===pic).filter(row=>metric==='total'||(metric==='open'?model.isOpen(row,view):metric==='overdue'?model.isOpen(row,view)&&row.due_date&&model.days(row.due_date,today)<0:row.status===metric.slice(7)));
+     assert.equal(count,expected.length);total+=count;
+     await button.click();
+     assert.equal(await page.locator('#sq-pic-details').isVisible(),true);
+     assert.match(await page.locator('#sq-pic-selection').innerText(),new RegExp(' · '+count+' records under'));
+     const actual=[];
+     do{
+      const visible=await page.locator('#sq-pic-detail-table [data-sq-detail]').allTextContents();
+      actual.push(...visible);
+      if(await page.locator('#sq-pic-detail-next').isDisabled())break;
+      checkedPagination=true;
+      await page.locator('#sq-pic-detail-next').click();
+     }while(true);
+     assert.deepEqual(actual,expected.map(row=>row.quotation_no));
+     assert.equal(await page.locator('#sq-pic-detail-next').isDisabled(),true);
+     if(count>50){
+      await page.locator('#sq-pic-detail-prev').click();
+      assert.deepEqual(await page.locator('#sq-pic-detail-table [data-sq-detail]').allTextContents(),expected.slice(Math.max(0,(Math.ceil(count/50)-2)*50),Math.max(0,(Math.ceil(count/50)-2)*50)+50).map(row=>row.quotation_no));
+     }
+     if(!count){
+      checkedZero=true;
+      assert.match(await page.locator('#sq-pic-detail-table').innerText(),/No quotations for this PIC/);
+      assert.equal(await page.locator('#sq-pic-detail-prev').isDisabled(),true);
+      assert.equal(await page.locator('#sq-pic-detail-pages').innerText(),'0 records');
+     }
+    }
+    return total;
    }
-  }
+   for(const [metric,total] of [['status:Not Completed',81],['status:In Progress',56],['total',207]]){
+    assert.equal(await checkPicCounts('sourcing',metric),total);
+   }
+   for(const metric of ['status:Completed','open','overdue'])await checkPicCounts('sourcing',metric);
+   await page.locator('#sq-view').selectOption('submission');
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   assert.match(await page.locator('#sq-pic-note').innerText(),/Submission Rate/);
+   for(const metric of ['status:Not Submitted','total','status:Submitted','status:In Progress','status:Pending','open','overdue'])await checkPicCounts('submission',metric);
+   await page.locator('#sq-status').selectOption('Not Submitted');
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   await checkPicCounts('submission','status:Not Submitted',{status:'Not Submitted'});
+   await page.locator('#sq-reset').click();
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   await page.locator('#sq-view').selectOption('sourcing');
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   await checkPicCounts('sourcing','status:Not Completed');
+   await page.locator('#sq-search').fill('QT-2611_3280');
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   await checkPicCounts('sourcing','total',{search:'QT-2611_3280'});
+   await page.locator('#sq-reset').click();
+   await page.locator('#sq-view').selectOption('comparison');
+   assert.equal(await page.locator('#sq-pic-details').isVisible(),false);
+   assert.equal(checkedPagination,true);
+   assert.equal(checkedZero,true);
   assert.match(await page.locator('#sq-monthly-table').innerText(),/2026/);
   assert.equal(await page.locator('#sq-monthly-table tfoot td').first().innerText(),'70');
   assert.equal(await page.locator('#sq-pic-comparison').isVisible(),true);
@@ -73,6 +123,6 @@ const install=require('../sourcing-quotation');
   const viewer=await browser.newContext();await viewer.addInitScript(()=>localStorage.setItem('lenog_session_email','viewer@comparison.test'));await viewer.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
   const p=await viewer.newPage();await p.goto(base);await p.locator('[data-v="sourcing-quotation-performance"]').click();await p.waitForFunction(()=>document.querySelector('#sq-completion-kpis strong').textContent==='70');
   assert.equal(await p.locator('#sq-upload-sourcing').isDisabled(),true);assert.equal(await p.locator('#sq-upload-submission').isDisabled(),true);
-  assert.deepEqual(errors,[]);console.log('Comparison browser checks passed: imports, missing matches, 70/68/2, cards, pagination, status filters, reimport, reload, mobile, view-only permissions.');
+   assert.deepEqual(errors,[]);console.log('Comparison browser checks passed: imports, missing matches, 70/68/2, cards, exact PIC count drilldowns in all three views, zero counts, pagination, status filters, reimport, reload, mobile, view-only permissions.');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

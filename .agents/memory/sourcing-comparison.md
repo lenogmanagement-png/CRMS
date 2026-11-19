@@ -14,8 +14,8 @@ Maintain the previous PIC workload & performance section alongside the compariso
 
 **How to apply:** Monthly comparisons group by sourcing completion date and report current submission status, not submissions during the month. The user approved this approach with no submission date; changing an ageing reporting date must not imply historical submission status.
 
-For actionable PIC outstanding counts, attribute sourcing work to the sourcing PIC and submission work to the submission PIC. Blank ownership is Unassigned.
+Use the existing PIC workload & performance table for clickable counts, not a separate outstanding-work section. Attribute counts to the active view's PIC: sourcing PIC in sourcing/comparison, submission PIC in submission. Blank ownership is Unassigned.
 
-**Why:** The user approved this responsibility breakdown; the two reports can name different people.
+**Why:** The user requested clickable counts in the existing table shown in their screenshot instead of a new section. The two reports can name different people.
 
-**How to apply:** Keep this separate from the sourcing-PIC cohort comparison. Missing matches are review items, never inferred submission failures.
+**How to apply:** Drilldowns must show exactly the filtered records counted in the clicked cell. Missing matches are review items, never inferred submission failures.
