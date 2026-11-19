@@ -7,3 +7,9 @@ Count sourcing versus quotation submission per quotation, not per sourcing line 
 **Why:** The user said reporting is usually per quotation and explicitly excluded submission date.
 
 **How to apply:** Match the two uploaded report types by quotation number. Completed sourcing marked explicitly Not Submitted is outstanding; an absent submission record is a missing match, not evidence of non-submission.
+
+Maintain the previous PIC workload & performance section alongside the comparison.
+
+**Why:** The user explicitly requested retaining it.
+
+**How to apply:** Monthly comparisons group by sourcing completion date and report current submission status, not submissions during the month. The user approved this approach with no submission date; changing an ageing reporting date must not imply historical submission status.

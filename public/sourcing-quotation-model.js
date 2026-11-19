@@ -42,5 +42,31 @@ function comparison(sourcingRecords,submissionRecords,filters={}){
  const count=status=>rows.filter(r=>r.comparison_status===status).length;
  return {rows,completed:rows.length,submitted:count('submitted'),notSubmitted:count('not_submitted'),unmatched:count('unmatched'),other:count('other'),rate:rows.length?count('submitted')/rows.length*100:null};
 }
-return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison};
+function comparisonBreakdown(rows,asOf=today()){
+ const buckets=new Map();
+ for(const r of rows){
+  if(!r.completed_date)continue;
+  const month=r.completed_date.slice(0,7);
+  if(!buckets.has(month))buckets.set(month,[]);
+  buckets.get(month).push(r);
+ }
+ const monthly=[...buckets].sort(([a],[b])=>a.localeCompare(b)).map(([month,items])=>{
+  const count=s=>items.filter(r=>r.comparison_status===s).length;
+  return {month,completed:items.length,submitted:count('submitted'),notSubmitted:count('not_submitted'),unmatched:count('unmatched'),other:count('other'),rate:count('submitted')/items.length*100};
+ });
+ const bands=['0–7 days','8–14 days','15–30 days','Over 30 days','Missing completion date','Future completion date'];
+ const outstanding=rows.filter(r=>r.comparison_status==='not_submitted').map(r=>{
+  const ageDays=r.completed_date?-days(r.completed_date,asOf):null;
+  const ageBand=bands[ageDays===null?4:ageDays<0?5:ageDays<=7?0:ageDays<=14?1:ageDays<=30?2:3];
+  return {...r,ageDays,ageBand,pastDue:!!r.due_date&&days(r.due_date,asOf)<0};
+ }).sort((a,b)=>(b.ageDays??-Infinity)-(a.ageDays??-Infinity)||key(a).localeCompare(key(b)));
+ return {monthly,undated:rows.filter(r=>!r.completed_date).length,ageing:bands.map(label=>({label,count:outstanding.filter(r=>r.ageBand===label).length})),outstanding};
+}
+function yearToDateComparison(sourcing,submission,filters={},asOf=today()){
+ const year=filters.year||asOf.slice(0,4);
+ const through=year<asOf.slice(0,4)?year+'-12-31':asOf;
+ const {month,from,to,basis,...rest}=filters;
+ return {...comparison(sourcing,submission,{...rest,year,basis:'completed_date',from:year+'-01-01',to:through}),year,through};
+}
+return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison,comparisonBreakdown,yearToDateComparison};
 });
