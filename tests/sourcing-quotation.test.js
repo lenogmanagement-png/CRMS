@@ -77,6 +77,101 @@ test('all dashboard filters, totals, groups and trends reconcile; deadlines excl
  assert.equal(m.groups(rows,'pic').reduce((n,g)=>n+g.total,0),123);assert.equal(m.groups(rows,'customer').reduce((n,g)=>n+g.total,0),123);
  const s=m.summary([item({due_date:'2026-11-12'}),item({quotation_no:'B',due_date:'2026-11-12',status:'Submitted'}),item({quotation_no:'C',due_date:'2026-11-13'}),item({quotation_no:'D',due_date:'2026-11-16'}),item({quotation_no:'E',due_date:null})],'2026-11-13');assert.deepEqual([s.overdue,s.today,s.three,s.seven,s.undated],[1,1,1,1,1]);
 });
+test('sourcing imports keep independent statuses, dates and PICs for matching quotations',async t=>{
+ const f=await fixture(t);
+ await f.commit(await f.preview([item({status:'Not Submitted',pic:'Quotation PIC'})]));
+ const submission=install.read(f.db).records;
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('RFx Sourcing'),spec=m.views.sourcing;
+ sheet.addRow(spec.labels);
+ for(const r of [
+  item({quotation_no:' qt-001_r1 ',status:'Completed',pic:'Sourcing PIC',completed_date:'12/11/2026'}),
+  item({quotation_no:'SRC-ONLY',status:'Not Completed',pic:'Sourcing PIC',due_date:'12/11/2026'}),
+  item({quotation_no:'NO-DATE',status:'Completed',rfx_type:'Punchout',pic:''}),
+  item({quotation_no:'IN-PROGRESS',status:'In Progress',due_date:'14/11/2026'})
+ ])sheet.addRow(spec.fields.map(field=>r[field]??null));
+ const bytes=Buffer.from(await book.xlsx.writeBuffer());
+ assert.equal((await f.request('/preview?view=submission',bytes)).status,400);
+ const wrongWorkbook=await f.request('/preview?view=sourcing',reference);
+ assert.equal(wrongWorkbook.status,400);
+ assert.match(wrongWorkbook.data.error,/quotation submission workbook.*Completed Date/);
+ assert.deepEqual(install.read(f.db).records,submission);
+ assert.equal((await f.request('/preview?view=sourcing',bytes,'POST','viewer@sq.test')).status,403);
+ const p=(await f.request('/preview?view=sourcing',bytes)).data;
+ assert.equal(p.summary.new,4);assert.equal(p.view,'sourcing');assert.ok(p.warnings.some(w=>/Completed Date missing/.test(w.message)));
+ assert.equal(install.read(f.db).sourcingRecords,undefined);
+ assert.equal((await f.commit(p)).status,200);
+ const {records,sourcingRecords,imports}=(await f.request()).data;
+ assert.deepEqual(records,submission);
+ assert.equal(sourcingRecords.find(r=>m.key(r)===m.key(records[0])).status,'Completed');
+ assert.equal(records[0].status,'Not Submitted');assert.equal(records[0].completed_date,undefined);
+ assert.equal(imports[0].view,'sourcing');
+ const stats=m.summary(sourcingRecords,'2026-11-13','sourcing');
+ assert.deepEqual([stats.total,stats.completed,stats.progress,stats.notCompleted,stats.rate,stats.overdue,stats.three,stats.rfq,stats.punchout],[4,2,1,1,50,1,1,3,1]);
+ assert.equal(m.groups(sourcingRecords,'pic','2026-11-13','sourcing').find(g=>g.value==='Sourcing PIC').rate,50);
+ assert.deepEqual(m.trend(sourcingRecords,'daily','sourcing'),[{label:'2026-11-12',RFQ:1,Punchout:0}]);
+ assert.equal(m.select(sourcingRecords,{view:'sourcing',basis:'completed_date',from:'2026-11-12',to:'2026-11-12',search:'12/11/2026'}).length,1);
+ const exported=await f.request('/export.xlsx?view=sourcing&status=Completed&basis=completed_date&from=2026-11-12');
+ const worksheet=(await new ExcelJS.Workbook().xlsx.load(exported.data)).worksheets[0];
+ assert.equal(worksheet.rowCount,2);assert.equal(worksheet.getCell('L1').value,'Completed Date');assert.equal(worksheet.getCell('L2').value,'12/11/2026');
+ assert.equal((await f.request('/export.pdf?view=sourcing')).data.subarray(0,5).toString(),'%PDF-');
+});
+test('sourcing exports without a completion-date column can be imported as supplied',async t=>{
+ const f=await fixture(t);
+ const input=[item({status:'Completed'}),item({quotation_no:'Q-2',status:'In Progress'})];
+ const original=await workbook(input,s=>{s.name='RFx Sourcing All';});
+ const originalBytes=Buffer.from(original);
+ const upload=await f.request('/preview?view=sourcing',original);
+ assert.equal(upload.status,200);
+ assert.equal(upload.data.summary.new,2);
+ assert.equal(upload.data.rows[0].record.completed_date,null);
+ assert.equal(Object.hasOwn(upload.data.rows[0].raw,'completed_date'),false);
+ assert.deepEqual(original,originalBytes);
+ assert.equal((await f.request('/preview?view=submission',original)).status,400);
+ await f.commit(upload.data);
+ const state=install.read(f.db);
+ assert.equal(state.records.length,0);
+ assert.equal(m.summary(state.sourcingRecords,undefined,'sourcing').completed,1);
+ assert.deepEqual(m.trend(state.sourcingRecords,'daily','sourcing'),[]);
+ const generic=await workbook(input,s=>{s.name='Export';});
+ assert.equal((await install.parse(generic,'sourcing')).rows.length,2);
+ const ambiguous=await workbook([input[1]],s=>{s.name='Export';});
+ await assert.rejects(()=>install.parse(ambiguous,'sourcing'),/could not be identified/);
+ const duplicate=await workbook(input,s=>{s.name='RFx Sourcing';s.getCell('L1').value='Completed Date';s.getCell('M1').value='Completion Date';});
+ await assert.rejects(()=>install.parse(duplicate,'sourcing'),/multiple Completed Date columns/);
+ const dated={...state,sourcingRecords:[{...state.sourcingRecords[0],completed_date:'2026-11-12'},state.sourcingRecords[1]]};
+ const parsed=await install.parse(original,'sourcing');
+ assert.equal(install.compare(parsed,dated).rows[0].record.completed_date,'2026-11-12');
+});
+test('sourcing uses named export columns and the confirmation keeps the preview dataset',async t=>{
+ const f=await fixture(t);
+ await f.commit(await f.preview([item({status:'Not Submitted'})]));
+ const submission=install.read(f.db).records;
+ const book=new ExcelJS.Workbook();
+ book.addWorksheet('Instructions').addRow(['Dashboard export']);
+ const sheet=book.addWorksheet('RFx Sourcing All');
+ sheet.addRow(['Sourcing export']);
+ sheet.addRow([]);
+ sheet.addRow(['Completed Date','Customer Name','Quotation Number','RFx Type','RFx Title','Status','Sourcing Status','Sourcing PIC']);
+ sheet.addRow(['12/11/2026','Client A','QT-001_R1','RFQ','Valve enquiry','Not Submitted','Completed','Sourcing PIC']);
+ const bytes=Buffer.from(await book.xlsx.writeBuffer()),original=Buffer.from(bytes);
+ assert.equal((await f.request('/preview?view=submission',bytes)).status,400);
+ const explicit=await f.request('/preview?view=sourcing',bytes);
+ const automatic=await f.request('/preview',bytes);
+ assert.equal(explicit.status,200);assert.equal(automatic.status,200);
+ assert.equal(automatic.data.view,'sourcing');assert.equal(automatic.data.sheet,'RFx Sourcing All');
+ assert.deepEqual(automatic.data.rows,explicit.data.rows);
+ const [{row,record}]=automatic.data.rows;
+ assert.equal(row,4);
+ assert.deepEqual([record.quotation_no,record.status,record.completed_date,record.pic],['QT-001_R1','Completed','2026-11-12','Sourcing PIC']);
+ assert.equal((await f.commit(automatic.data,{view:'submission'})).status,409);
+ assert.equal(install.read(f.db).sourcingRecords,undefined);
+ assert.equal((await f.commit(automatic.data,{view:'sourcing'})).status,200);
+ const reloaded=(await f.request()).data;
+ assert.deepEqual(reloaded.records,submission);
+ assert.equal(reloaded.sourcingRecords[0].status,'Completed');
+ assert.equal(reloaded.sourcingRecords[0].completed_date,'2026-11-12');
+ assert.deepEqual(bytes,original);
+});
 test('Excel export is filtered, has all 11 fields and escapes formula injection; PDF is a real multipage document',async t=>{
  const f=await fixture(t);await f.commit(await f.preview(reference));
  const exported=await f.request('/export.xlsx?rfx_type=RFQ&status=Submitted'),w=await new ExcelJS.Workbook().xlsx.load(exported.data),s=w.worksheets[0];assert.equal(exported.status,200);assert.deepEqual(s.getRow(1).values.slice(1),m.labels);assert.equal(s.rowCount-1,m.select(install.read(f.db).records,{rfx_type:'RFQ',status:'Submitted'}).length);s.eachRow((r,i)=>{if(i>1){assert.equal(r.getCell(2).value,'RFQ');assert.equal(r.getCell(11).value,'Submitted');}});
