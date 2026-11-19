@@ -68,5 +68,23 @@ function yearToDateComparison(sourcing,submission,filters={},asOf=today()){
  const {month,from,to,basis,...rest}=filters;
  return {...comparison(sourcing,submission,{...rest,year,basis:'completed_date',from:year+'-01-01',to:through}),year,through};
 }
-return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison,comparisonBreakdown,yearToDateComparison};
+function picOutstanding(sourcing,submission,filters={},asOf=today()){
+ const {pic,...rest}=filters,matched=new Map(submission.map(r=>[key(r),r])),items=[];
+ for(const r of select([...new Map(sourcing.map(r=>[key(r),r])).values()],{...rest,view:'sourcing'})){
+  const s=matched.get(key(r));
+  const category=r.status==='Not Completed'?'not_completed':r.status==='In Progress'?'in_progress':r.status==='Completed'&&!s?'unmatched':r.status==='Completed'&&s.status==='Not Submitted'?'not_submitted':null;
+  if(!category)continue;
+  const owner=(category==='not_submitted'?s.pic:r.pic)||'';
+  if(pic&&owner!==(pic==='__blank__'?'':pic))continue;
+  const due=(category==='not_submitted'?s.due_date:r.due_date)||'';
+  items.push({...r,category,owner,sourcing_pic:r.pic||'',submission_pic:s?.pic||'',submission_status:s?.status||'',followup_due_date:due,pastDue:!!due&&days(due,asOf)<0});
+ }
+ const groups=new Map();
+ for(const r of items){
+  if(!groups.has(r.owner))groups.set(r.owner,{pic:r.owner,not_completed:0,in_progress:0,not_submitted:0,unmatched:0});
+  groups.get(r.owner)[r.category]++;
+ }
+ return {groups:[...groups.values()].sort((a,b)=>a.pic.localeCompare(b.pic)),items};
+}
+return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison,comparisonBreakdown,yearToDateComparison,picOutstanding};
 });

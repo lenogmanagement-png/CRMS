@@ -35,6 +35,18 @@ const install=require('../sourcing-quotation');
   assert.equal(await page.locator('#sq-pic-chart').isVisible(),true);
   assert.equal(await page.locator('#sq-pic-table').isVisible(),true);
   assert.match(await page.locator('#sq-pic-note').innerText(),/Sourcing Completion Rate/);
+  for(const [category,total] of [['not_completed',81],['in_progress',56],['not_submitted',2]]){
+   const buttons=page.locator('[data-sq-outstanding-category="'+category+'"]');
+   assert.equal((await buttons.allTextContents()).reduce((sum,v)=>sum+Number(v),0),total);
+   for(let n=0;n<await buttons.count();n++){
+    const button=buttons.nth(n),count=Number(await button.innerText());
+    if(!count)continue;
+    await button.click();
+    assert.equal(await page.locator('#sq-outstanding-table tbody tr').count(),Math.min(count,50));
+    assert.match(await page.locator('#sq-outstanding-selection').innerText(),new RegExp(count+' records'));
+    break;
+   }
+  }
   assert.match(await page.locator('#sq-monthly-table').innerText(),/2026/);
   assert.equal(await page.locator('#sq-monthly-table tfoot td').first().innerText(),'70');
   assert.equal(await page.locator('#sq-pic-comparison').isVisible(),true);

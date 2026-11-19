@@ -13,3 +13,9 @@ Maintain the previous PIC workload & performance section alongside the compariso
 **Why:** The user explicitly requested retaining it.
 
 **How to apply:** Monthly comparisons group by sourcing completion date and report current submission status, not submissions during the month. The user approved this approach with no submission date; changing an ageing reporting date must not imply historical submission status.
+
+For actionable PIC outstanding counts, attribute sourcing work to the sourcing PIC and submission work to the submission PIC. Blank ownership is Unassigned.
+
+**Why:** The user approved this responsibility breakdown; the two reports can name different people.
+
+**How to apply:** Keep this separate from the sourcing-PIC cohort comparison. Missing matches are review items, never inferred submission failures.
