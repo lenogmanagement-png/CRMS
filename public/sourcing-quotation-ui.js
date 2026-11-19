@@ -81,7 +81,8 @@ function groupTable(id,groups,field){
  function renderCompletion(){
   $('completion-panel').hidden=!comparisonMode;
   for(const id of ['kpis','data-note'])$(id).hidden=comparisonMode;
-  for(const id of ['pic-chart','customer-chart','comparison','deadlines','register'])$(id).closest('.sq-panel').hidden=comparisonMode;
+  $('pic-chart').closest('.sq-panel').hidden=false;
+  for(const id of ['customer-chart','comparison','deadlines','register'])$(id).closest('.sq-panel').hidden=comparisonMode;
   $('trend').closest('.sq-grid').hidden=comparisonMode;
   if(!comparisonMode)return;
   const ready=loaded&&!loadError,available=typeof m.comparison==='function';
