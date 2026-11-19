@@ -8,7 +8,7 @@ const when=d=>new Date(d).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',d
 const badge=(s,spec=m.viewOf(view))=>`<span class="sq-badge" style="--status:${m.colors[spec.statuses.indexOf(s)]||'#687e71'}">${esc(s)}</span>`;
 let records=[],imports=[],now=m.today(),loaded=false,loadError='',page=0,sort='created_date',direction=-1,generation=0,identity='',preview=null,previewPage=0,busy=false,deadline='all',requestGeneration=0;
  let view='sourcing',comparisonMode=true,uploadView='sourcing',comparisonFilter='not_submitted',comparisonPage=0,datasets={submission:[],sourcing:[]},counterparts=new Map();
- try{const saved=sessionStorage.getItem('lenog_sq_view');if(saved==='sourcing'||saved==='submission'){view=saved;comparisonMode=false;}}catch{}
+ try{const saved=sessionStorage.getItem('lenog_sq_comparison_view');if(saved==='sourcing'||saved==='submission'){view=saved;comparisonMode=false;}}catch{}
 const sourceRecord=row=>counterparts.get(m.key(row));
 const otherView=()=>m.viewOf(view==='sourcing'?'submission':'sourcing');
 const canEdit=()=>!!window.lenogCanEdit?.('sourcing_quotation_performance');
@@ -40,7 +40,7 @@ function bindRecords(){
 function switchView(){
   comparisonMode=$('view').value==='comparison';
   view=comparisonMode?'sourcing':$('view').value;
-  try{sessionStorage.setItem('lenog_sq_view',$('view').value);}catch{}
+  try{sessionStorage.setItem('lenog_sq_comparison_view',$('view').value);}catch{}
  bindRecords();
  $('status').value='';
  if(view==='submission'&&$('basis').value==='completed_date'){

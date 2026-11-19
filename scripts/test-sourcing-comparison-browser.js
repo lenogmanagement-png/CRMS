@@ -14,7 +14,7 @@ const install=require('../sourcing-quotation');
  let browser;
  try{
   browser=await chromium.launch({headless:true,executablePath:'/repl/tools/bin/chromium',args:['--no-sandbox']});
-  const context=await browser.newContext();await context.addInitScript(()=>localStorage.setItem('lenog_session_email','editor@comparison.test'));
+  const context=await browser.newContext();await context.addInitScript(()=>{localStorage.setItem('lenog_session_email','editor@comparison.test');sessionStorage.setItem('lenog_sq_view','submission');});
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const base='http://127.0.0.1:'+server.address().port;
