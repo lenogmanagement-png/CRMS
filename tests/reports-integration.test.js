@@ -1,14 +1,14 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),trading=require('../public/trading-performance-model'),reports=require('../reports-model');
-test('original monthly trading-register values are used by every shared value calculation, without falling back on imported quotations',()=>{
+test('original monthly register values remain readable but covered summaries are replaced by detailed quotations',()=>{
  const legacy={month:'Aug',entity:'lsb',client:'Original register',status:'Won',value:.01234567};
  const quote={...legacy,no:'Q-1',createdDate:'2026-08-15',quotationAmount:999999,value:1};
  const awarded={...quote,awardedAmount:432.1};
  assert.equal(trading.tradingAwardValue(legacy),.01234567);assert.equal(trading.tradingAwardValue(quote),0);assert.ok(Math.abs(trading.tradingAwardValue(awarded)-.0004321)<1e-12);
  const rows=[legacy,quote,awarded],snapshot=reports.build(rows,{type:'monthly',year:2026,month:8,entity:'all'});
- assert.equal(snapshot.kpis.value,12777.77);assert.equal(snapshot.kpis.count,3);assert.equal(snapshot.customers[0].value,12777.77);
- assert.equal(trading.computeMonthly(rows).value[0],.01277777);assert.equal(trading.computeClients(rows)[0].value,.01277777);
- const half=reports.build(rows,{type:'biweekly',year:2026,month:8,half:1,entity:'all'});assert.equal(half.kpis.value,432.1);assert.equal(half.monthOnlyCount,1);
+ assert.equal(snapshot.kpis.value,432.1);assert.equal(snapshot.kpis.count,2);assert.equal(snapshot.customers[0].value,432.1);
+ assert.equal(trading.computeMonthly(rows).value[0],.0004321);assert.equal(trading.computeClients(rows)[0].value,.0004321);
+ const half=reports.build(rows,{type:'biweekly',year:2026,month:8,half:1,entity:'all'});assert.equal(half.kpis.value,432.1);assert.equal(half.monthOnlyCount,0);
 });
 test('Malaysia business dates include the final second of each half and consistently exclude the following day',()=>{
  const values=['2026-10-01T00:00:00+08:00','2026-10-15T23:59:59.999+08:00','2026-10-15T16:00:00Z','2026-10-31T23:59:59+08:00','2026-10-31T16:00:00Z'];

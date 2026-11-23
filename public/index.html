@@ -1540,6 +1540,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 12px;margin-bottom:4px;border-bottom:1px solid var(--c-border-tertiary);"><span class="t-efilt-lbl">Filter month:</span><div id="t-month-pills" style="display:flex;gap:4px;flex-wrap:wrap;"><div class="t-mfp active" data-tm="all" style="background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);" onclick="setTradingMonth('all')">All months</div></div></div>
     <div class="t-kgrid" id="t-kpis"></div>
+    <p id="t-source-note" style="font-size:12px;color:var(--c-text-secondary);margin:0 0 16px;"></p>
     <div id="t-mom-wrap"></div>
     <div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-bottom:16px;">
       <div class="panel" style="margin-bottom:0;"><div class="ph2"><span class="pt2">Monthly deal performance — won vs lost &amp; win rate</span></div><div style="padding:16px;height:240px;"><canvas id="t-chart-main"></canvas></div></div>
@@ -2227,8 +2228,8 @@ function renderDashboard(){
     summary.opps=records.length;
     summary.pipeline=records.reduce((sum,o)=>sum+(Number(o.v)||0),0);
     summary.proposals=PROPOSALS.filter(p=>eid==='all'||p.eid===eid).length;
-    const deals=eid==='all'?TDEALS:TDEALS.filter(d=>d.entity===eid);
-    summary.revenue=deals.filter(d=>d.status==='Won').reduce((sum,d)=>sum+(Number(d.value)||0),0);
+    const deals=filteredDeals(eid);
+    summary.revenue=tradingTotals(deals).value;
     const tenders=TENDERS.filter(t=>eid==='all'||t.eid===eid);
     const submitted=tenders.filter(t=>t.submissionStatus==='Submitted').length;
     summary.winrate=submitted?Math.round(tenders.filter(t=>t.itbStatus==='Awarded').length/submitted*100):0;
@@ -3312,7 +3313,7 @@ let tradingPOYears=[];
 const CLIENT_COLORS=['#03715A','#03B08C','#6DC6B0','#95d4c6','#b5e5db','#cfeee8'];
 const MONTH_NORM={january:'Jan',february:'Feb',march:'Mar',april:'Apr',may:'May',june:'Jun',july:'Jul',august:'Aug',september:'Sep',october:'Oct',november:'Nov',december:'Dec'};
 function normaliseMonth(raw){const k=String(raw||'').trim().toLowerCase();return MONTH_NORM[k]||String(raw).trim();}
-function filteredDeals(entity){return entity==='all'?TDEALS:TDEALS.filter(d=>d.entity===entity);}
+function filteredDeals(entity){return TradingPerformance.filterTradingRecords(TDEALS,{entity});}
 // Embedded historical deals belong to 2026; imported quotes carry their Created Date year.
 function tradingDealYear(d){return TradingPerformance.tradingDealYear(d);}
 function tradingDealsForYear(deals,year){return TradingPerformance.tradingDealsForYear(deals,year);}
@@ -3356,6 +3357,9 @@ function renderTradingView(entity){
   closeTradingQuoteFilter();
   entity=entity||'all';
   const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
+  const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
+  const missingAwardCount=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)==null).length;
+  document.getElementById('t-source-note').textContent='Reporting period: Created Date. Detailed Excel quotations replace older monthly summaries for the same entity, year and month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' won quotation(s) have no awarded amount; their value is excluded.':'');
   const md=computeMonthly(kpiDeals);
   const awarded=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)!=null);
   const valuedMonths=new Set(awarded.map(TradingPerformance.tradingMonthOf));
@@ -3516,7 +3520,7 @@ function handleTradingUpload(file,kind='rfx'){
       if(!parsed.records.length){showUploadStatus('err','No valid quotes found. Check Quote No., Created Date'+(kind==='rfq'?', Quotation Amount and Awarded Amount':'')+'.'+(parsed.bad.length?' Invalid row(s): '+parsed.bad.join(', '):''),kind);return;}
       const result=mergeTradingRecords(TDEALS,parsed.records);
       TDEALS=result.next;saveTrading();refreshTradingKpi();renderDashboard();tradingMonth='all';renderTradingView(tradingEntity);
-      showUploadStatus('ok',file.name+' — '+result.added+' added · '+result.updated+' updated. '+TDEALS.length+' quotes in the report.'+(parsed.bad.length?' '+parsed.bad.length+' invalid row(s) skipped: '+parsed.bad.join(', '):''),kind);
+      showUploadStatus('ok',file.name+' — '+result.added+' added · '+result.updated+' updated. '+TradingPerformance.reportingRecords(TDEALS).length+' records in the report.'+(parsed.bad.length?' '+parsed.bad.length+' invalid row(s) skipped: '+parsed.bad.join(', '):''),kind);
     }catch(err){showUploadStatus('err','Error reading file: '+err.message,kind);}
   };
   reader.readAsArrayBuffer(file);
@@ -4648,10 +4652,10 @@ function renderMMR(){
   const allOpps=e==='all'?OPPS:OPPS.filter(o=>o.eid===e);
   const allPros=e==='all'?PROPOSALS:PROPOSALS.filter(p=>p.eid===e);
   const allVis=VISITS; // shared
-  const allTrades=e==='all'?TDEALS:TDEALS.filter(d=>d.entity===e);
+  const allTrades=filteredDeals(e);
 
   // Month-filtered subsets
-  const mTrades=allTrades.filter(d=>d.month===mAbbr&&(!d.year||d.year==yr));
+  const mTrades=TradingPerformance.filterTradingRecords(allTrades,{year:yr,month:mAbbr});
   const mVis=allVis.filter(v=>v.date&&v.date.startsWith(mPrefix));
   const mProsSubmitted=allPros.filter(p=>p.subDate&&p.subDate.startsWith(mPrefix));
   const mTensReg=allTens.filter(t=>t.closeDate&&t.closeDate.startsWith(mPrefix));
@@ -4684,7 +4688,7 @@ function renderMMR(){
   const wonTrades=mTrades.filter(d=>d.status==='Won');
   const lostTrades=mTrades.filter(d=>d.status==='Lost');
   const tradingWR=wonTrades.length+lostTrades.length>0?Math.round((wonTrades.length/(wonTrades.length+lostTrades.length))*100):0;
-  const tradingVal=(wonTrades.reduce((s,d)=>s+d.value,0)*1e6);
+  const tradingVal=(wonTrades.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6);
   const activeOpps=allOpps.filter(o=>!['Lost','Converted','Unqualified'].includes(o.st));
   const pipelineVal=activeOpps.reduce((s,o)=>s+o.v,0);
   const kpis=[
@@ -4724,9 +4728,9 @@ function renderMMR(){
 
   // ── SECTION 4: TRADING PERFORMANCE ────────────────────────────
   const tWon=mTrades.filter(d=>d.status==='Won'),tLost=mTrades.filter(d=>d.status==='Lost');
-  const tVal=(tWon.reduce((s,d)=>s+d.value,0)*1e6);
+  const tVal=(tWon.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6);
   const tWR=tWon.length+tLost.length>0?Math.round((tWon.length/(tWon.length+tLost.length))*100):0;
-  const tCliMap={};tWon.forEach(d=>{tCliMap[d.client]=(tCliMap[d.client]||0)+d.value;});
+  const tCliMap={};tWon.forEach(d=>{tCliMap[d.client]=(tCliMap[d.client]||0)+tradingAwardValue(d);});
   const topCli=Object.entries(tCliMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const tradeRows=topCli.length?topCli.map(([cl,v],i)=>`<tr><td style="font-weight:600;color:var(--brand-dark);">${i+1}</td><td class="cm">${cl}</td><td style="font-weight:500;">RM ${(v*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}</td><td style="color:var(--brand-primary);font-weight:500;">${mTrades.filter(d=>d.client===cl&&d.status==='Won').length}</td></tr>`)
     .join(''):`<tr><td colspan="4" class="mmr-empty">No trading data for ${mFull} ${yr}.</td></tr>`;
@@ -4805,11 +4809,11 @@ function printMMR(){
 function renderKeyAccounts(entity){
   const el=document.getElementById('dash-key-accounts');if(!el)return;
   // Compute revenue per client from TDEALS (won deals only)
-  const deals=entity==='all'?TDEALS:TDEALS.filter(d=>d.entity===entity);
+  const deals=filteredDeals(entity);
   const revMap={};
   deals.filter(d=>d.status==='Won').forEach(d=>{
     const key=d.client.trim();
-    revMap[key]=(revMap[key]||0)+d.value;
+    revMap[key]=(revMap[key]||0)+tradingAwardValue(d);
   });
   // Build sorted top-8 client list
   const sorted=Object.entries(revMap)

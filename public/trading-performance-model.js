@@ -6,28 +6,38 @@ const entityMatches=(row,entity)=>!entity||entity==='all'||row.entity===entity;
 const norm=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
 const placeholder=value=>['','TBC','IN PROGRESS','PENDING','N/A','NA','NONE','-'].includes(norm(value));
 const poRefs=value=>[...new Set(String(value??'').split(/\s*(?:[&,;]|\bAND\b)\s*/i).map(v=>norm(v).replace(/^PO\s+/, '')).filter(v=>!placeholder(v)))];
+function isLegacyRecord(d){return !['no','quoteNo','createdDate','poDate','quotationAmount','rfxSource','rfqSource'].some(key=>Object.prototype.hasOwnProperty.call(d,key));}
+function reportingRecords(records){
+  // Detailed Excel quotations supersede the old monthly register only within
+  // the same entity, year and month. Resolve coverage before applying filters.
+  const key=d=>JSON.stringify([d.entity,tradingDealYear(d),tradingMonthOf(d)]);
+  const covered=new Set(records.filter(d=>String(d.no||d.quoteNo||'').trim()&&businessDate(d.createdDate)).map(key));
+  return records.filter(d=>!isLegacyRecord(d)||d.awardedAmount!=null||d.value==null||!covered.has(key(d)));
+}
 function awardValue(d){
   if(d.awardedAmount==null||d.awardedAmount===''){
     // The original monthly trading register stores awarded value in RM millions.
     // Only its month/client/entity/status/value shape qualifies. Imported quotes
     // with missing awards must never fall back to quotation/proposed values.
-    const legacy=!['no','quoteNo','createdDate','poDate','quotationAmount','rfxSource','rfqSource'].some(key=>Object.prototype.hasOwnProperty.call(d,key));
+    const legacy=isLegacyRecord(d);
     const value=Number(d.value);return legacy&&d.month&&d.value!=null&&d.value!==''&&Number.isFinite(value)&&value>=0?value:null;
   }
   const amount=Number(d.awardedAmount);return Number.isFinite(amount)&&amount>=0?amount/1e6:null;
 }
 function tradingAwardValue(d){return awardValue(d)??0;}
 function computeMonthly(deals){
+  deals=reportingRecords(deals);
   const order=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const months=[...new Set(deals.map(tradingMonthOf))].sort((a,b)=>{const ai=order.findIndex(m=>a.startsWith(m));const bi=order.findIndex(m=>b.startsWith(m));return ai-bi;});
   return{months,won:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Won').length),lost:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8))};
 }
 function computeClients(deals){
+  deals=reportingRecords(deals);
   const wonDeals=deals.filter(d=>d.status==='Won');const totalValue=wonDeals.reduce((s,d)=>s+tradingAwardValue(d),0);
   const clientMap={};wonDeals.forEach(d=>{if(!clientMap[d.client])clientMap[d.client]={value:0,count:0};clientMap[d.client].value+=tradingAwardValue(d);clientMap[d.client].count++;});
   return Object.entries(clientMap).map(([client,{value,count}])=>({client,value:+value.toFixed(8),count,pct:totalValue>0?+((value/totalValue)*100).toFixed(1):0})).sort((a,b)=>b.value-a.value);
 }
-function tradingTotals(deals){const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
+function tradingTotals(deals){deals=reportingRecords(deals);const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
 
 function tradingKpis(records){const t=tradingTotals(records);return {value:+(t.value*1e6).toFixed(2),count:t.won,average:t.won?+(t.value*1e6/t.won).toFixed(2):0};}
 
@@ -45,7 +55,7 @@ function businessDate(value){
 }
 function tradingMonthOf(d){const date=businessDate(d.createdDate);return date?monthOrder[Number(date.slice(5,7))-1]:d.month;}
 function filterTradingRecords(records,filters={}){
-  return records.filter(d=>{
+  return reportingRecords(records).filter(d=>{
     if(!entityMatches(d,filters.entity))return false;
     if(filters.year&&filters.year!=='all'&&String(tradingDealYear(d))!==String(filters.year))return false;
     const month=filters.month&&filters.month!=='all'?(Number(filters.month)?monthOrder[Number(filters.month)-1]:filters.month):null;
@@ -96,6 +106,7 @@ function scopeMargin(state,filters={}){
 }
 
 function reconcileTrading(records,margin,estimated=true){
+  records=reportingRecords(records);
   const view=estimated?margin.estimated:margin;
   const won=records.filter(r=>r.status==='Won'), withAmounts=won.filter(r=>awardValue(r)!=null);
   const registerSummary=rows=>{
@@ -146,5 +157,5 @@ function reconcileTrading(records,margin,estimated=true){
   };
 }
 
-return {tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
+return {reportingRecords,isLegacyRecord,tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
 });

@@ -99,12 +99,12 @@ test('entity and period scope agree with trading reconciliation and retain unmat
       assert.equal(view.estimated.excludedSupplierRecords.find(r=>r.supplierPo==='ORPHAN').periodUnassigned,true);
       const entityOnly=(await f.request('/api/trading-po-margin?entity=lsk')).data;
       assert.deepEqual(entityOnly.estimated.supplierRecords.map(r=>r.supplierPo).sort(),['MARCH','ORPHAN','SPO-1']);
-      assert.equal(report.kpis.value,2125);
-      assert.deepEqual(report.reconciliation.award,{count:4,minor:212500});
-      assert.deepEqual(report.reconciliation.withoutUniqueLink,{count:3,minor:12500});
+      assert.equal(report.kpis.value,2025);
+      assert.deepEqual(report.reconciliation.award,{count:3,minor:202500});
+      assert.deepEqual(report.reconciliation.withoutUniqueLink,{count:2,minor:2500});
       assert.deepEqual(report.reconciliation.unmatched,{count:1,minor:8000,missing:0});
       assert.equal(report.reconciliation.missingAwards,1);
-      assert.equal(report.reconciliation.differenceMinor,12500);
+      assert.equal(report.reconciliation.differenceMinor,2500);
     }else{
       assert.equal(report.kpis.value,sales);
       assert.deepEqual(report.reconciliation.customerStored,{count:1,minor:sales*100,missing:0});

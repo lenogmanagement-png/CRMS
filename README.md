@@ -403,6 +403,12 @@ refreshes preserve previously imported award amounts, job numbers, PIC, and
 award status, so either upload order works. Records absent from a file remain
 saved. Legacy embedded deals without Quote Nos. cannot be matched automatically.
 
+Detailed quotation records supersede legacy monthly summary records for the same
+entity, Created Date year, and month. This reporting rule applies before period
+filters and prevents counting both sources. Stored records remain intact; legacy
+periods without detailed quotations remain available. The dashboard discloses
+historical records still in scope and won quotations missing awarded amounts.
+
 Reporting month/year comes from Created Date. The Trading performance screen
 has year, entity, and month filters; the year filter applies to its figures,
 charts, monthly breakdown, and quotes. Embedded historical deals without a
