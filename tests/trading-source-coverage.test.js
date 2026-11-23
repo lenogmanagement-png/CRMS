@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const trading=require('../public/trading-performance-model'),reports=require('../reports-model');
 const legacy=(extra={})=>({entity:'lsb',month:'Jan',client:'Original',status:'Won',value:1,...extra});
-const quote=(extra={})=>({entity:'lsb',no:'Q1',createdDate:'2026-01-20',month:'Jan',client:'Excel',status:'Won',awardedAmount:123.45,...extra});
+const quote=(extra={})=>({entity:'lsb',no:'Q1',createdDate:'2026-01-20',poDate:'2026-01-20',month:'Jan',client:'Excel',status:'Won',awardedAmount:123.45,...extra});
 test('Excel coverage replaces overlapping summaries without deleting input or other periods and entities',()=>{
  const rows=[legacy(),legacy({status:'Lost',value:0}),legacy({entity:'sp'}),legacy({month:'Feb'}),legacy({year:2025}),quote()];
  const before=JSON.stringify(rows),resolved=trading.reportingRecords(rows);
@@ -30,13 +30,13 @@ test('lost and missing-amount Excel quotations supersede summaries without inven
 test('uncovered historical data remains available and dated rows use their actual business month',()=>{
  const history=[legacy(),legacy({entity:'lsk'})];
  assert.deepEqual(trading.reportingRecords(history),history);
- const jan=quote({createdDate:'2025-12-31T16:30:00Z',month:'Dec',year:2025});
+ const jan=quote({createdDate:'2025-12-31T16:30:00Z',poDate:'2025-12-31T16:30:00Z',month:'Dec',year:2025});
  assert.deepEqual(trading.reportingRecords([...history,jan]),[history[1],jan]);
 });
 
 test('invalid or unidentified detail rows cannot hide a historical monthly summary',()=>{
  const old=legacy();
- for(const row of [quote({createdDate:'invalid'}),quote({no:''}),{createdDate:'2026-01-20',entity:'lsb',month:'Jan'}]){
+ for(const row of [quote({poDate:'invalid'}),quote({no:''}),{createdDate:'2026-01-20',entity:'lsb',month:'Jan'}]){
   assert.ok(trading.reportingRecords([old,row]).includes(old));
  }
 });

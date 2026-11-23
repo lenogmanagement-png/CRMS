@@ -1673,7 +1673,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     </div>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload RFQ Awarded</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Upload your awarded quotes. Awarded Amount updates won trading value; Job No., Quotation Amount and PIC are also saved. Matching Quote Nos. update automatically.<br>Reporting month comes from Created Date. Amounts are treated as RM.</div></div>
+        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload RFQ Awarded</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Upload your awarded quotes. Awarded Amount updates won trading value; Job No., Quotation Amount and PIC are also saved. Matching Quote Nos. update automatically.<br>Won-deal reporting month comes from Customer PO Date. Missing PO dates are Undated. Amounts are treated as RM.</div></div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <label for="t-rfq-entity">Entity</label>
           <select class="reg-sel" id="t-rfq-entity" style="width:auto;padding:6px 8px;font-size:12px;"><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select>
@@ -3359,7 +3359,7 @@ function renderTradingView(entity){
   const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
   const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
   const missingAwardCount=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)==null).length;
-  document.getElementById('t-source-note').textContent='Reporting period: Created Date. Detailed Excel quotations replace older monthly summaries for the same entity, year and month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' won quotation(s) have no awarded amount; their value is excluded.':'');
+  document.getElementById('t-source-note').textContent='Reporting period: Customer PO Date for won deals and awarded value; Created Date for non-won quotations. Won deals without a valid Customer PO Date are Undated and excluded from dated periods. Detailed Excel quotations replace older monthly summaries for the same entity, year and reporting month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' won quotation(s) have no awarded amount; their value is excluded.':'');
   const md=computeMonthly(kpiDeals);
   const awarded=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)!=null);
   const valuedMonths=new Set(awarded.map(TradingPerformance.tradingMonthOf));
@@ -4887,7 +4887,7 @@ function getMoMData(entity, selectedMonth, year='all'){
   const prev = calc(prevD);
   // New clients: won this month but NEVER won in any other month in dataset
   const curWonClients  = new Set(curD.filter(d=>d.status==='Won').map(d=>d.client));
-  const everWonBefore  = new Set(allD.filter(d=>d.status==='Won'&&(year==='all'?d.month!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(d.month)<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
+  const everWonBefore  = new Set(allD.filter(d=>d.status==='Won'&&tradingDealYear(d)!=='Undated'&&(year==='all'?TradingPerformance.tradingMonthOf(d)!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(TradingPerformance.tradingMonthOf(d))<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
   const newClients     = [...curWonClients].filter(cl=>!everWonBefore.has(cl));
   return {curM, prevM, cur, prev, newClients,curLabel:curM+(year==='all'?' (all years)':' '+year),prevLabel:prevM+(prevYear==='all'?' (all years)':' '+prevYear)};
 }

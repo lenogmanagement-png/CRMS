@@ -1,6 +1,7 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.TradingPerformance=factory();})(typeof window==='undefined'?globalThis:window,function(){
 'use strict';
-function tradingDealYear(d){const year=Number(d.createdDate?String(businessDate(d.createdDate)||d.createdDate).slice(0,4):d.year);return Number.isInteger(year)&&year>=1000&&year<=9999?year:2026;}
+function reportingDate(d){return businessDate(d.status==='Won'&&!isLegacyRecord(d)?d.poDate:d.createdDate);}
+function tradingDealYear(d){const date=reportingDate(d);if(!date&&d.status==='Won'&&!isLegacyRecord(d))return 'Undated';const year=Number(date?date.slice(0,4):d.year);return Number.isInteger(year)&&year>=1000&&year<=9999?year:2026;}
 function tradingDealsForYear(deals,year){return year==='all'?deals:deals.filter(d=>String(tradingDealYear(d))===String(year));}
 const entityMatches=(row,entity)=>!entity||entity==='all'||row.entity===entity;
 const norm=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
@@ -11,7 +12,7 @@ function reportingRecords(records){
   // Detailed Excel quotations supersede the old monthly register only within
   // the same entity, year and month. Resolve coverage before applying filters.
   const key=d=>JSON.stringify([d.entity,tradingDealYear(d),tradingMonthOf(d)]);
-  const covered=new Set(records.filter(d=>String(d.no||d.quoteNo||'').trim()&&businessDate(d.createdDate)).map(key));
+  const covered=new Set(records.filter(d=>String(d.no||d.quoteNo||'').trim()&&reportingDate(d)).map(key));
   return records.filter(d=>!isLegacyRecord(d)||d.awardedAmount!=null||d.value==null||!covered.has(key(d)));
 }
 function awardValue(d){
@@ -53,7 +54,7 @@ function businessDate(value){
     return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
   }return null;
 }
-function tradingMonthOf(d){const date=businessDate(d.createdDate);return date?monthOrder[Number(date.slice(5,7))-1]:d.month;}
+function tradingMonthOf(d){const date=reportingDate(d);return date?monthOrder[Number(date.slice(5,7))-1]:d.status==='Won'&&!isLegacyRecord(d)?'Undated':d.month;}
 function filterTradingRecords(records,filters={}){
   return reportingRecords(records).filter(d=>{
     if(!entityMatches(d,filters.entity))return false;
@@ -61,10 +62,10 @@ function filterTradingRecords(records,filters={}){
     const month=filters.month&&filters.month!=='all'?(Number(filters.month)?monthOrder[Number(filters.month)-1]:filters.month):null;
     if(month&&tradingMonthOf(d)!==month)return false;
     if(!filters.from&&!filters.to)return true;
-    const date=businessDate(d.createdDate);
+    const date=reportingDate(d);
     if(date)return (!filters.from||date>=filters.from)&&(!filters.to||date<=filters.to);
     // Undated monthly records are eligible only for a complete calendar month.
-    if(d.createdDate||!filters.includeMonthOnly)return false;
+    if(!isLegacyRecord(d)||!filters.includeMonthOnly)return false;
     const y=tradingDealYear(d),m=monthOrder.indexOf(d.month)+1;
     if(!m)return false;const start=y+'-'+String(m).padStart(2,'0')+'-01',end=y+'-'+String(m).padStart(2,'0')+'-'+new Date(Date.UTC(y,m,0)).getUTCDate();
     return (!filters.from||start>=filters.from)&&(!filters.to||end<=filters.to);
