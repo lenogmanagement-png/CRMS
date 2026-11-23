@@ -31,6 +31,9 @@ function check(env = process.env, replitConfig = readReplit()) {
   if (env.CRM_RECOVERY_APPROVED_SHA256) blocking.push('CRM_RECOVERY_APPROVAL_MUST_BE_UNSET');
   if (env.CRM_ALLOW_INITIAL_SETUP) blocking.push('CRM_INITIAL_SETUP_MUST_BE_UNSET');
   if (env.CRM_PERSIST === '0') blocking.push('CRM_PERSIST_MUST_NOT_BE_DISABLED');
+  // Publishing can sync workspace secrets. A migration credential is for
+  // explicit operator inspection/import only, never the published runtime.
+  if (env.LENOG_MIGRATION_DATABASE_URL) blocking.push('CRM_MIGRATION_CREDENTIAL_MUST_BE_UNSET');
 
   const sso = ssoConfiguration(env);
   if (sso.mode === 'legacy') blocking.push('CRM_AUTH_MODE_NOT_PORTAL');

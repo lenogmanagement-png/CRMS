@@ -33,7 +33,7 @@ test('counts distinct POs and computes overdue from Expected Date and open deliv
  const obs=[['1','Outstanding','2026-10-18'],['2','Partially Delivered','2026-10-18'],['3','Fully Delivered','2026-10-18'],['4','Outstanding','2026-10-19'],['5','Unknown','2026-10-18'],['6','Outstanding','bad']].map(([po,state,date])=>({id:po,entity:'lsb',data:{supplierPo:po,monitoring:{verified:true,deliveryState:state,expectedDate:date,poDate:'2026-01-01',pic:'A'}}}));
  obs.push({id:'dup',entity:'lsb',data:{supplierPo:'1'}},{id:'missing',entity:'lsb',data:{}});
  const result=m.records(obs,'2026-10-19');assert.equal(result.missing,1);assert.equal(result.records.length,6);assert.equal(result.records[0].deliveryState,'Unknown');assert.equal(result.records[0].ambiguous,true);assert.equal(result.records.filter(r=>r.overdue).length,1);
- assert.deepEqual(m.summarize(m.filter(result.records,{state:'Overdue'})),{total:1,fully:0,outstanding:0,partial:1,overdue:1,unknown:0});
+ assert.deepEqual(m.summarize(m.filter(result.records,{state:'Overdue'})),{total:1,fully:0,outstanding:0,partial:1,overdue:1,unknown:0,cancelled:0,late:0});
  assert.equal(m.filter(result.records,{from:'2026-01-01',to:'2026-01-01',pic:'A',search:'partially'}).length,1);
  assert.equal(m.date('31/02/2026','DMY'),null);assert.equal(m.date('10/11/2026','ISO'),null);assert.equal(m.date('10/11/2026','DMY'),'2026-11-10');assert.equal(m.date('10/11/2026','MDY'),'2026-10-11');assert.equal(m.date(60),null);assert.equal(m.date(1),'1900-01-01');assert.equal(m.date(1,'ISO',true),'1904-01-02');
 });
@@ -268,7 +268,7 @@ test('an unsafe numeric identifier corrected to explicit text is revalidated rat
 });
 
 test('overdue Yes/No/Unknown boundaries are independent of verification and Outstanding totals',()=>{
- const cases=[['past-open','Outstanding','2026-10-20',true],['past-partial','Partially Delivered','2026-10-20',true],['past-complete','Fully Delivered','2026-10-20',false],['today-open','Outstanding','2026-10-21',false],['future-open','Outstanding','2026-10-22',false],['unknown-state','Unknown','2026-10-20',null],['missing-date','Outstanding','',null],['invalid-date','Partially Delivered','2026-02-30',null],['complete-no-date','Fully Delivered','',null],['complete-bad-date','Fully Delivered','bad',null]];
+ const cases=[['past-open','Outstanding','2026-10-20',true],['past-partial','Partially Delivered','2026-10-20',true],['past-complete','Fully Delivered','2026-10-20',false],['today-open','Outstanding','2026-10-21',false],['future-open','Outstanding','2026-10-22',false],['unknown-state','Unknown','2026-10-20',null],['missing-date','Outstanding','',null],['invalid-date','Partially Delivered','2026-02-30',null],['complete-no-date','Fully Delivered','',false],['complete-bad-date','Fully Delivered','bad',false]];
  const observations=cases.map(([id,deliveryState,expectedDate])=>({id,entity:'lsb',data:{supplierPo:id,monitoring:{verified:false,expectedDateVerified:false,dateReviewRequired:true,deliveryState,expectedDate}}}));
  const rows=m.records(observations,'2026-10-21').records;
  cases.forEach(([id,,,expected])=>assert.equal(rows.find(r=>r.id===id).overdue,expected,id));
@@ -306,11 +306,74 @@ test('PO years use valid dates and combine with every existing dashboard filter'
  assert.deepEqual(m.years(rows),['2025','2024']);assert.deepEqual(m.years([]),[]);
  assert.equal(m.filter(rows).length,5);assert.equal(m.filter(rows,{year:'all'}).length,5);
  assert.deepEqual(m.filter(rows,{year:'2024'}).map(r=>r.supplierPo),['old','leap']);
- assert.deepEqual(m.summarize(m.filter(rows,{year:'2024'})),{total:2,fully:1,outstanding:1,partial:0,overdue:1,unknown:0});
+ assert.deepEqual(m.summarize(m.filter(rows,{year:'2024'})),{total:2,fully:1,outstanding:1,partial:0,overdue:1,unknown:0,cancelled:0,late:0});
  const combined={year:'2024',entity:'lsb',pic:'Alex',supplier:'Supplier A',customer:'Customer A',state:'Overdue',from:'2024-12-31',to:'2024-12-31',search:'old'};
  assert.deepEqual(m.filter(rows,combined).map(r=>r.supplierPo),['old']);
  for(const [field,value]of Object.entries({year:'2025',entity:'sp',pic:'Bea',supplier:'Supplier B',customer:'Customer B',state:'Fully Delivered',from:'2025-01-01',to:'2024-12-30',search:'absent'}))assert.equal(m.filter(rows,{...combined,[field]:value}).length,0,field);
  assert.equal(m.filter(rows,{year:'2023'}).length,0);
  assert.deepEqual(m.years([{poDate:'2023-12-31'},{poDate:'2023-02-30'},{poDate:'bad'},{poDate:null}]),['2023']);
  assert.equal(JSON.stringify(rows),before);
+});
+
+test('delivery edits enforce permissions, validation, audit, concurrency and persistence without financial changes',async t=>{
+ const f=await fixture(t);await f.seed();await f.save(await f.preview([row()]));
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const baseline=protectedData(),initial=(await f.req()).data.records[0],url='/records/'+initial.id+'/delivery';
+ const read=async()=>(await f.req()).data.records[0];
+ const patch=(body,email)=>f.req(url,body,email,'PATCH');
+ const initialDb=f.db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(initial.id);
+ for(const email of ['viewer@e.com','denied@e.com','missing@e.com'])assert.ok([401,403].includes((await patch({revision:1,deliveryState:'Delivered',actualDeliveryDate:'2026-01-25'},email)).status));
+ for(const body of [{deliveryState:'Invalid'},{deliveryState:'Delivered'},{deliveryState:'Delivered',actualDeliveryDate:'2026-02-30'},{deliveryState:'Delivered',actualDeliveryDate:'9999-01-01'},{deliveryState:'Delivered',actualDeliveryDate:'2025-12-31'},{deliveryState:'Partially Delivered',deliveredQuantity:-1},{deliveryState:'Partially Delivered',deliveredQuantity:'1'},{deliveryState:'Outstanding',amount:1},{deliveryState:'Outstanding',deliveryRemarks:4}])assert.equal((await patch({revision:1,...body})).status,400,JSON.stringify(body));
+ assert.deepEqual(f.db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(initial.id),initialDb);
+ assert.equal((await patch({revision:1,deliveryState:'Partially Delivered',deliveryRemarks:'First shipment',deliveredQuantity:4,receivedItems:'4 valves'})).status,200);
+ let r=await read();assert.equal(r.overdue,true);assert.equal(r.deliveryState,'Partially Delivered');assert.equal(r.deliveredQuantity,4);assert.equal(r.deliveryRemarks,'First shipment');
+ assert.equal((await patch({revision:1,deliveryState:'Cancelled'})).status,409);
+ assert.equal((await patch({revision:r.revision,deliveryState:'Delivered',actualDeliveryDate:'2026-01-25',deliveredQuantity:10})).status,200);
+ r=await read();assert.equal(r.overdue,false);assert.equal(r.lateDelivery,true);assert.equal(r.lateDays,5);assert.equal(m.summarize([r]).fully,1);assert.equal(m.summarize([r]).outstanding,0);assert.equal(m.filter([r],{state:'Late Delivery'}).length,1);
+ assert.deepEqual(r.deliveryAudit.map(a=>[a.previousStatus,a.newStatus]),[['Outstanding','Partially Delivered'],['Partially Delivered','Delivered']]);
+ const audit=r.deliveryAudit[1];assert.equal(audit.supplierPo,'PO-1');assert.equal(audit.actualDeliveryDate,'2026-01-25');assert.equal(audit.updatedBy,'editor@e.com');assert.ok(!Number.isNaN(Date.parse(audit.updatedTimestamp)));
+ const history=(await f.req('/records/'+r.id+'/history')).data.versions;assert.equal(history.length,3);assert.equal(history[1].data.monitoring.deliveryState,'Partially Delivered');
+ const logs=f.db.prepare("SELECT * FROM activity_log WHERE module='supplier_po_performance'").all();assert.equal(logs.length,2);
+ // A stale workbook cannot erase a manual delivery confirmation; unrelated PIC updates still work.
+ await f.save(await f.preview([row('PO-1','Awaiting','','New PIC')]));r=await read();assert.equal(r.deliveryState,'Delivered');assert.equal(r.actualDeliveryDate,'2026-01-25');assert.equal(r.deliveryAudit.length,2);assert.equal(r.pic,'New PIC');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'delivery-')),file=path.join(dir,'crm.db');await f.db.backup(file);const copy=new Database(file),g=await fixture(t,copy);assert.deepEqual((await g.req()).data.records,(await f.req()).data.records);t.after(()=>{copy.close();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal((await patch({revision:r.revision,deliveryState:'Cancelled'})).status,200);r=await read();assert.equal(r.overdue,false);assert.equal(m.summarize([r]).cancelled,1);
+ assert.equal((await patch({revision:r.revision,deliveryState:'Outstanding'})).status,200);r=await read();assert.equal(r.overdue,true);assert.equal(r.deliveryAudit[1].actualDeliveryDate,'2026-01-25');
+ assert.equal((await patch({revision:r.revision,deliveryState:'Delivered',actualDeliveryDate:'2026-01-20'})).status,200);r=await read();assert.equal(r.lateDelivery,false);assert.equal(r.overdue,false);
+ assert.deepEqual(protectedData(),baseline);assert.equal(f.db.prepare('SELECT source_json FROM po_monitoring_revisions WHERE record_id=? AND revision=1').get(r.id).source_json,initialDb.source_json);
+});
+
+test('delivery assessment handles due dates, cancellations, missing dates, completed legacy records and late history',()=>{
+ const cases=[['Outstanding','2026-01-20',null,true,null],['Partially Delivered','2026-01-20',null,true,null],['Outstanding','2026-01-21',null,false,null],['Outstanding',null,null,null,null],['Delivered','2026-01-20','2026-01-25',false,true],['Delivered','2026-01-20','2026-01-20',false,false],['Delivered',null,'2026-01-20',false,null],['Fully Delivered','2026-01-20',null,false,null],['Cancelled','2026-01-20',null,false,null],['Cancelled',null,null,false,null]];
+ for(const [state,expected,actual,overdue,late] of cases){const r=m.records([{id:'1',revision:1,entity:'lsb',data:{supplierPo:'PO',monitoring:{deliveryState:state,expectedDate:expected,actualDeliveryDate:actual}}}],'2026-01-21').records[0];assert.equal(r.overdue,overdue);assert.equal(r.lateDelivery,late);}
+});
+
+test('management notes append independently, enforce existing permissions, survive imports and database reopening',async t=>{
+ const {randomUUID}=require('node:crypto'),f=await fixture(t);await f.seed();await f.save(await f.preview([row()]));
+ const initial=(await f.req()).data.records[0],url='/records/'+initial.id+'/notes';
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const baseline=protectedData(),original=f.db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(initial.id);
+ const read=async()=>(await f.req()).data.records[0];
+ const add=(note,email='editor@e.com',requestId=randomUUID())=>f.req(url,{note,requestId},email);
+ for(const email of ['viewer@e.com','denied@e.com','missing@e.com'])assert.ok([401,403].includes((await add('Not permitted',email)).status));
+ for(const note of ['', '  \n ', 5, {}, 'x'.repeat(4001)])assert.equal((await add(note)).status,400);
+ assert.equal((await f.req(url,{note:'No request ID'})).status,400);
+ assert.equal((await f.req(url,{note:'Attempt to set status',requestId:randomUUID(),deliveryState:'Delivered'})).status,400);
+ assert.deepEqual(f.db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(initial.id),original);
+ const requestId=randomUUID(),first=await add('  Supplier advises material delay\nFollow up Friday.  ','editor@e.com',requestId);assert.equal(first.status,200);
+ let r=await read();assert.equal(r.revision,2);assert.equal(r.managementNotes.length,1);assert.equal(r.managementNotes[0].supplierPo,'PO-1');assert.equal(r.managementNotes[0].note,'Supplier advises material delay\nFollow up Friday.');assert.equal(r.managementNotes[0].updatedBy,'editor@e.com');assert.ok(!Number.isNaN(Date.parse(r.managementNotes[0].updatedAt)));
+ assert.deepEqual(JSON.parse(f.db.prepare('SELECT data_json FROM po_monitoring_records WHERE id=?').get(initial.id).data_json).monitoring,JSON.parse(original.data_json).monitoring);
+ assert.equal((await add('Supplier advises material delay\nFollow up Friday.','editor@e.com',requestId)).status,200);assert.equal((await read()).revision,2);
+ assert.equal((await add('Different note','editor@e.com',requestId)).status,409);assert.equal((await add('Supplier advises material delay\nFollow up Friday.','second@e.com',requestId)).status,409);
+ const concurrent=await Promise.all([add('Follow-up: shipment booked'),add('<script>Management instructions</script>','second@e.com')]);assert.ok(concurrent.every(result=>result.status===200));r=await read();assert.equal(r.managementNotes.length,3);assert.equal(new Set(r.managementNotes.map(n=>n.id)).size,3);assert.ok(r.managementNotes[2].updatedAt>=r.managementNotes[0].updatedAt);
+ const savedNotes=r.managementNotes;
+ assert.equal((await f.req('/records/'+r.id+'/delivery',{revision:r.revision,deliveryState:'Delivered',actualDeliveryDate:'2026-01-25'},undefined,'PATCH')).status,200);
+ r=await read();assert.deepEqual(r.managementNotes,savedNotes);const deliveryAudit=r.deliveryAudit;
+ await add('Management: confirm receipt');r=await read();assert.equal(r.deliveryState,'Delivered');assert.deepEqual(r.deliveryAudit,deliveryAudit);assert.equal(r.managementNotes.length,4);
+ await f.save(await f.preview([row('PO-1','Awaiting','','Updated PIC')]));r=await read();assert.equal(r.managementNotes.length,4);assert.equal(r.managementNotes[0].id,requestId);assert.equal(r.deliveryState,'Delivered');
+ assert.deepEqual((await f.req('',undefined,'viewer@e.com')).data.records[0].managementNotes,r.managementNotes);assert.equal((await f.req('',undefined,'denied@e.com')).status,403);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM activity_log WHERE summary='Supplier PO management note added'").get().n,4);
+ const versions=(await f.req('/records/'+r.id+'/history')).data.versions;assert.equal(versions.at(-1).data.managementNotes,undefined);assert.equal(versions.at(-2).data.managementNotes.length,1);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'spp-notes-')),file=path.join(dir,'crm.db');await f.db.backup(file);const copy=new Database(file),g=await fixture(t,copy);assert.deepEqual((await g.req()).data.records,(await f.req()).data.records);t.after(()=>{copy.close();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.deepEqual(protectedData(),baseline);
 });

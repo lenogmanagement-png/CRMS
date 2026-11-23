@@ -1,0 +1,64 @@
+{
+  "status": "PREPARED_NOT_APPLIED",
+  "productionOrigin": "https://lenog-crms.replit.app",
+  "verifiedImportEvidence": "docs/crm-production-import-verification-2026-11-20.txt",
+  "productionEnvironment": {
+    "CRM_EXPECTED_PRODUCTION_HOST": "ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech",
+    "CRM_EXPECTED_PRODUCTION_PORT": "5432",
+    "CRM_EXPECTED_PRODUCTION_DATABASE": "neondb",
+    "CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256": "f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078",
+    "CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256": "7c100fb52d725e60ecc42c5da63129cf2c0236381a415ca75b34605448e04a35",
+    "CRM_AUTH_MODE": "portal",
+    "SSO_ISSUER": "https://lenog-operating-system.replit.app/api",
+    "SSO_REDIRECT_URI": "https://lenog-crms.replit.app/api/auth/lenog/callback",
+    "SSO_PORTAL_URL": "https://lenog-operating-system.replit.app/app"
+  },
+  "preserveExistingSecrets": [
+    "DATABASE_URL",
+    "SESSION_SECRET"
+  ],
+  "requiredFromExistingPortalRegistration": [
+    "SSO_CLIENT_ID",
+    "SSO_CLIENT_SECRET"
+  ],
+  "removeFromProductionOnlyAfterDependencyReviewAndApproval": [
+    "LENOG_MIGRATION_DATABASE_URL"
+  ],
+  "alsoExcludeFromPublishedRuntime": [
+    "CRM_SNAPSHOT_DATABASE_URL",
+    "CRM_RECOVERY_APPROVED_SHA256",
+    "CRM_ALLOW_INITIAL_SETUP",
+    "CRM_PERSIST=0"
+  ],
+  "portalRegistration": {
+    "status": "PREPARED_NOT_APPLIED",
+    "preserve": [
+      "registration ID",
+      "client ID",
+      "user access assignments",
+      "existing allowed callbacks pending review"
+    ],
+    "proposedAdditionalAllowedCallback": "https://lenog-crms.replit.app/api/auth/lenog/callback",
+    "futureLaunchUrl": "https://lenog-crms.replit.app/api/auth/lenog/login",
+    "callbackAllowanceNeedsSeparateApprovalBeforeRealOIDCTest": true,
+    "launchUrlChangeRequiresPassedProductionVerificationAndCutoverApproval": true
+  },
+  "deployment": {
+    "build": "npm ci --omit=dev --no-audit --no-fund && npm run build",
+    "run": "npm start",
+    "publicBind": "0.0.0.0",
+    "port": 5000,
+    "externalPort": 80,
+    "repositoryTarget": "cloudrun",
+    "actualDeployedType": "not inspected",
+    "recommendedReview": "single continuously running writer; Reserved VM cost/type requires approval"
+  },
+  "approvalsRequired": [
+    "existing OIDC secret rotation after authenticated dependency assessment if recovery impossible",
+    "production settings application and dependency-checked migration-secret exclusion",
+    "production callback allowance for pilot OIDC test",
+    "any hosting type/cost change",
+    "publish",
+    "Portal navigation cutover"
+  ]
+}

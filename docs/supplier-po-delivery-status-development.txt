@@ -1,0 +1,67 @@
+Supplier PO delivery status — development implementation, 23 November 2026
+
+Status: implemented and tested in isolated development applications. Not published.
+The shared running CRM process was not restarted. Load the new application code
+in a controlled development restart before reviewing it in the shared preview.
+
+Investigation:
+The Supplier PO Records table displayed by Supplier PO Performance reads
+po_monitoring_records.data_json.monitoring. It is separate from the financial
+supplier_po_records masterlist. Read-only inspection found 859 monitoring POs:
+687 Fully Delivered, 168 Outstanding and 4 Partially Delivered. No status was
+inferred or migrated. Legacy Fully Delivered remains supported as Delivered.
+No new database table or schema migration is required.
+
+Implementation:
+- Edit delivery status action with Outstanding, Partially Delivered, Delivered
+  and Cancelled; visible only with existing Supplier PO Performance edit access.
+- PATCH /api/supplier-po-performance/records/:id/delivery independently enforces
+  that permission and accepts delivery fields only. Revision checks reject
+  stale edits with HTTP 409. Existing authorization rules were not changed.
+- Delivered requires a valid Actual Delivery Date. Dates cannot be in the future
+  or precede a known PO Date. Partial deliveries support remarks, a nonnegative
+  quantity and received items. Remarks/items are optional plain text.
+- Saved changes update the existing monitoring record in one transaction with
+  its previous revision and the existing activity log. Audit data includes PO,
+  old/new status, actual date, editor and timestamp. Delivery history is visible
+  to users with view access. Unsubmitted delivery fields retain saved values.
+- Delivered and Cancelled are excluded from open overdue counts. Outstanding
+  and Partially Delivered are overdue when Expected Date is before today's UTC
+  date; missing dates yield Unknown. Delivered with a recorded actual date after
+  Expected Date retains a late flag and days late. Missing actual dates on legacy
+  delivered POs yield unknown delivery timing, never assumed on-time delivery.
+- The shared model drives dashboard counts, charts, filters, reports and exports.
+  Cancelled and Delivered Late reporting metrics and a Recorded Late Deliveries
+  export table are included. Saved report snapshots remain historical; generate
+  a new report or explicitly refresh a Draft to reflect subsequent status edits.
+- Later workbook imports preserve manual delivery confirmations and their audit
+  history, while continuing to update other imported monitoring fields.
+- Tests use in-memory or temporary database copies. No financial values, supplier
+  identities, account permissions or historical source records were edited.
+
+Verification:
+1. node --test tests/supplier-po-performance.test.js tests/reports-multisection.test.js
+   PASS: 35 tests. Includes four statuses, date/quantity validation, overdue and
+   late calculations, authorization, stale edits, audit/revision history, later
+   imports, database reopening and dashboard/report/Excel/PDF parity.
+2. node scripts/test-supplier-po-performance-browser.js
+   PASS: existing upload/filter/chart/navigation tests plus delivery editor,
+   partial remarks/quantity/items, Delivered with actual date, late indicator,
+   audit display, Cancelled, reopening Outstanding, reload and viewer restrictions.
+3. npm run build
+   PASS: deployment validation, 57 JavaScript files and 4 inline scripts.
+4. git diff --check
+   PASS.
+5. npm test
+   323 passed, 5 skipped, 2 failure entries. Both failure entries represent one
+   failed concurrency/access subtest and its parent stability test. The test
+   expects HTTP 200 from /api/summary for every active user, but one current user
+   lacks tender-view permission and correctly receives HTTP 403. Reproduced the
+   same failure in a temporary baseline application with the affected files
+   restored from HEAD and a consistent database backup. Permissions were retained.
+
+Readiness:
+The feature is ready for development acceptance review. Publishing has not been
+attempted. Record or resolve the pre-existing stability-test assumption before
+claiming a fully green release suite. Existing deployment checks and production
+configuration remain applicable; the local build does not verify production.

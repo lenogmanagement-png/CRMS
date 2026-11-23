@@ -1,0 +1,275 @@
+LENOG CRM deployment and Portal access diagnostic
+Investigation date: 2026-11-20 UTC
+Live HTTP observations: 00:39:07–00:39:12 UTC
+Decision: production is NOT ready; administrator action required before publishing.
+
+1. ROOT CAUSE AND LIMITS OF THE FINDINGS
+
+Verified production failure:
+https://lenog-crms.replit.app/api/ready returns HTTP 503 with ready:false,
+status:unavailable, persistence.code:CRM_PRODUCTION_DATABASE_UNVERIFIED,
+database.healthy:false and persistence.healthy:false.
+
+The root URL returns HTTP 200 with a plain-text unavailable placeholder, not
+the CRM application. HTTP 200 at / or /api/health is not an availability pass.
+
+In persistence-config.js:28–36, production refuses a connection when the
+expected host/database or either required 64-character identity hash is missing
+or malformed. persist.js calls that guard before opening the PostgreSQL pool.
+The deployed error therefore identifies an incomplete/malformed identity pin
+set, not a proven network or database-password failure. Public diagnostics do
+not reveal which individual production secrets are missing.
+
+A fresh read-only inspection of the documented intended Neon destination found
+zero user relations. public.crm_snapshot and public.crm_recovery_receipts are
+absent. Correcting pins alone would leave the required dataset unavailable.
+The inspected credential proves workspace-to-target access; it does not prove
+that the deployed runtime role connects successfully. The deployed diagnostics
+identify the same host but do not expose the actual database name or grants.
+
+The development preview is a separate working runtime: root serves CRM HTML,
+readiness is 200/ready:true, and PostgreSQL snapshot persistence is disabled.
+It relies on local SQLite and therefore does not exercise production startup.
+No hardcoded development-host dependency was found in the CRM startup,
+persistence or OIDC configuration paths inspected.
+
+Portal routing remains partly unverified. A preview URL would explain why
+stopping its workspace breaks access, but the actual CRM registry entry is
+protected by Portal authentication. Do not report that hypothesis as confirmed.
+The live production failure above is confirmed even with development running.
+Fixing Portal routing alone cannot make this production deployment usable.
+
+2. CURRENT DEPLOYMENT AND CONFIGURATION
+
+Existing production address: https://lenog-crms.replit.app/
+A deployed CRM process is responding with its own health JSON and placeholder;
+the business application is blocked during startup. Publishing control-plane
+status, deployed source revision, runtime logs, restart history, actual machine
+count/type and production secret values are unavailable to this session.
+
+Repository .replit settings:
+  Node module: nodejs-20
+  deploymentTarget: cloudrun (Autoscale configuration in the repository)
+  build: npm ci --omit=dev --no-audit --no-fund && npm run build
+  run: npm start
+  port: 5000 internally, external port 80
+
+package.json starts node start.js with the existing administrator-email default.
+start.js binds the public HTTP server to 0.0.0.0 using PORT (default 5000).
+Its worker restores persistence, loads server.js, attaches persistence and
+binds the Express backend to an ephemeral loopback port. Public requests are
+proxied with methods, paths, query strings, headers and response cookies intact.
+server.js serves public/ and mounts existing guarded API/module routes.
+No verified build-command, startup-command or public port-binding defect was
+found. The build passed, including the native SQLite dependency check.
+
+The repository's target is evidence of configuration intent, not proof of the
+currently deployed infrastructure. Verify the actual type in Publishing.
+
+The existing architecture holds SQLite locally, serializes snapshot writes to
+PostgreSQL and requires a single session-held writer lease. Overlapping writers
+are refused. It also probes persistence every two seconds. A single always-on
+Reserved VM is the appropriate deployment configuration to evaluate for this
+architecture, subject to administrator cost approval. A static deployment cannot
+serve this backend. Autoscale is generally independent of development too;
+using Autoscale alone does not explain a dependency on the editor being open.
+No deployment type or resource setting was changed.
+
+Development versus production:
+  Development: REPLIT_DEPLOYMENT absent; DATABASE_URL identifies development
+  Helium; actual readiness reports persistence disabled; local SQLite works;
+  local SSO variables and identity pins are absent; legacy authentication.
+  Production: REPLIT_DEPLOYMENT active; DATABASE_URL selects Neon; persistence
+  required; no snapshot override reported; identity verification blocks startup.
+  Production SSO/session secrets cannot be inspected through these public APIs.
+Never copy the workspace development DATABASE_URL into production.
+
+3. DATABASE AND LOG EVIDENCE
+
+Read-only command executed successfully:
+  node scripts/inspect-production-target.js --phase pre \
+    --connection-env LENOG_MIGRATION_DATABASE_URL \
+    --expected-host ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech \
+    --expected-port 5432 --expected-database neondb
+
+Result: PostgreSQL 16.16; client TLS 1.3 with certificate verification;
+transaction_read_only=on; synchronous_commit=on; verified Neon safekeeper
+durability; userRelations=0; no blocking findings for an EMPTY destination.
+The inspector's ready:true means the empty target passed PRE-import checks;
+it does NOT mean that CRM or a production dataset is ready.
+No records, schema, grants, secrets or provider settings were modified.
+
+Available saved development log:
+cleanup-review/development-verification-restart.log contains listening and ready
+messages. It is historical evidence only, not today's production startup log.
+The running development process writes to a terminal; no current persisted
+deployment log was available. The local Replit CLI exposes no publishing/log
+inspection command. Plugin discovery found Replit unconnected; no connected
+deployment-management tool was available. No internal identity/API workaround
+was attempted. An administrator must inspect actual Publishing build/runtime
+logs and correlate the startup error before restarting.
+
+4. REQUIRED CORRECTIONS / PRECISE ADMINISTRATOR SEQUENCE
+
+A. In CRM Replit > Publishing, inspect the current deployment status, type,
+   machine count, deployed revision, build logs and runtime logs. Retain the
+   existing lenog-crms.replit.app binding. Do not publish yet.
+
+B. Establish the authoritative full CRM dataset and correct destination. First
+   locate any already-populated production database or verified current backup.
+   If the inspected empty destination is wrong, configure the intended populated
+   database after identity/receipt/schema validation. Do not reset either target.
+   If this destination is correct and genuinely needs first initialization,
+   obtain explicit approval of a complete frozen source and checksum, preserve
+   its recovery copy, verify all modules/users/permissions and rehearse restore
+   in a disposable database. Do not automatically import development data or
+   use historical deployment-recovery/selected.sqlite as an approved source.
+   The existing guarded initializer and post-import verification commands are
+   in docs/production-blocker-resolution.md, steps 1–4. They require separate
+   source approval and must not run as part of this troubleshooting task.
+   Reinspect immediately before initialization; stop if the target is nonempty.
+
+C. Securely verify deployment DATABASE_URL against the reviewed production
+   host, port, database and runtime grants. Set these from the verified dataset
+   receipt/report, never invented hashes or the mutable development database:
+     CRM_EXPECTED_PRODUCTION_HOST
+     CRM_EXPECTED_PRODUCTION_PORT
+     CRM_EXPECTED_PRODUCTION_DATABASE
+     CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256
+     CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256
+   Production must not use CRM_SNAPSHOT_DATABASE_URL, CRM_PERSIST=0,
+   CRM_RECOVERY_APPROVED_SHA256, CRM_ALLOW_INITIAL_SETUP or the migration
+   credential LENOG_MIGRATION_DATABASE_URL. Remove that migration credential
+   from workspace secrets before publishing, and verify deployment exclusion;
+   publishing can synchronize workspace secrets. Do not revoke shared runtime
+   credentials blindly. Never print secret values in logs, chat or reports.
+
+D. Check the EXISTING Portal OIDC registration and deployment-only secrets:
+     SSO_ISSUER=https://lenog-operating-system.replit.app/api
+     SSO_CLIENT_ID and SSO_CLIENT_SECRET from the existing registration
+     SSO_REDIRECT_URI=https://lenog-crms.replit.app/api/auth/lenog/callback
+     SSO_PORTAL_URL=https://lenog-operating-system.replit.app/app
+     existing SESSION_SECRET or supported CRM_SESSION_SECRET
+   Preserve account linking, cookie/session key, active users, role permissions
+   and Portal system grants. SSO_ISSUER selects Portal-only authentication;
+   CRM_AUTH_MODE=portal can be explicit. Do not enable the older launch-token
+   flow or create replacement accounts/client registrations automatically.
+
+E. Evaluate a single continuously running Reserved VM and its quoted cost for
+   the existing single-writer design. Confirm actual current hosting settings.
+   Obtain approval before changing type, provisioning or increasing costs.
+   Keep the reviewed build/run commands and public port binding above.
+
+F. Run npm run check:production with the CANDIDATE PRODUCTION environment
+   loaded securely, then npm run build. Require successful exits and resolve
+   deployment-target warnings. This session ran the preflight against the
+   DEVELOPMENT environment only: it correctly failed with
+   CRM_DEVELOPMENT_DATABASE_FORBIDDEN and CRM_AUTH_MODE_NOT_PORTAL, missing
+   identity pins, and the cloudrun single-instance warning. That result says
+   nothing about individual production SSO secret presence.
+
+G. Administrator publishes/restarts only after these prerequisites and explicit
+   authorization. Drain/stop the previous writer before bringing up its
+   replacement; the existing lease intentionally rejects overlap. Verify a
+   controlled restart, persistence/record counts, login and permissions before
+   allowing a Portal URL replacement. No publishing was performed here.
+
+5. PORTAL INTEGRATION AND IMPLEMENTATION HANDOFF
+
+The Portal homepage and OIDC discovery endpoint return 200. Discovery confirms
+the documented issuer and authorization/token/JWKS endpoints. These checks do
+not establish that a real user's CRM access grant or login works.
+
+The Portal's public /assets/index-y6-J0UDn.js client exposes a server-managed
+systems registry. Its system editor uses launchUrl and redirectUris fields;
+the client reads /api/admin/systems and updates /api/admin/systems/{id} via PUT.
+GET /api/systems and GET /api/admin/systems both returned 401 unauthenticated.
+The specific CRM system ID, stored destination, database table and backend file
+are not accessible. The registry is not hardcoded in this CRM repository.
+No separate Portal project was opened or modified.
+
+Exact handoff prompt for the Portal project (DO NOT APPLY BEFORE CRM PASSES):
+
+  Inspect the existing LENOG CRM entry under Superadmin > Systems and report
+  its current launchUrl and redirectUris without exposing credentials. Locate
+  the server handler/storage behind GET /api/admin/systems and its update flow;
+  identify the exact record and source/config file before editing. Once the
+  CRM operator has verified production readiness, real OIDC login, preserved
+  data/permissions and workspace-stopped access, set ONLY this CRM entry's
+  launchUrl to https://lenog-crms.replit.app/api/auth/lenog/login if it differs.
+  Ensure its existing OIDC registration allows the exact callback
+  https://lenog-crms.replit.app/api/auth/lenog/callback. Preserve other allowed
+  callbacks pending review, client credentials, system ID, module grants,
+  visibility, roles, navigation behaviour and every other system record.
+  Use the existing editor/update flow, not a guessed partial PUT payload.
+  Do not switch to /api/auth/portal/launch: the contract in use is OIDC.
+  If the existing URLs already match, leave them unchanged. Test an authorized
+  user, a denied user and direct CRM access, and record the result. Do not
+  publish or alter other systems without authorization.
+
+The production origin is identified but NOT verified as a working replacement.
+Whether the Portal CRM URL needs changing remains pending authenticated review.
+
+6. TESTS ACTUALLY EXECUTED
+
+Live checks while development was running:
+  Local and public development root: 200, CRM HTML present — PASS (page delivery).
+  Local and public development /api/ready: 200, ready:true — PASS.
+  Development static trading model: 200 — PASS (asset delivery).
+  Development /api/summary without identity: 401 — PASS (unauthenticated denial).
+  Development /api/auth/lenog/login: 404 — OIDC not enabled in development.
+  Production root: 200 plain-text unavailable — FAIL (dashboard not delivered).
+  Production /api/ready: 503, database identity error — FAIL.
+  Production /api/health: 200 but ready:false — liveness only, NOT CRM success.
+  Production auth status, OIDC login, summary and static trading model: all 503
+    — FAIL / blocked by production startup.
+  Portal homepage and public OIDC discovery: 200 — PASS (limited public checks).
+  Portal systems registries: 401 — current CRM destination inspection PENDING.
+  Documented production target: read-only connection/durability PASS; dataset
+    absent — production data availability FAIL.
+
+Local verification:
+  npm run build — PASS; 57 JavaScript files, four inline scripts, runtime
+    dependencies and SQLite native binding verified. No clean npm ci performed.
+  node --test tests/production-config-check.test.js
+    tests/persistence-safety.test.js tests/database-durability-tls.test.js
+    tests/deployment-health.test.js tests/portal-oidc.test.js
+    tests/portal-sso.test.js
+    — 69 passed, 0 failed; 2 browser cases skipped in this invocation.
+  Browser-only invocation of portal-oidc.test.js and portal-sso.test.js with
+    existing playwright-core and Chromium — 2 passed, 0 failed; 10 unrelated
+    top-level cases excluded by the test-name filter. Both previously skipped
+    browser cases executed. The OIDC provider was simulated, CRM databases were
+    isolated copies, and these results are NOT live Portal/production tests.
+
+Pending administrator acceptance tests:
+  - Real authorized Portal -> CRM -> dashboard, session refresh/logout/login.
+  - Real denied/disabled user and module view/edit permission restrictions.
+  - All existing modules, preserved record counts, attachments and exports.
+  - Production backend/runtime-role connection and snapshot recovery/restart.
+  - In a coordinated window, stop ONLY the CRM development Run workflow; from
+    another browser/device verify production /api/ready=200/ready:true, CRM HTML,
+    Portal launch, authenticated dashboard and existing data. Repeat with the
+    editor closed. Do not stop the published deployment. Restore development
+    afterwards if needed. This stopped-workspace test was NOT executed.
+  - Actual publishing type, production secret checks and runtime log review.
+
+7. CHANGES AND READINESS
+
+Only docs/crm-deployment-diagnostic-2026-11-20.txt was added by this task.
+No application/business/authentication code, .replit, dependencies, Portal URL,
+production environment, schema, records or resource settings were changed.
+crm.db-shm and crm.db-wal already had local modifications before investigation;
+they remain live runtime state and must not be reverted or deployed as a fix.
+
+No safe code-only correction addresses the verified missing production pins
+and absent dataset. Bypassing these guards would risk empty/wrong data and is
+not an acceptable availability fix. Production is NOT ready for independent
+CRM access. Stop here for administrator dataset/configuration/hosting review
+and authorized publishing; retain the current Portal destination meanwhile.
+
+Operator references checked during this investigation:
+https://docs.replit.com/features/publishing/overview
+https://docs.replit.com/features/publishing/deployment-types
+Repository references: docs/production-blocker-resolution.md,
+docs/production-migration-readiness.md and docs/crm-sso-contract.md.

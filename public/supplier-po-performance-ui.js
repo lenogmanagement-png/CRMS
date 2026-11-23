@@ -1,9 +1,10 @@
 (function(){
   'use strict';
   const m=window.SupplierPOPerformance,el=id=>document.getElementById('spp-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const kpis=[['total','Total Supplier POs','Distinct PO numbers',''],['fully','Fully Delivered','Delivery complete','Fully Delivered'],['outstanding','Outstanding','Awaiting delivery','Outstanding'],['partial','Partially Delivered','Delivery in progress','Partially Delivered'],['overdue','Overdue POs','Open POs past Expected Date','Overdue']];
-  const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8'];
+  const kpis=[['total','Total Supplier POs','Distinct PO numbers',''],['fully','Delivered','Delivery complete','Delivered'],['outstanding','Outstanding','Awaiting delivery','Outstanding'],['partial','Partially Delivered','Delivery in progress','Partially Delivered'],['overdue','Overdue POs','Open POs past Expected Date','Overdue']];
+  const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8','#746784'];
   const canEdit=()=>!!window.lenogCanEdit?.('supplier_po_performance'),canView=()=>!!window.lenogCanView?.('supplier_po_performance');
+  let editing=null,savingDelivery=false,savingNote=false,noteRequest=null;
   let data=null,page=0,loadVersion=0,upload=null,busy=false,uploadVersion=0,waitingFile=null,entityChosen=false,selectedKpi=null;
   async function api(path='',options={}){const r=await fetch('/api/supplier-po-performance'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Supplier PO request failed ('+r.status+').');return d;}
   const post=(path,b)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -17,20 +18,74 @@
     const active=kpis.find(([key])=>key===selectedKpi),tableRows=active?.[3]?m.filter(rows,{state:active[3]}):rows;
     el('drilldown').hidden=!active;
     el('active-filter').textContent=active?'Active KPI filter: '+active[1]+' · '+tableRows.length.toLocaleString()+' records within current filters':'';
-    if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations · '+rows.filter(r=>r.needsReview).length+' require review. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+rows.filter(r=>r.overdue==null).length+' with unknown overdue status. Overdue: Expected Date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Missing or invalid dates and unknown delivery states show Unknown; PO Date filters exclude undated POs.';
-    const values=[s.fully,s.outstanding,s.partial,s.unknown];let offset=0;
+    if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations · '+rows.filter(r=>r.needsReview).length+' require review. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+rows.filter(r=>r.overdue==null).length+' with unknown overdue status. Overdue: Expected Date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Delivered and Cancelled POs are excluded. Missing or invalid dates on open POs and unknown delivery states show Unknown; PO Date filters exclude undated POs.';
+    const values=[s.fully,s.outstanding,s.partial,s.unknown,s.cancelled];let offset=0;
     const stops=values.map((n,i)=>{const start=offset;offset+=s.total?n/s.total*100:0;return colors[i]+' '+start+'% '+offset+'%';});
     el('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf1ef';el('donut-total').textContent=data?s.total.toLocaleString():'—';
-    el('donut').setAttribute('aria-label','Delivery status: '+m.states.map((label,i)=>label+' '+values[i]).join(', '));
-    el('legend').innerHTML=m.states.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'<b>'+values[i]+'</b></span>').join('');
+    el('donut').setAttribute('aria-label','Delivery status: '+m.chartStates.map((label,i)=>label+' '+values[i]).join(', '));
+    el('legend').innerHTML=m.chartStates.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'<b>'+values[i]+'</b></span>').join('');
     const pics=[...new Set(rows.map(r=>r.pic))].map(pic=>({pic,rows:rows.filter(r=>r.pic===pic)})).sort((a,b)=>b.rows.length-a.rows.length||a.pic.localeCompare(b.pic)),max=Math.max(1,...pics.map(p=>p.rows.length));
-    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown],label=p.pic+': '+p.rows.length+' POs; '+m.states.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
+    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown,v.cancelled],label=p.pic+': '+p.rows.length+' POs; '+m.chartStates.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
     page=Math.min(page,Math.max(0,Math.ceil(tableRows.length/50)-1));const visible=tableRows.slice(page*50,page*50+50);
     el('count').textContent='('+tableRows.length+')';
-    el('records').innerHTML=visible.length?visible.map(r=>'<tr><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span>'+(r.needsReview?'<br><span class="spp-badge">Review required</span><br><small>'+r.reviewFlags.map(f=>esc(f.message)).join('<br>')+'</small>':'')+'</td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(r.deliveryState==='Fully Delivered'?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(r.deliveryState)+'</span></td><td>'+(r.overdue?'<span class="spp-badge overdue">Yes</span>':r.overdue==null?'Unknown':'No')+'</td></tr>').join(''):'<tr><td colspan="8">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
+    el('records').innerHTML=visible.length?visible.map(r=>'<tr><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span>'+(r.needsReview?'<br><span class="spp-badge">Review required</span><br><small>'+r.reviewFlags.map(f=>esc(f.message)).join('<br>')+'</small>':'')+'<br><button class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(m.delivered(r.deliveryState)?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(m.delivered(r.deliveryState)?'Delivered':r.deliveryState)+'</span>'+deliveryDetails(r)+(canEdit()&&!r.ambiguous?'<br><button class="ten-act-btn" data-delivery-edit="'+esc(r.id)+'">Edit delivery status</button>':'')+'</td><td>'+(r.overdue?'<span class="spp-badge overdue">Yes</span>':r.overdue==null?'Unknown':'No')+'</td></tr>').join(''):'<tr><td colspan="8">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('page-label').textContent=tableRows.length?(page*50+1)+'–'+(page*50+visible.length)+' of '+tableRows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=tableRows.length;
   }
-  async function load(){if(!canView())return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;if(!entityChosen&&!el('upload-entity').value&&d.uploadEntity)el('upload-entity').value=d.uploadEntity;data=d;options();render();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
+  function deliveryDetails(r){
+    return (r.actualDeliveryDate?'<br><small>Actual: '+esc(r.actualDeliveryDate)+'</small>':'')+
+      (r.lateDelivery?'<br><span class="spp-badge overdue">Delivered late · '+r.lateDays+' days</span>':m.delivered(r.deliveryState)&&r.lateDelivery===null?'<br><small>Delivery timing unknown</small>':'')+
+      (r.deliveryRemarks?'<br><small>'+esc(r.deliveryRemarks)+'</small>':'')+
+      (r.deliveredQuantity!=null?'<br><small>Received quantity: '+esc(r.deliveredQuantity)+'</small>':'')+
+      (r.receivedItems?'<br><small>'+esc(r.receivedItems)+'</small>':'')+
+      (r.deliveryAudit.length?'<details><summary>Delivery history</summary>'+r.deliveryAudit.slice().reverse().map(a=>'<p>'+esc(a.supplierPo)+' · '+esc(a.previousStatus)+' → '+esc(a.newStatus)+'<br>Actual: '+esc(a.actualDeliveryDate||'Not recorded')+'<br>'+esc(a.updatedBy)+' · '+esc(a.updatedTimestamp)+'</p>').join('')+'</details>':'');
+  }
+  function deliveryFields(){const state=el('delivery-state').value;el('actual-wrap').hidden=state!=='Delivered';el('delivery-actual').required=state==='Delivered';el('partial-fields').hidden=state!=='Partially Delivered';}
+  el('records').addEventListener('click',event=>{
+    const button=event.target.closest('[data-delivery-edit],[data-po-details]');if(!button||!canView()||savingDelivery||savingNote)return;
+    editing=data.records.find(r=>r.id===(button.dataset.deliveryEdit||button.dataset.poDetails));if(!editing)return;
+    el('delivery-po').textContent=editing.supplierPo+' · '+editing.entity.toUpperCase();
+    el('delivery-state').value=m.delivered(editing.deliveryState)?'Delivered':editing.deliveryState==='Unknown'?'Outstanding':editing.deliveryState;
+    el('delivery-actual').value=editing.actualDeliveryDate||'';el('delivery-actual').max=new Date().toISOString().slice(0,10);
+    el('delivery-remarks').value=editing.deliveryRemarks;el('delivery-quantity').value=editing.deliveredQuantity??'';el('delivery-items').value=editing.receivedItems;
+    el('delivery-error').textContent='';el('note-status').textContent='';el('note-text').value='';noteRequest=null;
+    el('note-form').hidden=!canEdit();el('delivery-fields').disabled=!canEdit();el('delivery-save').hidden=!canEdit();
+    renderManagementNotes();deliveryFields();el('delivery-dialog').showModal();
+  });
+  el('delivery-state').addEventListener('change',deliveryFields);
+  el('delivery-cancel').addEventListener('click',()=>{if(!savingDelivery&&!savingNote)el('delivery-dialog').close();});
+  el('delivery-dialog').addEventListener('cancel',event=>{if(savingDelivery||savingNote)event.preventDefault();});
+  el('delivery-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(!editing||!canEdit()||savingDelivery||savingNote)return;
+    savingDelivery=true;el('note-save').disabled=true;el('delivery-save').disabled=true;el('delivery-cancel').disabled=true;el('delivery-error').textContent='';loadVersion++;
+    try{
+      const state=el('delivery-state').value,quantity=el('delivery-quantity').value;
+      const d=await api('/records/'+encodeURIComponent(editing.id)+'/delivery',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:editing.revision,deliveryState:state,actualDeliveryDate:state==='Delivered'?el('delivery-actual').value:editing.actualDeliveryDate,deliveryRemarks:el('delivery-remarks').value,deliveredQuantity:quantity===''?null:Number(quantity),receivedItems:el('delivery-items').value})});
+      loadVersion++;data=d;options();render();el('delivery-dialog').close();editing=null;
+      window.dispatchEvent(new CustomEvent('crm-po-monitoring-imported'));
+    }catch(e){el('delivery-error').textContent=e.message;}finally{savingDelivery=false;el('note-save').disabled=false;el('delivery-save').disabled=false;el('delivery-cancel').disabled=false;}
+  });
+  function renderManagementNotes(){
+    if(!editing)return;
+    const entries=(data?.records.find(r=>r.id===editing.id)?.managementNotes||[]).slice().reverse();
+    const entry=n=>'<article class="spp-note-entry"><small>'+esc(n.supplierPo)+' · '+esc(n.updatedName||n.updatedBy)+' ('+esc(n.updatedBy)+')<br><time datetime="'+esc(n.updatedAt)+'">'+esc(n.updatedAt.replace('T',' ').replace('Z',' UTC'))+'</time></small><p>'+esc(n.note)+'</p></article>';
+    const olderOpen=!!el('notes-history').querySelector('details[open]');
+    el('notes-history').innerHTML=entries.length?entry(entries[0])+(entries.length>1?'<details'+(olderOpen?' open':'')+'><summary>View older notes ('+(entries.length-1)+')</summary>'+entries.slice(1).map(entry).join('')+'</details>':''):'<p class="spp-sub">No management notes yet.</p>';
+  }
+  el('note-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(!editing||!canEdit()||savingNote||savingDelivery)return;
+    const text=el('note-text').value.trim();if(!text)return;
+    if(!noteRequest||noteRequest.note!==text)noteRequest={note:text,requestId:crypto.randomUUID()};
+    savingNote=true;el('note-save').disabled=true;el('delivery-save').disabled=true;el('delivery-cancel').disabled=true;el('note-text').disabled=true;el('note-status').textContent='Saving note…';loadVersion++;
+    try{
+      const d=await post('/records/'+encodeURIComponent(editing.id)+'/notes',noteRequest),current=d.records.find(r=>r.id===editing.id);
+      // Preserve unsaved delivery inputs; a concurrent delivery edit must still cause a conflict.
+      if(['deliveryState','actualDeliveryDate','deliveryRemarks','deliveredQuantity','receivedItems'].every(k=>current[k]===editing[k]))editing={...editing,revision:current.revision};
+      loadVersion++;data=d;options();render();renderManagementNotes();el('note-text').value='';noteRequest=null;el('note-status').textContent='Management note saved.';
+      window.dispatchEvent(new CustomEvent('crm-po-monitoring-imported'));
+    }catch(e){el('note-status').textContent=e.message;}finally{savingNote=false;el('note-save').disabled=false;el('delivery-save').disabled=false;el('delivery-cancel').disabled=false;el('note-text').disabled=false;}
+  });
+  setInterval(()=>{if(el('delivery-dialog').open&&!savingNote&&!savingDelivery)load();},15000);
+  async function load(){if(!canView())return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;if(!entityChosen&&!el('upload-entity').value&&d.uploadEntity)el('upload-entity').value=d.uploadEntity;data=d;options();render();if(el('delivery-dialog').open)renderManagementNotes();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
   function lock(){el('file').disabled=busy||!canEdit();el('upload-entity').disabled=busy||!canEdit();el('review').querySelectorAll('input,select,button').forEach(c=>c.disabled=busy||!canEdit());}
   async function discard(){const token=upload?.token;upload=null;uploadVersion++;el('review').hidden=true;el('file').value='';if(token)await api('/preview/'+encodeURIComponent(token),{method:'DELETE'}).catch(()=>{});}
   const mapping=()=>Object.fromEntries([...el('mapping').querySelectorAll('select')].map(s=>[s.dataset.field,Number(s.value)]));

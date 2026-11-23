@@ -1,0 +1,162 @@
+CRM PRODUCTION DATABASE PREPARATION — 2026-11-20
+Database-only follow-up; authentication rotation is a separate approval item.
+
+DECISION
+Preparation is in place. Production initialization, import, secret changes and
+publishing are NOT authorized. The administrator's successful off-Replit ZIP
+download and Windows SHA256 verification are accepted as completed evidence.
+Existing backup manifests remain unchanged historical records of their creation.
+
+FRESH METADATA-ONLY DESTINATION CHECK
+Executed scripts/inspect-production-target.js in pre-import mode, using the
+existing LENOG_MIGRATION_DATABASE_URL and the explicitly pinned destination:
+  host: ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech
+  port: 5432
+  database: neondb
+The connection identity matched. PostgreSQL 16.16; verified client TLS 1.3;
+READ ONLY transaction; synchronous commit and Neon safekeeper durability passed.
+User relations: 0. Snapshot and recovery-receipt tables are absent.
+No record data was retrieved or changed. No credentials were displayed.
+The inspector's ready:true means an empty destination passes PRE-import checks;
+it does not establish application readiness or grant import approval.
+The credential checks this intended target, not the hidden DATABASE_URL of the
+deployed process. Administrator confirmation of the Replit Production Database
+association remains required. Recheck immediately before an approved import.
+
+SCHEMA REQUIREMENTS
+The existing architecture persists the FULL SQLite image inside PostgreSQL.
+The guarded initializer creates only:
+  public.crm_snapshot
+    id INTEGER PRIMARY KEY; version BIGINT NOT NULL; data BYTEA NOT NULL;
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  public.crm_recovery_receipts
+    snapshot_sha256 TEXT PRIMARY KEY;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+It inserts one approved source image as id=1/version=1 and its checksum receipt
+in one transaction, verifies readback, then commits. The SQLite application
+tables are NOT individually recreated or transformed into PostgreSQL tables.
+Users, permission JSON, business collections, audit records and stored BLOBs
+are preserved by transferring the complete validated image, not selected rows.
+Runtime needs CONNECT to this database, USAGE on public, SELECT/UPDATE on
+crm_snapshot and SELECT on crm_recovery_receipts. The initializer needs the
+separately authorized ability to create/insert those two tables. No grants or
+credentials were changed. Existing credential ownership/grants were not re-audited.
+
+SOURCE STATUS — DO NOT SUBSTITUTE AN OLD CANDIDATE
+Authoritative working source: crm.db, confirmed by the administrator.
+Existing frozen backup, not modified:
+  backups/production-recovery-2026-11-20T01-01-32-708Z-authoritative-backup/crm-authoritative.sqlite
+Recorded source SHA256:
+  586f5f834fb4fe820bed391b9fc817816ed5b57e73fb687b1a20820568230f04
+Recorded schema SHA256:
+  91795d49868005fb80a2e1c42ce36f75f9243736bdd6dc357b9fe8fc1c0f7b90
+These identify that existing file; they are not new approval for import.
+
+This backup contains all 35 application tables captured then, but no
+crm_historical_archive. The 229-row historical archive is preserved in the
+older November 12 archive candidate; it must not replace newer business data.
+The archive includes historical opportunities/draft material and equipment-rate
+history, separately from active collections. Final migration scope must explicitly
+choose whether to carry it as a separate read-only archive inside production or
+retain it only in separately protected historical backups.
+
+If archive inclusion is approved, scripts/build-archive-migration-source.js can
+build a NEW composite source from a frozen current base and the reviewed original
+historical inputs. It verifies the application table contents remain unchanged,
+preserves original historical identifiers/statuses and BLOBs, and does not insert
+history into active collections. This was NOT executed. The new candidate would
+need its own checksum, inventory, rehearsal, off-platform copy and explicit source
+approval; the existing backup's checksum would not apply to it.
+Confirm source freshness under a write freeze before import. No comparison or
+new capture of the working database was performed during this follow-up.
+
+PREPARED TOOLS AND TEST EVIDENCE
+  scripts/migrate-snapshot.js: offline plan by default; --execute requires an
+    approved frozen source checksum, pinned target and existing credential.
+    Refuses the live crm.db, a nonempty target and unsafe connections; creates
+    a private report, validates committed readback and emits runtime identity pins.
+  scripts/inspect-production-target.js: READ ONLY pre/post verification of
+    identity, TLS, durability, receipt, image/schema and all table fingerprints.
+  scripts/build-archive-migration-source.js: optional NEW source preparation.
+  tests/production-target-inspection.test.js: synthetic source and disposable
+    PostgreSQL, including empty/occupied target and tamper-detection cases.
+  tests/production-migration.test.js and tests/production-durability.test.js:
+    isolated startup/restart, preservation, crash durability and writer fencing.
+
+Historical execution evidence reviewed, not rerun:
+  backups/production-recovery-2026-11-10T07-10-33Z-plan/rehearsal-result.json
+    records a PASS in isolated localhost PostgreSQL, receipt/version verification,
+    36 compared tables and source unchanged, using an OLDER source checksum.
+  backups/production-recovery-2026-11-10T07-35-implementation/validation-report.json
+    records disposable PostgreSQL startup/restart, unchanged rows/users/permissions,
+    wrong-identity refusal and snapshot save/pull/fresh-restore checks.
+  docs/production-migration-readiness.md records a November 12 archive-source
+    disposable PostgreSQL rehearsal and repeat-import refusal.
+  docs/production-blocker-resolution.md records the November 13 test run with
+    disposable PostgreSQL migration/durability rehearsals enabled.
+These establish existing rehearsal work, not a fresh rehearsal of the final
+November 20 source or any future composite source. The November 20 source has
+separately completed SQLite backup/restore verification. No completed test was
+repeated here, and no current-source PostgreSQL rehearsal is claimed as passed.
+
+NON-PROGRAMMER DATABASE CHECKLIST
+1. Confirm destination: CRM Replit > Tools > Database > database menu next to
+   All Databases > Production > Settings. Compare only host, port and database
+   with the intended destination above. Keep connection strings/passwords private.
+   Do not select Enable Editing, Regenerate credentials, reset or publish.
+2. Agree source scope/freshness: choose historical archive inclusion versus
+   protected separate retention, and confirm no business changes will be omitted.
+   Approve any preparation of a NEW final candidate. Existing data/backups stay.
+3. Have the technical operator rehearse the exact final approved candidate in
+   an isolated disposable local database and verify all tables/users/permissions.
+   Confirm provider recovery/rollback arrangements. No paid resource provisioning
+   is authorized; any added resource or cost needs separate approval.
+4. Give SEPARATE explicit approval for initializing ONLY the pinned empty target
+   from the exact final source checksum. Source authority/backup approval does
+   not grant this permission. Do not run manual CREATE/INSERT SQL or click a
+   development-data copy option. The guarded procedure is in the release plan.
+5. Operator rechecks the target immediately, imports only after that approval,
+   then performs read-only post-verification: version 1, matching receipt, exact
+   source bytes/schema and zero table differences. If interrupted near commit,
+   inspect first; do not retry automatically or remove any rows/tables.
+6. Only with configuration approval: Publishing > Adjust settings > Production
+   app secrets / Deployment secrets. Verify production DATABASE_URL and set:
+     CRM_EXPECTED_PRODUCTION_HOST
+     CRM_EXPECTED_PRODUCTION_PORT
+     CRM_EXPECTED_PRODUCTION_DATABASE
+     CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256
+     CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256
+   Use the verified import report's runtimePins; PORT defaults to 5432 but should
+   be explicit. Do not infer dataset approval from connection metadata alone.
+   Keep development DATABASE_URL unchanged. Before eventual publishing, remove
+   the migration credential from workspace secrets and exclude it from production
+   under approval; no credential is revoked or changed by this preparation.
+7. Publishing remains a later, separate approval. The authentication, hosting
+   and Portal URL gates are not resolved by database initialization. Reject any
+   publishing migration that would drop snapshot/receipt data or reset the DB.
+
+ROLLBACK / RECOVERY
+Before any approved import, retain the exact source, checksum, receipt/report and
+off-platform recovery copy. Transaction failure before commit is rolled back by
+the initializer. Unknown commit outcome requires inspection, never blind retry.
+If validation fails after commit, block rollout, preserve the target and evidence,
+and investigate. Do not delete the imported snapshot to simulate rollback.
+Before production writes, a failed rollout can stop the new runtime and restore
+compatible prior code/settings while retaining the data; it does not make the
+old unavailable deployment a working fallback. After live writes, preserve the
+LATEST production snapshot and prefer a compatible code/configuration rollback.
+Never overwrite new production data with an older capture. Any recovery to another
+destination requires reconciliation/approval, including approval for added costs.
+
+NEXT ADMINISTRATOR ACTION
+Complete checklist item 1 only and reply whether the Production Database's host,
+port and database match. No secret values, editing, import or publication needed.
+
+Changes this follow-up: this addendum and the release plan's outdated off-platform
+backup status/next action only. Application code, data, existing backups, secrets,
+Portal, resources and deployment settings were not modified.
+
+Interface references:
+https://docs.replit.com/features/data-and-storage/connection-details
+https://docs.replit.com/features/data-and-storage/development-and-production
+https://docs.replit.com/features/publishing/overview

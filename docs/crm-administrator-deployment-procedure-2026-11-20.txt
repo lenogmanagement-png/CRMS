@@ -1,0 +1,190 @@
+LENOG CRM — ADMINISTRATOR-LED AUTHENTICATION AND DEPLOYMENT PROCEDURE
+20 November 2026. PREPARATION ONLY; no live changes authorized by this document.
+Operator: the existing administrator with CRM Replit and published Portal access.
+No contact with a second administrator is required by this procedure.
+
+CURRENT STATE / EXACT REMAINING DATABASE BLOCKER
+The production import is complete and verified. Its source, 35 application
+tables, 8 users/permissions, 229 archived records and recovery receipt are retained.
+Do not initialize, reimport, reset or copy development data into production.
+Use docs/crm-production-import-verification-2026-11-20.txt as completed evidence.
+
+The published runtime last reported CRM_PRODUCTION_DATABASE_UNVERIFIED. In
+persistence-config.js this means an expected production host/database or source/
+schema SHA256 pin is missing or malformed, before opening the database pool.
+The administrator's production-secret list omitted those required pins. Port
+defaults to 5432; set it explicitly for this release. These values below come
+from the actual verified production import, not a localhost rehearsal report.
+No new database or public endpoint check was repeated for this procedure.
+
+PREPARE NOW — NO CREDENTIAL OR URL CHANGES
+1. Open PUBLISHED Portal > Superadmin > Systems > existing CRM Management System.
+   Privately record registration ID, Client ID, current callbacks, launch URL and
+   access assignments. Keep the same record; never Remove/Add a replacement.
+   Public UI code rotates by the existing record ID and retains the Client ID.
+   Direct backend confirmation is not available in this CRM session. With your
+   own Portal Replit access you can ask its Agent for a read-only inspection of
+   that rotation handler; do not authorize a fix or reveal credentials. Preserve
+   this baseline and compare Client ID/permissions after any approved rotation.
+2. Keep the verified final recovery ZIP/checksum and import report available.
+   Record the currently deployed release, machine settings and rollback owner.
+   Keep the working data freeze until data-entry ownership/cutover is agreed.
+3. Prepare the values below and decide the change window. Check configurations
+   of any deployments, scripts or services you control for the existing Client
+   ID, without printing secrets. Where possible inspect Portal token/API logs
+   and retention coverage in your own Portal project. Missing logs do not prove
+   that the credential is unused. No other consumer has been conclusively ruled
+   out by the CRM-side investigation.
+
+PRODUCTION-ONLY ENVIRONMENT VALUES — PREPARED, NOT APPLIED
+CRM_AUTH_MODE=portal
+SSO_ISSUER=https://lenog-operating-system.replit.app/api
+SSO_REDIRECT_URI=https://lenog-crms.replit.app/api/auth/lenog/callback
+SSO_PORTAL_URL=https://lenog-operating-system.replit.app/app
+CRM_EXPECTED_PRODUCTION_HOST=ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech
+CRM_EXPECTED_PRODUCTION_PORT=5432
+CRM_EXPECTED_PRODUCTION_DATABASE=neondb
+CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256=f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078
+CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256=7c100fb52d725e60ecc42c5da63129cf2c0236381a415ca75b34605448e04a35
+
+SSO_CLIENT_ID must be the existing registration's actual Client ID, entered
+privately by you. SSO_CLIENT_SECRET must be its matching original or replacement.
+Neither credential is present in this document. Preserve DATABASE_URL and the
+existing SESSION_SECRET exactly. Do not add a CRM_SESSION_SECRET override, enable
+hybrid/legacy fallback or enable the older launch-token flow. Do not enable the
+Portal's server-to-server data-API switch merely to use browser OIDC.
+
+Current Replit interface for production-only NON-SECRET configurations:
+  CRM project > Tools > Secrets > Configurations > More >
+  New published app configuration > enter Key and Value > Add configuration.
+Use the published-app scope, not testing/development. These are prepared values;
+saving production changes requires your explicit configuration approval first.
+Published app secret controls are also under Publishing > Adjust settings >
+Production app secrets. Do not bulk-replace the existing secret list.
+
+EXPLICIT AUTHORIZATION BEFORE ROTATION
+The original matching client secret remains unavailable. The published Portal
+UI warns the old secret stops working immediately and shows the replacement
+only once. Treat there as being NO overlap period unless your backend review
+proves otherwise. Any unknown service using this Client ID/secret may immediately
+lose token-exchange or client-authenticated API access. A disabled server-to-server
+flag does not prove no other OIDC consumer exists.
+
+CRM's session signing uses SESSION_SECRET separately; keep that key unchanged.
+Portal-side token/session revocation effects remain unverified, so do not promise
+all existing sessions survive rotation. The account data and permissions are not
+supposed to change; compare their registration baseline after the operation.
+
+As administrator, you can choose to explicitly authorize a controlled rotation
+after your dependency review, accepting and recording any remaining unknown-
+consumer risk and possible interruption. That is a risk-acceptance decision,
+not a claim that impact has been fully verified. Your request for a procedure
+and acknowledgement of risk are NOT treated as rotation authorization.
+
+AFTER ROTATION AND CONFIGURATION APPROVAL ONLY
+1. Have two browser tabs ready: the existing published Portal system registration
+   and CRM Publishing > Adjust settings > Production app secrets. Have approved
+   secure credential storage ready and a change window in effect. If the secret
+   cannot be securely captured and installed, do not begin.
+2. Portal: existing CRM system row menu > New secret. Review the immediate-
+   invalidation warning, then Create new secret only under explicit approval.
+3. Securely save the one-time value in approved credential storage. Do not paste
+   it into chat, Agent prompts, source files, screenshots or reports. Keep the
+   one-time dialog open until storage and CRM secret entry are confirmed.
+4. CRM: Publishing > Adjust settings > Production app secrets. Add/update ONLY
+   SSO_CLIENT_ID (existing value) and SSO_CLIENT_SECRET (replacement), using the
+   key/value secret controls. Preserve SESSION_SECRET and DATABASE_URL. Where
+   New Secret/Add Secret controls are shown, use them for the specific key;
+   an existing key uses its edit/update control. Do not edit bulk JSON/.env.
+   Stop if saving requires a Publish/Republish/restart action not yet authorized.
+5. Install the approved non-secret production settings above. Confirm no other
+   consumer found in your review was overlooked; update that consumer's secret
+   only within its own approved change scope. Compare registration/Client IDs
+   and access assignments against the preserved baseline. Do not create a
+   duplicate registration or grant new user permissions.
+
+MIGRATION-CREDENTIAL EXCLUSION — SEPARATE CONFIGURATION APPROVAL
+Runtime modules do not consume LENOG_MIGRATION_DATABASE_URL; operator tools do,
+and the preflight blocks its presence in a production candidate. After reviewing
+your operator/recovery dependencies, preserve authorized administrative recovery
+access securely, then remove that variable from production runtime settings and
+prevent workspace-secret sync from reintroducing it on publish. Do not revoke
+the underlying database password or alter DATABASE_URL. No such removal occurred.
+Also exclude CRM_SNAPSHOT_DATABASE_URL, CRM_RECOVERY_APPROVED_SHA256,
+CRM_ALLOW_INITIAL_SETUP and CRM_PERSIST=0 from the published runtime.
+
+APPROVED CALLBACK ALLOWANCE — BEFORE REAL PRODUCTION OIDC TESTING
+In the SAME Portal registration, add this allowed redirect/callback:
+  https://lenog-crms.replit.app/api/auth/lenog/callback
+Keep the current launch URL and existing callbacks initially. This scoped Portal
+registration change needs explicit approval, even before navigation cutover.
+If the UI cannot add a second callback separately, stop and review the scope
+rather than silently replacing current navigation or callbacks. Production OIDC
+cannot be fully tested while only a development callback is allowed.
+
+PUBLISHING READINESS AND APPROVAL
+The existing release checks are prepared. Latest build passed; 27 isolated
+configuration/OIDC checks passed, including simulated Portal browser coverage.
+These do not establish actual production credential validity. The completed
+20-test migration rehearsal/import verification must not be repeated as a reset.
+
+With actual candidate production settings securely loaded, use the existing
+npm run check:production and npm run build checks; require success and review
+warnings. The development environment is not a substitute for those settings.
+Current build: npm ci --omit=dev --no-audit --no-fund && npm run build
+Current run: npm start; public bind: 0.0.0.0:5000; external port: 80.
+Review actual type/count in Publishing > Adjust settings. Repository target is
+cloudrun/Autoscale; evaluate one continuously running Reserved VM for the existing
+single-writer design. Approve any displayed charge/type change before saving it.
+Do not change hosting just to follow this document without cost approval.
+Inspect any generated production migration and cancel destructive SQL, including
+any DROP/reset affecting crm_snapshot or crm_recovery_receipts. Do not reimport.
+After separate publication approval, use Publishing's final Publish/Republish
+control. Coordinate draining/stopping the prior writer before its replacement;
+the existing lease intentionally rejects overlap. No publication was performed.
+
+POST-ROTATION / POST-PUBLICATION TESTS
+Start with the direct production login-start address in a private browser:
+  https://lenog-crms.replit.app/api/auth/lenog/login
+An authorized existing user must return via the exact production callback and
+reach the dashboard. Check session refresh/logout/login, preserved view/edit
+restrictions, denied/disabled users, all modules and read-only reports/exports.
+Run the prepared public check against https://lenog-crms.replit.app and require
+ready:true with healthy persistence and real CRM HTML. Test persistence across
+an approved controlled production restart. No test is currently claimed passed
+with the replacement credential, since no replacement has been generated.
+
+PORTAL NAVIGATION CUTOVER — SEPARATE APPROVAL AFTER SUCCESSFUL TESTS
+Published Portal > Superadmin > Systems > existing CRM Management System > Edit:
+  Login-start: https://lenog-crms.replit.app/api/auth/lenog/login
+  Allowed callback: https://lenog-crms.replit.app/api/auth/lenog/callback
+Keep the same registration/Client ID and user grants. Save only under cutover
+approval. Test a real Portal tile launch, denied access and other Portal systems.
+Then stop/close ONLY development and repeat direct production/Portal access from
+another browser/device. Do not stop the published runtime. Do not resume official
+development data entry after production becomes the working system without a
+separately agreed data-ownership plan.
+
+RECOVERY / ROLLBACK
+If the rotated secret is lost, another explicitly approved rotation is needed;
+the original unavailable secret cannot be restored by reverting app settings.
+For wrong secret entry, correct the saved replacement through the secret UI
+under approval; do not repeatedly rotate. If unexpected consumers break, retain
+evidence, identify them and coordinate their approved secret update. Do not
+revert to insecure authentication or broaden grants to make tests pass.
+If deployment fails, retain production data and logs; revert compatible code/
+settings under approval. Do not restore the initial source over newer records.
+If navigation cutover fails, restore its recorded prior navigation only under
+approval; a development link is not an independent production fallback.
+Provider PITR settings have not been newly verified or modified.
+
+CURRENT STOP POINT
+Ready for publication: NO. Required settings, credential operation, callback
+allowance, hosting review and publication remain authorized administrator actions.
+The immediate administrator decision is whether to authorize a controlled secret
+rotation and specify the change window/accepted unknown-consumer impact. This
+document itself grants no authorization and performs no live operation.
+
+Official Replit interface references checked for this procedure:
+https://docs.replit.com/core-concepts/project-editor/app-setup/secrets
+https://docs.replit.com/features/publishing/overview

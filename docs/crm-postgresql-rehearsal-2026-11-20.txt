@@ -1,0 +1,122 @@
+CRM POSTGRESQL MIGRATION REHEARSAL — PASS
+Completed: 2026-11-20T01:57:11 UTC
+
+SCOPE AND ISOLATION
+The administrator authorized a disposable database rehearsal only. Existing local
+PostgreSQL 16.15 binaries were available; no paid resource was provisioned.
+The test PostgreSQL servers bound to 127.0.0.1 on temporary ports. Production
+connection strings and other production secrets were excluded from test-process
+environments. No production database connection was made. Existing application
+files/tests were copied to an isolated temporary root, with a backup copy as its
+crm.db, so regression fixtures did not open the authoritative working database.
+No existing backup, production data, credentials, Portal URL, deployment setting
+or authentication configuration was changed. No publishing occurred.
+The main disposable cluster and regression fixtures were stopped and removed.
+
+SOURCE IDENTITY AND AUTHORIZATION
+The administrator-approved authoritative business source is working crm.db.
+Its verified frozen backup from 2026-11-20T01:01:34 UTC, already downloaded and
+SHA256-verified off Replit, was copied for the rehearsal:
+  backups/production-recovery-2026-11-20T01-01-32-708Z-authoritative-backup/crm-authoritative.sqlite
+  SHA256: 586f5f834fb4fe820bed391b9fc817816ed5b57e73fb687b1a20820568230f04
+  Schema: 91795d49868005fb80a2e1c42ce36f75f9243736bdd6dc357b9fe8fc1c0f7b90
+The original file was not modified. Its business authority and backup/rehearsal
+approval do not authorize a production import. Source freshness since capture
+must be confirmed before any final migration approval.
+
+MISSING HISTORY AND TEST-ONLY COMPOSITE
+The frozen authoritative backup has all 35 application tables but does not
+contain the separately preserved crm_historical_archive. Missing archive rows:
+  Historical opportunities: 10
+  Preserved unapproved opportunity draft: 1
+  Equipment-rate imports: 2
+  Equipment-rate items: 92
+  Equipment-rate versions: 124
+  Total: 229 archive rows, including 2 workbook BLOB rows.
+
+For this rehearsal only, a NEW composite source was built from copies of the
+frozen authoritative backup and the preserved original archive inputs. Existing
+scripts/build-archive-migration-source.js was used; no active CRM collection or
+business table was edited. All 35 application tables match the frozen base by
+row counts and complete row fingerprints. SQLite's internal sequence adds an
+archive-table counter, as expected; this is not a change to active business data.
+Every archived field, original status, source reference and BLOB was compared
+against the previously reviewed November 12 archive: all 229 rows matched.
+The preserved draft remains an archive, not an active opportunity. Previously
+removed dummy proposals were not restored.
+
+TEST-ONLY candidate (not approved for production):
+  backups/production-recovery-2026-11-20T01-56-18-331Z-postgres-rehearsal/rehearsal-only-with-history.sqlite
+  SHA256: f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078
+  Schema: 7c100fb52d725e60ecc42c5da63129cf2c0236381a415ca75b34605448e04a35
+This differs from the downloaded backup. Its inclusion in production requires
+explicit source approval and a separately verified off-platform copy of the final
+candidate. The previous downloaded ZIP does not contain the composite candidate.
+No archive is missing from the tested composite relative to the reviewed 229-row
+archive. This comparison is not an assertion about uninspected external archives.
+
+ACTUAL MIGRATION TESTS — BOTH SOURCES PASSED
+Sources tested separately: frozen authoritative backup; history-inclusive test copy.
+For each source, an independent empty database in the LOCAL disposable cluster
+was inspected using scripts/inspect-production-target.js, populated using the
+real scripts/migrate-snapshot.js guarded initializer, and inspected read-only
+again. Assertions passed:
+  - Local destination identity and emptiness confirmed before import.
+  - fsync=on, synchronous_commit=on and full_page_writes=on.
+  - Snapshot initialized at version 1 with its matching recovery receipt.
+  - Committed image BYTE-FOR-BYTE identical to the source file.
+  - Identical schema and every table fingerprint/count; zero table differences.
+  - All user/account/permission data and stored documents/BLOBs preserved.
+  - A second import was refused with CRM_MIGRATION_TARGET_NOT_EMPTY.
+Loopback transport used the existing test-only TLS exception. This rehearsal
+does not establish production TLS, runtime grants or deployed network access.
+
+ACTUAL STARTUP/DURABILITY TESTS — 20 PASSED, 0 FAILED, 0 SKIPPED
+Existing production-migration.test.js and production-durability.test.js ran
+against EACH source, from the isolated temporary application root. Each source
+had 10 passing tests. They exercised:
+  - Actual production-mode startup without a bundled SQLite database.
+  - Restore from the isolated PostgreSQL snapshot and clean restart.
+  - All original tables/users/permissions preserved; no initial admin creation.
+  - Wrong identity/schema and missing snapshot fail closed without initialization.
+  - Synthetic CRUD acknowledged durably, then recovered after application crash.
+  - Concurrent requests and rejected overlapping writers.
+  - Writer-session loss, fencing and controlled writer handover.
+  - Actual disposable PostgreSQL crash/restart and retained acknowledged data.
+  - Original business records, audit records and attachment contents preserved.
+  - Restricted runtime grants sufficient; unauthorized table creation/deletion
+    and snapshot-row insertion denied in the local fixture.
+Synthetic changes existed only in disposable copies. They are not in either
+frozen source or the test-only composite. All original input-file SHA256 values
+and both test-source checksums were confirmed unchanged after the rehearsal.
+This was a database/runtime rehearsal, not a real Portal login test.
+
+PRIVATE EVIDENCE DIRECTORY (git-ignored, private permissions)
+  backups/production-recovery-2026-11-20T01-56-18-331Z-postgres-rehearsal/
+  rehearsal-result.json: overall status, source manifests, isolation and cleanup
+  archive-verification.json: archive counts/comparison and source identity
+  authoritative-migration-verification.json
+  with_history-migration-verification.json
+  authoritative-tests.tap
+  with_history-tests.tap
+  Additional local import/repeat-refusal reports and private copied inputs.
+Local import reports contain LOCALHOST runtimePins; NEVER copy those pins into
+production settings. An eventual approved real import produces separate pins
+for the actual reviewed production destination.
+
+SINGLE NEXT ADMINISTRATOR ACTION
+Decide whether the 229 preserved historical rows should be included, AS ARCHIVES,
+in the final production migration source. Recommended candidate for that scope
+is the tested history-inclusive file and exact SHA256 above. Confirm whether any
+official CRM edits occurred after the frozen capture, since those edits would
+need reconciliation before finalizing the source.
+
+Suggested reply, only if correct:
+  "Approve the tested history-inclusive candidate as the intended final source;
+   historical records remain archived. No official CRM changes occurred after
+   the frozen backup. Production import and publishing are not authorized."
+
+After source scope/freshness approval, the final candidate needs its own protected
+off-platform copy/checksum confirmation. Production initialization, production
+identity-secret changes and publishing remain SEPARATE approvals. No production
+import is approved or attempted by this successful rehearsal.

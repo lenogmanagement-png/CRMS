@@ -803,7 +803,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <label>Procurement PIC<select id="spp-pic" class="reg-sel"><option value="">All PICs</option></select></label>
           <label>Supplier<select id="spp-supplier" class="reg-sel"><option value="">All suppliers</option></select></label>
           <label>Customer<select id="spp-customer" class="reg-sel"><option value="">All customers</option></select></label>
-          <label>Delivery State<select id="spp-state" class="reg-sel"><option value="">All delivery states</option><option>Fully Delivered</option><option>Outstanding</option><option>Partially Delivered</option><option>Overdue</option><option>Unknown</option></select></label>
+          <label>Delivery State<select id="spp-state" class="reg-sel"><option value="">All delivery states</option><option>Delivered</option><option>Outstanding</option><option>Partially Delivered</option><option>Cancelled</option><option>Overdue</option><option value="Late Delivery">Delivered late</option><option>Unknown</option></select></label>
           <label>PO Date · From<input type="date" id="spp-from" class="reg-inp"></label><label>PO Date · To<input type="date" id="spp-to" class="reg-inp"></label>
           <div class="spp-tools"><button class="ten-act-btn" id="spp-reset">Reset filters</button></div>
         </div>
@@ -814,6 +814,37 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <section class="panel spp-chart"><h3>Procurement PIC performance</h3><p class="spp-sub">Delivery states by PO count · overdue shown in row labels</p><div id="spp-pic-chart" class="spp-pic-scroll"></div><p class="spp-sub">Same delivery status colours as the donut. Unknown includes unverified records.</p></section>
         </div>
         <section id="spp-records-panel" class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div id="spp-drilldown" class="spp-drilldown" hidden><span id="spp-active-filter" role="status"></span><button type="button" id="spp-clear-drilldown" class="ten-act-btn">Clear Filter</button></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
+        <dialog id="spp-delivery-dialog" aria-labelledby="spp-delivery-title">
+          <h3 id="spp-delivery-title">Supplier PO details</h3>
+          <p id="spp-delivery-po"></p>
+          <div class="spp-detail-columns">
+            <section aria-labelledby="spp-notes-title" class="spp-management-notes">
+              <h4 id="spp-notes-title">Management Notes / Updates</h4>
+              <p class="spp-sub">Supplier updates, delays, material availability, follow-ups, outstanding issues and management instructions.</p>
+              <div id="spp-notes-history" aria-live="polite"></div>
+              <form id="spp-note-form">
+                <label for="spp-note-text">Add a management note<textarea id="spp-note-text" class="reg-inp" maxlength="4000" required></textarea></label>
+                <button id="spp-note-save" class="ten-act-btn primary" type="submit">Save Note</button>
+              </form>
+              <p id="spp-note-status" class="spp-sub" role="status"></p>
+            </section>
+          <form id="spp-delivery-form">
+            <h4>Delivery status</h4>
+            <fieldset id="spp-delivery-fields">
+            <label>Delivery status<select id="spp-delivery-state" class="reg-sel"><option>Outstanding</option><option>Partially Delivered</option><option>Delivered</option><option>Cancelled</option></select></label>
+            <label id="spp-actual-wrap">Actual Delivery Date<input id="spp-delivery-actual" type="date" class="reg-inp"></label>
+            <label>Delivery remarks<textarea id="spp-delivery-remarks" class="reg-inp" maxlength="4000"></textarea></label>
+            <div id="spp-partial-fields">
+              <label>Delivered quantity (if known)<input id="spp-delivery-quantity" class="reg-inp" type="number" min="0" step="any"></label>
+              <label>Received items (if known)<textarea id="spp-delivery-items" class="reg-inp" maxlength="4000"></textarea></label>
+            </div>
+            </fieldset>
+            <p id="spp-delivery-error" class="spp-error" role="alert"></p>
+            <button id="spp-delivery-save" class="ten-act-btn primary" type="submit">Save delivery status</button>
+            <button id="spp-delivery-cancel" class="ten-act-btn" type="button">Cancel</button>
+          </form>
+          </div>
+        </dialog>
         <section id="spp-upload" class="panel" style="padding:20px">
           <h3>Upload Supplier PO Monitoring Masterlist</h3>
           <p class="spp-sub">Choose the LENOG entity and drop your <b>PO Monitoring Report</b> workbook. Saved column and delivery rules are applied automatically; your entity choice is remembered for this format.</p>

@@ -1,0 +1,183 @@
+CRM PRODUCTION RELEASE PLAN — PREPARED, NOT AUTHORIZED FOR EXECUTION
+2026-11-20. Supplements the existing diagnostic/readiness reports.
+
+CURRENT DECISION
+Publishing is NOT safe yet. The administrator has now confirmed the off-Replit
+backup download and Windows SHA256 verification passed. No production import,
+secret change, hosting change or publication
+is authorized by this plan. No completed investigation was repeated.
+
+EXACT CONFIGURATION TO PREPARE (DO NOT APPLY AUTOMATICALLY)
+
+Existing production origin: https://lenog-crms.replit.app
+Repository deployment target: cloudrun/Autoscale. Actual deployed type and machine
+count require administrator inspection in Publishing; repository intent alone
+does not establish those live settings. Evaluate one always-on Reserved VM for
+the existing single-writer design. Its fixed monthly cost/type change requires
+approval of the amount shown in Replit; no resources were provisioned.
+
+Keep build/start/ports unchanged:
+  Build: npm ci --omit=dev --no-audit --no-fund && npm run build
+  Run: npm start
+  Public bind: 0.0.0.0, PORT=5000, external port 80
+No verified defect requires another startup or binding change.
+
+In CRM Replit > Tools > Replit Cloud > Publishing > Adjust settings > Deployment
+secrets, an authorized administrator must privately review:
+  DATABASE_URL: existing reviewed direct production TLS connection, not Helium.
+  CRM_EXPECTED_PRODUCTION_HOST: ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech
+  CRM_EXPECTED_PRODUCTION_PORT: 5432
+  CRM_EXPECTED_PRODUCTION_DATABASE: neondb
+  CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256: from the final verified import receipt
+  CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256: from the final verified source manifest
+Reconfirm destination identity before setting pins. The deployed error establishes
+an incomplete/malformed required identity set; individual deployed secret presence
+and runtime credentials have not been inspected. Never invent missing hashes.
+
+Required EXISTING OIDC/session settings, by variable name:
+  SSO_ISSUER
+  SSO_CLIENT_ID
+  SSO_CLIENT_SECRET
+  SSO_REDIRECT_URI
+  SSO_PORTAL_URL
+  SESSION_SECRET (or supported CRM_SESSION_SECRET)
+Individual production absences remain unverified; workspace absence is not proof.
+Expected non-secret URLs:
+  SSO_ISSUER=https://lenog-operating-system.replit.app/api
+  SSO_REDIRECT_URI=https://lenog-crms.replit.app/api/auth/lenog/callback
+  SSO_PORTAL_URL=https://lenog-operating-system.replit.app/app
+Use the existing registered client and session secret. SSO_ISSUER selects the
+existing Portal-only OIDC flow; CRM_AUTH_MODE=portal may be explicit. Do not
+create new credentials, change account links, roles or authentication architecture.
+
+Exclude LENOG_MIGRATION_DATABASE_URL, CRM_SNAPSHOT_DATABASE_URL,
+CRM_RECOVERY_APPROVED_SHA256, CRM_ALLOW_INITIAL_SETUP and CRM_PERSIST=0 from the
+published runtime. After approved inspection/import, remove the temporary migration
+credential from workspace secrets before publishing; secrets can sync on publish.
+Do not change the workspace DATABASE_URL or blindly revoke shared credentials.
+
+FROZEN SOURCE AND RECOVERY GATE
+
+Administrator confirmed working crm.db as the authoritative business source.
+The existing approved-for-backup-only capture is:
+  backups/production-recovery-2026-11-20T01-01-32-708Z-authoritative-backup/crm-authoritative.sqlite
+Its existing manifest records:
+  Source SHA256: 586f5f834fb4fe820bed391b9fc817816ed5b57e73fb687b1a20820568230f04
+  Schema SHA256: 91795d49868005fb80a2e1c42ce36f75f9243736bdd6dc357b9fe8fc1c0f7b90
+These are source identity evidence, NOT authorization to import or production pins
+ready to apply before verifying a committed receipt.
+
+Same folder contains crm-authoritative-backup.zip and its .zip.sha256 file.
+ZIP SHA256 from the existing package verification record:
+  6c8d991889dcc2862dd75cfba7397970db6a0b9b462755f7ce363dae9609c43b
+No new backup was made during release preparation. The administrator confirmed
+the downloaded ZIP checksum matches this recorded value. This completes the
+off-platform copy confirmation only; it does not authorize import or deployment.
+If edits have resumed since capture, reconcile freshness during an agreed freeze
+before requesting import approval; do not silently deploy stale records.
+Historical backups remain preserved separately; no archive merge is authorized.
+
+ORDERED EXECUTION PLAN — EACH WRITE REQUIRES SEPARATE APPROVAL
+
+1. Confirm the off-Replit backup/download checksum and source freshness. Confirm
+   provider recovery/rollback arrangements. Preserve the backup and manifests.
+2. Authorized technical operator performs a fresh READ ONLY pre-import target
+   inspection. Existing tool refuses Helium, pooled endpoints, wrong identity,
+   nonempty targets and unverified TLS/durability. If no longer empty, stop and
+   reconcile. Do not delete or reset anything.
+3. Present the exact frozen source SHA256, historical inclusion decision,
+   destination and proposed one-time initialization for explicit approval.
+   Only AFTER that approval may the guarded initializer run. It refuses the
+   live crm.db and nonempty targets, imports transactionally and records the
+   matching recovery receipt. It does not provision a database.
+4. Post-import READ ONLY inspection must confirm receipt, snapshot version 1,
+   exact source bytes/schema and zero table differences. A connection failure
+   near commit requires inspection, not a blind retry. Save runtimePins privately.
+5. Authorized administrator reviews/updates production secrets with those pins
+   and existing OIDC settings. Approve any hosting/type/cost change separately.
+6. Run offline preflight with candidate PRODUCTION values securely loaded, then
+   build. Require successful exits and review all warnings. Do not treat a
+   development-environment preflight as a production check. Inspect Publishing's
+   migration preview; cancel any destructive SQL or removal of snapshot/receipt
+   tables. Do not copy empty development PostgreSQL tables over production.
+7. Obtain publishing approval. Keep the domain, preserve prior release/settings
+   privately, drain/stop the previous writer before starting its replacement.
+   The writer lease rejects overlapping instances. Then perform acceptance below.
+
+Prepared operator commands (NOT executed; do not give a non-programmer these as
+the immediate next step). Replace angle-bracket placeholders; use a NEW report
+path. Credentials are read from the named environment variable, never arguments:
+
+  node scripts/inspect-production-target.js --phase pre --connection-env LENOG_MIGRATION_DATABASE_URL --expected-host ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech --expected-port 5432 --expected-database neondb
+
+  node scripts/migrate-snapshot.js --execute --source <FINAL_APPROVED_FROZEN_FILE> --approved-sha256 <FINAL_APPROVED_SHA256> --connection-env LENOG_MIGRATION_DATABASE_URL --expected-host ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech --expected-port 5432 --expected-database neondb --output <NEW_PRIVATE_IMPORT_REPORT>
+
+  node scripts/inspect-production-target.js --phase post --connection-env LENOG_MIGRATION_DATABASE_URL --expected-host ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech --expected-port 5432 --expected-database neondb --source <FINAL_APPROVED_FROZEN_FILE> --approved-sha256 <FINAL_APPROVED_SHA256>
+
+  npm run check:production
+  npm run build
+  npm run check:published -- https://lenog-crms.replit.app
+
+ACCEPTANCE AFTER AUTHORIZED PUBLICATION
+
+New check:published script performs credential-free GETs only. It refuses a
+replit.dev destination and URL credentials, does not follow redirects, and
+requires production persistence/database readiness, real CRM HTML and configured
+Portal-only OIDC status. It prints status/codes only, never remote bodies/secrets.
+No production requests were made during its development; tests use synthetic
+responses. It does not log in, access records or establish full acceptance.
+
+After public checks pass, operator must verify real Portal OIDC login, session
+refresh/logout, disabled-user denial and view/edit restrictions; compare all
+existing module data/user fingerprints to the approved source; verify exports
+and a controlled published restart. Test production and Portal access from a
+separate browser/device while ONLY the development workspace is stopped/closed.
+The root/liveness HTTP 200 alone is insufficient.
+
+Portal development-preview destination is reported by the administrator. AFTER
+production acceptance, hand off this change to the separate Portal operator:
+existing CRM system launchUrl=https://lenog-crms.replit.app/api/auth/lenog/login,
+existing callback=https://lenog-crms.replit.app/api/auth/lenog/callback.
+Preserve its system ID, client credentials, grants, other callbacks and navigation.
+No separate Portal edit or switch to the older launch-token architecture occurred.
+
+ROLLBACK PLAN
+
+Before publishing, record the current release, configuration names/settings and
+rollback owner privately. Retain all backup/receipt/import evidence.
+If startup or acceptance fails BEFORE live writes: stop the new published runtime
+through Publishing, retain the database and failure evidence, and have the
+authorized operator restore the recorded compatible release/settings. Do not
+drop tables, reinitialize production or restore SQLite over the working source.
+This returns to the prior state; the previously broken deployment is not a
+working fallback. Keep the Portal destination unchanged until acceptance passes.
+AFTER live writes: freeze writes, drain requests and preserve the LATEST durable
+production snapshot first. Prefer a compatible code/configuration rollback using
+that data. Never overwrite newer production records with the original capture.
+Any PITR/restore goes to a separate recovery destination with reconciliation and
+explicit approval; no automatic provisioning or database replacement.
+
+SAFE PREPARATION COMPLETED
+
+Added scripts/verify-published-crm.js, tests/published-crm-verification.test.js
+and package.json's check:published command. Existing preflight already rejects
+migration credentials in a candidate production environment. No further verified
+startup fix is needed; .replit, credentials, dependencies, business logic, records,
+roles, authentication architecture, production runtime and Portal are unchanged.
+New public-check regression tests plus existing configuration tests: 12 passed,
+0 failed, 0 skipped. Deployment build and Git whitespace checks passed.
+
+SINGLE NEXT ADMINISTRATOR ACTION
+
+Confirm the production destination in Replit's Database tool: select Production
+from the database menu, open Settings, and privately compare host/port/database
+with the intended Neon destination above. Report only whether they match, not
+the connection string. Do not edit data, regenerate credentials or publish.
+Then resolve the final source's freshness and historical-archive scope before
+requesting explicit initialization approval. See the database preparation
+addendum, docs/crm-production-database-preparation-2026-11-20.txt.
+
+Current interface references:
+https://docs.replit.com/features/publishing/overview
+https://docs.replit.com/features/publishing/deployment-types
+https://docs.replit.com/features/editor/editor-and-tools

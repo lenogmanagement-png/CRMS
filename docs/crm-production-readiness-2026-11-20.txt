@@ -1,0 +1,313 @@
+CRM PRODUCTION READINESS — DATA VERIFICATION AND ADMINISTRATOR GUIDE
+Follow-up to crm-deployment-diagnostic-2026-11-20.txt
+Investigation: 2026-11-20 UTC; live production recheck 00:51:03 UTC.
+
+STATUS: NOT READY TO PUBLISH. No production import, secret update, deployment
+change, publishing, Portal change or business-record change was performed.
+
+STATUS AT A GLANCE
+
+Production database connection: inspected credential works from the workspace;
+  TLS certificate verified, PostgreSQL 16.16, Neon durability checks passed.
+Production dataset: absent in the inspected target (zero user relations).
+Production identity settings: incomplete/malformed according to deployed guard;
+  individual production secret values/presence are not accessible here.
+Authoritative source: working runtime uses crm.db, which is technically verified;
+  official business authority and production-source approval remain PENDING.
+Backup/recovery: local consistent backup and SQLite restore verification PASS;
+  off-platform recovery, provider backups/PITR and approved final capture PENDING.
+Production authentication: implementation present; live endpoints return 503;
+  deployed SSO/session settings and real login/permission verification PENDING.
+Publishing: NOT SAFE YET; complete the administrator steps below first.
+
+WHAT WAS VERIFIED
+
+The live production /api/ready response is HTTP 503, ready:false, with
+CRM_PRODUCTION_DATABASE_UNVERIFIED. /api/auth/status and the OIDC login endpoint
+also return 503. The application is intentionally refusing unverified storage.
+
+persistence-config.js requires an expected host, database, snapshot approval
+fingerprint and schema fingerprint before opening a production PostgreSQL
+connection. Missing or malformed required settings produce this exact code.
+The next check compares host/port/database against DATABASE_URL. A malformed
+connection URL, development host, pooler or snapshot override has a separate
+error. The observed code does not prove a bad production password or network
+failure: it blocks before either can be exercised.
+
+Read-only production inspection used the existing LENOG_MIGRATION_DATABASE_URL
+against the documented direct endpoint:
+  host: ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech
+  port: 5432
+  database: neondb
+The connection succeeded in a READ ONLY transaction with verified TLS 1.3 and
+Neon safekeeper durability. There are zero user relations; neither crm_snapshot
+nor crm_recovery_receipts exists. The deployed readiness response identifies
+the same host but does not expose its database name or runtime grants.
+Success with the inspection credential does NOT verify the deployed credential.
+The pre-import inspector's ready:true means an EMPTY target passed its checks,
+not that CRM is ready.
+
+Development DATABASE_URL selects Helium. A separate read-only check found zero
+user relations and no snapshot there either. The running CRM instead uses
+workspace crm.db; PostgreSQL persistence is disabled in this runtime. Development
+does not test production restore or production SSO. Do not copy the development
+DATABASE_URL into deployment secrets or enable persistence against Helium.
+
+CURRENT WORKING DATA — COUNTS ONLY
+
+Observed at 2026-11-20T00:51:48Z in a consistent backup of crm.db, including
+committed WAL contents. These counts are a point-in-time inventory, not proof
+that every row/account is approved business data.
+
+  Clients/customers                       10
+  Contacts                                 8
+  Live opportunities                       1
+  Proposals                                0
+  Trading quotations (active UI source)  4,269
+  Tenders (active UI collection)           55
+  Sourcing/quotation records              214 across 4 imports
+  Client visits                           12
+  Customer PO records                    306
+  Supplier PO records                    588
+  PO monitoring records                  802
+  BAPTEEC BOM records                    936
+  BAPTEEC inquiry records                169
+  SWEC code records                      228
+  Saved commercial reports                 0
+  Activity log entries                   244
+  Users                                    8 (all active)
+  Active users with stored admin.edit      7
+
+Stored user permission JSON is valid for all eight users. All user rows and
+permission contents are included in the backup and restore fingerprints.
+No users, roles or grants were changed. The administrator must confirm these
+are the intended accounts/grants before selecting this dataset; counts alone
+cannot distinguish authorized business records from development/test entries.
+Permission aggregates in the private inventory describe stored grants; runtime
+inheritance/defaults still apply and require real acceptance testing.
+
+Sources used by the UI are not always the similarly named legacy SQL tables:
+kv_store.lenog_crm_trading contains 4,269 quotations while trading_deals has
+1,869 legacy rows; kv_store.lenog_crm_tenders contains 55 tenders while the
+legacy tenders table has 45. Do not add these counts or overwrite one source
+with the other. Analytics is computed from existing source data, not a separate
+database to initialize. The sourcing and quotation views share the 214-record
+dataset; this is not 214 records for each view.
+
+The current file has 35 application tables plus SQLite's internal sequence
+table, integrity_check=ok and zero foreign-key violations. All seven inspected
+business JSON collections and the visits collection parse successfully.
+No duplicate populated id fields were found in the checked collections. Several
+collections use other identifiers or legacy rows without id; this limited check
+is not a full duplicate/reference or business-accuracy certification.
+
+BACKUPS AND SOURCE SELECTION
+
+Created a NEW private, git-ignored verification folder:
+  backups/production-recovery-2026-11-20T00-51-48-368Z-audit/
+Files:
+  current-crm-observed.sqlite — consistent online SQLite backup, mode 0600
+  SHA256SUMS — fingerprint of that exact backup
+  source-verification.json — per-table counts/fingerprints, source comparisons,
+    collection counts, stored permission aggregates and approvalGranted:false
+  checksum-verification.json — verification against existing checksum files
+  collection-id-checks.json — aggregate populated-id checks only
+  offline-schema-check.json — isolated production-mode module initialization
+The directory is mode 0700. No record contents or credentials were included in
+the JSON reports. The SQLite file itself is private business data.
+
+The backup was restored into a separate temporary SQLite database. Integrity,
+foreign keys and EVERY table fingerprint matched; the temporary copy was removed.
+It was also accepted by the existing snapshot validation logic. The backup is
+an observed verification copy, NOT an approved/final migration source. Staff
+can continue editing development, so take a new consistent capture during an
+agreed write-freeze if this runtime is selected for production.
+
+Compared 37 existing SQLite sources across backups/ and deployment-recovery/.
+All passed integrity and foreign-key checks; none matches the current complete
+table contents. Very early/partial snapshots are not complete CRM sources.
+Existing checksum files for the six November 12 candidates, selected.sqlite's
+manifest fingerprint and the November 10 recovery tarball all matched. Checksum
+matches establish file integrity against those local records, not source approval,
+off-platform availability or full archive restoration. The tarball was not restored.
+
+Important comparisons:
+
+Source                                      Users  Quotes  RFx records  Archive
+Current verification backup                     8   4,269      214         none
+Nov 12 02:13 capture                            4   2,389      absent      none
+Nov 12 02:13 capture with archive               4   2,389      absent       229
+Nov 13 pre-sourcing-import backup               4   2,389      absent      none
+deployment-recovery/selected.sqlite             3   1,869      absent      none
+
+Exact older locations:
+  backups/production-recovery-2026-11-12T02-13-11Z-candidate/
+    lenog-crm-2026-11-12T02-13-11Z.sqlite
+    lenog-crm-with-archive-2026-11-12T02-13-11Z.sqlite
+  backups/sourcing-quotation-2026-11-13T00-56-43-922Z/crm.db
+  deployment-recovery/selected.sqlite
+
+The November 12 archive candidate contains a separate 229-row historical archive
+that is absent from the current database. Historical material also remains in
+backups/crm-before-tender-new-only-2026-10-26T08-37-50-193Z.db (10 opportunities)
+and backups/equipment-rates-2026-10-15T00-35-41-393Z/equipment-rates.sqlite
+(2 imports, 92 items, 124 versions). The selected November 10 artifact has zero
+live opportunities and five older proposals; current has one and zero,
+respectively. Old recovery files could reintroduce deliberately removed data.
+
+Safest technically verified starting point for CURRENT WORKSPACE records:
+the fresh consistent backup, with historical material preserved separately.
+No available source is verified as the official, complete production dataset.
+Have the business/data owner confirm current records, recent additions, users,
+permissions and historical inclusion. Do not replace current data with an older
+archive merely because it was previously labelled a migration candidate. The
+November 12 inventories/procedures remain historical references, not approval
+of today's source or their old fingerprints.
+
+BEGINNER-FRIENDLY ADMINISTRATOR STEPS
+
+1. Confirm which records are official. Open the working CRM and review the
+   counts above with its owner, including the eight users and their grants.
+   Check whether another populated production database or current approved
+   backup exists. Record the chosen source and whether historical archive data
+   must be retained. This decision requires the data owner's approval.
+
+2. Protect that source. Arrange a short pause on CRM edits for the final backup.
+   Have the technical administrator create a consistent backup, verify its
+   contents/checksum and restore a copy. Download it and its checksum to an
+   approved secure location outside this workspace and verify that copy too.
+   This session verified local SQLite recovery only; external/provider recovery
+   is still unverified. Do not use an ordinary file copy of a live WAL database.
+
+3. Inspect the existing production destination. In the CRM Replit project,
+   open Tools > Replit Cloud > Publishing (or the Publish button), then inspect
+   its existing database and connection details. The Database tool's Production
+   view may also show the destination. Have the technical administrator compare
+   host, port, database and runtime access with the reviewed target above.
+   Do not create another database, copy development tables, or approve a reset.
+   If the inspected empty target is the intended destination, initializing it
+   from the final approved source requires SEPARATE explicit approval. Use the
+   existing guarded initializer only after that approval; do not paste manual
+   CREATE/INSERT SQL into Replit. If the target is no longer empty, stop and
+   reconcile rather than overwrite it. Verify snapshot/receipt and every table
+   after approved initialization. None of those production writes ran here.
+
+4. Review production settings under Publishing > Adjust settings > Deployment
+   secrets (some views call these Production app secrets). Keep the development
+   DATABASE_URL unchanged. Privately verify the production DATABASE_URL uses
+   the intended direct TLS endpoint and authorized runtime role.
+
+   The technical administrator supplies these settings from the VERIFIED
+   destination and final dataset receipt, not from guesswork or an old report:
+     CRM_EXPECTED_PRODUCTION_HOST
+     CRM_EXPECTED_PRODUCTION_PORT
+     CRM_EXPECTED_PRODUCTION_DATABASE
+     CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256
+     CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256
+   The two SHA256 settings identify different things: the approved source image
+   and its schema. They must match the stored receipt and restored dataset.
+
+   Verify the EXISTING Portal OIDC registration and production-only settings:
+     SSO_ISSUER=https://lenog-operating-system.replit.app/api
+     SSO_CLIENT_ID and SSO_CLIENT_SECRET from the existing registration
+     SSO_REDIRECT_URI=https://lenog-crms.replit.app/api/auth/lenog/callback
+     SSO_PORTAL_URL=https://lenog-operating-system.replit.app/app
+     existing SESSION_SECRET or supported CRM_SESSION_SECRET
+   Preserve the existing client/session keys and account mappings. Do not
+   generate replacement users, change grants, enable the older launch-token
+   flow, or alter the Portal project as part of this task.
+
+   Production must exclude LENOG_MIGRATION_DATABASE_URL,
+   CRM_SNAPSHOT_DATABASE_URL, CRM_RECOVERY_APPROVED_SHA256,
+   CRM_ALLOW_INITIAL_SETUP and CRM_PERSIST=0. The inspection/migration credential
+   is currently present in WORKSPACE secrets; its presence in production is
+   unknown. After authorized inspection/initialization is finished, remove it
+   from workspace secrets BEFORE publishing and verify it is absent from
+   deployment secrets. Publishing may sync workspace secrets. Do not revoke
+   credentials shared with the runtime blindly. Never share values in chat.
+
+5. Review hosting in Publishing > Adjust settings. The repository currently
+   requests cloudrun/Autoscale; the actual deployed type/machine count is not
+   visible here. The SQLite/snapshot architecture holds a single writer lease
+   and probes persistence regularly. Evaluate one continuously running Reserved
+   VM for this existing design. A type change or any added cost needs separate
+   administrator approval. Keep the existing domain and reviewed settings:
+   build = npm ci --omit=dev --no-audit --no-fund && npm run build;
+   run = npm start; public binding = 0.0.0.0:5000, external port 80.
+   Do not publish a static deployment for this backend.
+
+6. Ask the technical administrator to run npm run check:production with the
+   candidate PRODUCTION settings securely loaded, plus npm run build. Both must
+   succeed; deployment warnings need review. This offline preflight checks
+   configuration only. It cannot verify database contents, permissions, live
+   SSO credentials or provider recovery. Inspect Replit's production migration
+   preview before publishing: cancel any proposed destructive change, including
+   removal of crm_snapshot or crm_recovery_receipts. Automatic copying of the
+   empty development PostgreSQL database does not transfer CRM's SQLite data.
+
+   Publishing is appropriate ONLY after source/destination/recovery verification,
+   any approved initialization, production secret checks, hosting/cost review
+   and explicit publishing approval. Drain the old writer before starting its
+   replacement; overlapping writers are intentionally rejected. Then verify
+   /api/ready returns 200/ready:true with healthy database/persistence, root
+   serves real CRM HTML, real OIDC login/session/logout works, all modules and
+   records/grants are preserved, and a controlled production restart retains
+   them. Finally stop only development in a coordinated window and repeat
+   direct production and Portal access from another browser/device. No such
+   publishing/restart/workspace-stopped acceptance test was executed here.
+
+SAFE APPLICATION CORRECTION IMPLEMENTED
+
+Reproduced: an otherwise valid candidate environment containing the inspection/
+migration credential passed scripts/check-production-config.js. This contradicted
+the existing deployment-secrets exclusion requirement. The preflight now returns
+CRM_MIGRATION_CREDENTIAL_MUST_BE_UNSET and ready:false when that variable is set.
+A regression test checks rejection, value non-disclosure, unchanged input and
+success when absent/empty. No runtime guard or business/authentication behavior
+was weakened. This is an OPERATOR-RUN preflight, not an automatic Replit publish
+interlock. The build does not implicitly run it.
+
+Files changed:
+  scripts/check-production-config.js
+  tests/production-config-check.test.js
+  docs/crm-production-readiness-2026-11-20.txt (this report)
+Private backup/evidence files were added only in the new ignored folder above.
+Existing crm.db-shm and crm.db-wal had changes before this task; they remain
+live runtime state, not fixes or deployment artifacts. No existing backup was
+overwritten and no business logic, .replit, dependencies or Portal code changed.
+
+VALIDATION COMPLETED THIS FOLLOW-UP
+
+  Read-only production and development PostgreSQL inspection: completed.
+  Production live readiness/authentication HTTP checks: still fail with 503.
+  37 existing SQLite sources: integrity and FK checks pass; metadata compared.
+  Existing checksum/manifest verification: all eight checks pass.
+  Fresh consistent backup and isolated SQLite restore: every table matches.
+  Isolated current-app production-mode initialization: all 35 application
+    tables initialize with identical schema and every table fingerprint.
+    Persistence was STUBBED; no HTTP listener or PostgreSQL connection started.
+    This establishes local schema compatibility, not a deployed startup pass.
+  Production-config, administrator-startup, snapshot-validation and database
+    durability/TLS tests: 12 passed, 0 failed, 0 skipped.
+  Deployment build: passed (57 JS files, 4 inline scripts, dependencies/native
+    SQLite binding). No clean dependency reinstall performed.
+  Updated preflight on WORKSPACE environment: correctly fails for development
+    database, migration credential presence and legacy authentication; required
+    identity pins absent; cloudrun single-instance warning. This does not
+    establish which production authentication secrets are missing.
+
+Not executed: production data initialization/migration, deployed runtime-role
+verification, actual production secret inspection, real Portal login/permissions,
+provider/off-platform recovery, deployment restart or stopped-workspace test.
+The earlier diagnostic's isolated SSO/browser checks remain earlier evidence;
+they were not rerun or represented as live production authentication results.
+
+Official Replit settings references checked during this follow-up:
+https://docs.replit.com/features/publishing/overview
+https://docs.replit.com/features/publishing/deployment-types
+https://docs.replit.com/features/data-and-storage/development-and-production
+
+OUTSTANDING BLOCKERS: approved authoritative source and archive decision;
+verified durable production snapshot and recovery receipt; correct production
+identity/connection/authentication settings; hosting and cost review; actual
+publishing approval and live acceptance tests. Production remains unavailable.

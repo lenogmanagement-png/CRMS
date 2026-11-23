@@ -52,6 +52,58 @@ module.exports=function(app,db,admin){
     const old=db.prepare('SELECT * FROM po_monitoring_revisions WHERE record_id=? ORDER BY revision DESC').all(r.id);
     res.json({versions:[r,...old].map(v=>({revision:v.revision,data:JSON.parse(v.data_json),source:JSON.parse(v.source_json),savedAt:v.updated_at||v.archived_at}))});
   });
+  // Notes append to the latest record independently of delivery edits and imports.
+  app.post('/api/supplier-po-performance/records/:id/notes',admin.requirePerm('supplier_po_performance'),(req,res)=>{
+    try{
+      const b=req.body||{};
+      if(Object.keys(b).some(k=>!['note','requestId'].includes(k))||typeof b.note!=='string'||!b.note.trim()||b.note.length>4000)throw new Error('Enter a management note of 1 to 4,000 characters.');
+      if(typeof b.requestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.requestId))throw new Error('A valid note request ID is required.');
+      const result=db.transaction(()=>{
+        const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(req.params.id);
+        if(!old)throw Object.assign(new Error('Monitoring PO not found.'),{status:404});
+        const data=JSON.parse(old.data_json),notes=data.managementNotes||[],text=b.note.trim(),existing=notes.find(n=>n.id===b.requestId);
+        if(existing){
+          if(existing.updatedBy!==req.user.email||existing.note!==text)throw Object.assign(new Error('This note request was already used. Start a new note.'),{status:409});
+          return dashboard();
+        }
+        const ts=new Date().toISOString(),entry={id:b.requestId,supplierPo:data.supplierPo,note:text,updatedBy:req.user.email,updatedName:req.user.name||req.user.email,updatedAt:ts};
+        data.managementNotes=[...notes,entry];
+        db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
+        db.prepare('UPDATE po_monitoring_records SET data_json=?,revision=revision+1,updated_at=? WHERE id=?').run(JSON.stringify(data),ts,old.id);
+        admin.log(req.user,'supplier_po_performance','update','Supplier PO management note added',{recordId:old.id,entity:old.entity,...entry});
+        return dashboard();
+      })();
+      res.json(result);
+    }catch(e){fail(res,e);}
+  });
+  app.patch('/api/supplier-po-performance/records/:id/delivery',admin.requirePerm('supplier_po_performance'),(req,res)=>{
+    try{
+      const result=db.transaction(()=>{
+        const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(req.params.id);
+        if(!old)throw Object.assign(new Error('Monitoring PO not found.'),{status:404});
+        const b=req.body||{},allowed=['revision','deliveryState','actualDeliveryDate','deliveryRemarks','deliveredQuantity','receivedItems'];
+        if(Object.keys(b).some(k=>!allowed.includes(k)))throw new Error('Only delivery fields may be updated.');
+        if(!Number.isSafeInteger(b.revision)||b.revision!==old.revision)throw Object.assign(new Error('This PO changed. Refresh and review it before saving.'),{status:409});
+        if(!['Outstanding','Partially Delivered','Delivered','Cancelled'].includes(b.deliveryState))throw new Error('Select a valid delivery status.');
+        const data=JSON.parse(old.data_json),previous=data.monitoring||{},today=new Date().toISOString().slice(0,10);
+        const actual=(Object.hasOwn(b,'actualDeliveryDate')?b.actualDeliveryDate:previous.actualDeliveryDate)||null;
+        if(actual&&(typeof actual!=='string'||model.date(actual)!==actual||actual>today))throw new Error('Enter a valid actual delivery date on or before today.');
+        if(b.deliveryState==='Delivered'&&!actual)throw new Error('Actual Delivery Date is required for Delivered POs.');
+        if(actual&&model.date(previous.poDate)&&actual<previous.poDate)throw new Error('Actual Delivery Date cannot precede PO Date.');
+        for(const key of ['deliveryRemarks','receivedItems'])if(b[key]!=null&&(typeof b[key]!=='string'||b[key].length>4000))throw new Error('Delivery remarks and received items must be text of at most 4,000 characters.');
+        const suppliedQuantity=Object.hasOwn(b,'deliveredQuantity')?b.deliveredQuantity:previous.deliveredQuantity;
+        const quantity=suppliedQuantity==null||suppliedQuantity===''?null:suppliedQuantity;
+        if(quantity!==null&&(typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<0))throw new Error('Delivered quantity must be a nonnegative number.');
+        const ts=new Date().toISOString(),audit={supplierPo:data.supplierPo,previousStatus:previous.deliveryState||'Unknown',newStatus:b.deliveryState,actualDeliveryDate:actual,updatedBy:req.user.email,updatedTimestamp:ts};
+        data.monitoring={...previous,deliveryState:b.deliveryState,actualDeliveryDate:actual,deliveryRemarks:b.deliveryRemarks??previous.deliveryRemarks??'',deliveredQuantity:quantity,receivedItems:b.receivedItems??previous.receivedItems??'',deliveryUpdatedBy:req.user.email,deliveryUpdatedAt:ts,deliveryAudit:[...(previous.deliveryAudit||[]),audit],reviewFlags:(previous.reviewFlags||[]).filter(f=>f.field!=='deliveryState')};
+        db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
+        db.prepare('UPDATE po_monitoring_records SET data_json=?,revision=revision+1,updated_at=? WHERE id=?').run(JSON.stringify(data),ts,old.id);
+        admin.log(req.user,'supplier_po_performance','update','Supplier PO delivery status updated', {recordId:old.id,entity:old.entity,...audit,deliveryRemarks:data.monitoring.deliveryRemarks,deliveredQuantity:quantity,receivedItems:data.monitoring.receivedItems});
+        return dashboard();
+      })();
+      res.json(result);
+    }catch(e){fail(res,e);}
+  });
   async function inspect(req){
       cleanup();if([...pending.values()].filter(p=>!p.result&&!p.importId).length>=10)throw new Error('Too many pending uploads. Cancel a preview or wait 15 minutes.');
       if(!Buffer.isBuffer(req.body)||!req.body.length)throw new Error('Upload an .xlsx workbook.');
@@ -123,6 +175,9 @@ module.exports=function(app,db,admin){
         const state=b.statusMapping?.[String(d.deliveryState)];
         monitoring.deliveryState=model.states.includes(state)?state:'Unknown';
         if(!model.states.includes(state))flag('unmapped_status','deliveryState','Delivery value "'+d.deliveryState+'" has no verified meaning; shown as Unknown.');
+        // Manual delivery confirmations survive later monitoring workbook imports.
+        if(previous?.deliveryUpdatedAt)for(const field of ['deliveryState','actualDeliveryDate','deliveryRemarks','deliveredQuantity','receivedItems','deliveryUpdatedBy','deliveryUpdatedAt','deliveryAudit'])monitoring[field]=previous[field];
+        if(previous?.deliveryUpdatedAt)for(let i=reviewFlags.length-1;i>=0;i--)if(reviewFlags[i].field==='deliveryState')reviewFlags.splice(i,1);
         monitoring.dateReviewRequired=dateReviewRequired;monitoring.reviewFlags=reviewFlags;
         const comparable=value=>JSON.stringify(Object.fromEntries(Object.keys(monitoring).map(k=>[k,value?.[k]??null])));
         return [{rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':comparable(previous)===comparable(monitoring)?'unchanged':'update',sourceCells:cells}];
@@ -160,7 +215,8 @@ module.exports=function(app,db,admin){
         for(const row of changed){
           const monitoring={...row.monitoring,verifiedBy:req.user.email,verifiedAt:ts,evidence:p.config.evidence};
           const source={batchId,filename:p.filename,sheetName:'PO Monitoring Report',rowNumber:row.rowNumber,cells:row.sourceCells,mapping:p.config.mapping,dateFormat:p.config.dateFormat,statusMapping:p.config.statusMapping,formatId:p.formatId||null,entityRule:{entity:p.config.entity,column:p.config.entityColumn,values:p.config.entityMapping}};
-          const data={supplierPo:row.supplierPo,supplier:monitoring.supplier,customer:monitoring.customer,monitoring};
+          const existing=row.id?JSON.parse(db.prepare('SELECT data_json FROM po_monitoring_records WHERE id=?').get(row.id).data_json):{};
+          const data={...existing,supplierPo:row.supplierPo,supplier:monitoring.supplier,customer:monitoring.customer,monitoring:{...existing.monitoring,...monitoring}};
           if(row.action==='add'){
             db.prepare('INSERT INTO po_monitoring_records (id,entity,po_key,data_json,source_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
               .run(randomUUID(),row.entity,model.norm(row.supplierPo),JSON.stringify(data),JSON.stringify(source),ts,ts);added++;

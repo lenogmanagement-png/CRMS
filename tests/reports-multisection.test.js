@@ -59,3 +59,18 @@ test('multi-section draft/final snapshots and exports survive source changes and
   const legacy=model.build(trading,p);db.prepare("UPDATE commercial_reports SET snapshot_json=? WHERE id=?").run(JSON.stringify(legacy),final.id);assert.deepEqual((await request('/'+final.id)).data.snapshot,legacy);assert.equal((await request('/'+final.id+'/export/xlsx')).status,200);assert.equal((await request('/'+final.id+'/export/pdf')).status,200);assert.equal(db.prepare('SELECT snapshot_json FROM commercial_reports WHERE id=?').get(final.id).snapshot_json,JSON.stringify(legacy));
  }finally{if(db?.open)await stop();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('delivery confirmations match dashboard counts and preserve actual late dates in report exports',async()=>{
+ const obs=['Outstanding','Partially Delivered','Delivered','Delivered','Cancelled','Fully Delivered'].map((state,i)=>({id:String(i),entity:'lsb',data:{supplierPo:'DEL-'+i,supplier:'Supplier',monitoring:{poDate:'2026-10-01',expectedDate:'2026-10-10',deliveryState:state,actualDeliveryDate:i===2?'2026-10-15':i===3?'2026-10-09':null}}}));
+ const rows=supplier.records(obs,'2026-11-06').records,snapshot=model.buildMulti({...p,sections:['supplierPO']},{supplierPO:()=>({records:rows,asOf:'2026-11-06'})}),section=snapshot.sections.supplierPO;
+ assert.deepEqual(section.kpis,supplier.summarize(rows));assert.equal(section.kpis.overdue,2);assert.equal(section.kpis.fully,3);assert.equal(section.kpis.cancelled,1);assert.equal(section.kpis.late,1);
+ const late=section.tables.find(t=>t.title==='Recorded Late Deliveries');assert.deepEqual(late.rows,[['DEL-2','Supplier','2026-10-10','2026-10-15',5]]);
+ assert.equal(section.charts[0].datasets[0].values.reduce((a,b)=>a+b,0),6);
+ const record={snapshot,status:'Draft',remarks:{},createdAt:'2026-11-06'},exporter=require('../reports-export');
+ const tables=exporter.tables(record),report=tables.find(([title])=>title==='Supplier PO Performance')[1];assert.ok(report.some(row=>row[0]==='Cancelled'&&row[1]===1));assert.ok(report.some(row=>row[0]==='DEL-2'&&row.includes('2026-10-15')));
+ for(const format of ['xlsx','pdf']){
+  let output;await exporter(record,format,{setHeader(){},type(){return this;},send(b){output=b;}});assert.ok(output.length>1000);
+  if(format==='xlsx'){const wb=new(require('exceljs').Workbook)();await wb.xlsx.load(output);assert.ok(wb.getWorksheet('Supplier PO Performance').getColumn(1).values.includes('Recorded Late Deliveries'));}
+  else assert.equal(output.subarray(0,5).toString(),'%PDF-');
+ }
+});

@@ -1,0 +1,183 @@
+CRM PRODUCTION DATABASE IMPORT — COMPLETE POST-IMPORT REPORT
+Overall result: PASS. Authorized database-only import completed and verified.
+Started UTC: 2026-11-20T02:15:18.924Z
+Committed/initializer verified UTC: 2026-11-20T02:15:24.501Z
+Full verification completed UTC: 2026-11-20T02:15:29.095Z
+
+AUTHORIZATION AND LIMITS
+The administrator explicitly approved this conditional database-only import and
+confirmed responsibility as recovery owner, access to the verified off-Replit
+final source package, and continuation of the write freeze. All prerequisites
+passed before the single execution of the previously rehearsed initializer.
+No credentials, SSO, authentication, Portal URLs, deployment settings or unrelated
+applications were changed. No publishing, deployment or runtime restart occurred.
+
+PRODUCTION DESTINATION — PASS
+Host: ep-divine-recipe-aollze0y.c-2.ap-southeast-1.aws.neon.tech
+Port: 5432
+Database: neondb
+Identity matched explicit pins and the administrator-confirmed production destination.
+Fresh pre-import inspection: zero user relations; no existing business tables.
+TLS: TLSv1.3; client certificate verification passed.
+Durability: neon-safekeepers; synchronous commit verified.
+The existing migration credential had CONNECT and public USAGE/CREATE permissions.
+No grants or credentials were created, rotated or modified.
+
+ALL MANDATORY PREFLIGHT CHECKS
+package: PASS
+source: PASS
+freshnessAll35ApplicationTables: PASS
+testedSource: PASS
+recoveryCopyOwnerAndRollback: PASS
+productionIdentityTLSAndDurability: PASS
+emptyTarget: PASS
+existingImportPrivileges: PASS
+Off-Replit final package recovery: administrator confirmed Windows SHA256 PASS.
+Recovery owner: approving LENOG administrator, explicitly confirmed in current instruction
+Rollback plan: available and reviewed before execution.
+Authoritative current database: schema and every frozen table fingerprint matched;
+no newer records were detected before import. Post-import comparison also matched.
+
+APPROVED SOURCE IDENTITY
+Source file: /home/runner/workspace/backups/production-recovery-2026-11-20T01-56-18-331Z-postgres-rehearsal/rehearsal-only-with-history.sqlite
+Approved final package SHA256: f193a034dc83021601c31659cc930999fab410f30c5e0caee228ec6e45bced86
+Approved SQLite source SHA256: f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078
+Committed production image SHA256: f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078
+Approved and committed schema SHA256: 7c100fb52d725e60ecc42c5da63129cf2c0236381a415ca75b34605448e04a35
+Package CRC, sidecar, packaged source and standalone source: PASS.
+Source and committed production image: BYTE-FOR-BYTE IDENTICAL.
+Working crm.db and the approved source remain unchanged in data/schema.
+
+INITIALIZATION AND RECOVERY RECEIPT — PASS
+Executed existing scripts/migrate-snapshot.js and snapshot-recovery.js once.
+Initialization used the tested transaction, verified empty target and approved
+checksum; snapshot/receipt insertion and readback completed successfully.
+Only these PostgreSQL user relations now exist:
+  public.crm_recovery_receipts
+  public.crm_snapshot
+Snapshot ID: 1
+Snapshot version: 1
+Snapshot bytes: 9043968
+Snapshot updated_at: 2026-11-20 02:15:21.374086+00
+Receipt rows: 1
+Receipt SHA256: f05da1f22eb34f17a8ca546258c76cecba2ba580bdbf44542b705692af661078
+Receipt created_at: 2026-11-20 02:15:21.374086+00
+No retries, DELETE, DROP, reset, business-record transformation or overwrite occurred.
+
+READ-ONLY POST-IMPORT VERIFICATION — PASS
+Existing scripts/inspect-production-target.js post phase passed.
+Independent READ ONLY connection confirmed exactly one snapshot row and one
+matching recovery receipt. Data was inspected from a private temporary SQLite
+copy of the COMMITTED production image, not merely from the source manifest.
+Temporary verification files were removed after checks.
+SQLite integrity_check: ok
+Foreign-key violations: 0
+Unexpected PostgreSQL relations: 0
+Table differences: 0
+Extra SQLite tables: 0
+35 application tables + 1 historical archive table + 1 internal sequence table
+= 37 SQLite tables verified against the source, including complete row fingerprints.
+
+COMPLETE TABLE VERIFICATION (counts plus all-row fingerprints)
+Table | Source rows | Production rows | Result
+activity_log | 244 | 244 | PASS
+app_users | 8 | 8 | PASS
+bapteec_bom_imports | 5 | 5 | PASS
+bapteec_bom_records | 936 | 936 | PASS
+bapteec_bom_revisions | 936 | 936 | PASS
+bapteec_inquiry_imports | 1 | 1 | PASS
+bapteec_inquiry_keys | 169 | 169 | PASS
+bapteec_inquiry_records | 169 | 169 | PASS
+bapteec_inquiry_revisions | 169 | 169 | PASS
+bapteec_inquiry_settings | 0 | 0 | PASS
+commercial_report_config | 1 | 1 | PASS
+commercial_reports | 0 | 0 | PASS
+crm_historical_archive | 229 | 229 | PASS
+customer_po_imports | 2 | 2 | PASS
+customer_po_records | 306 | 306 | PASS
+customer_po_revisions | 0 | 0 | PASS
+equipment_rate_imports | 0 | 0 | PASS
+equipment_rate_items | 0 | 0 | PASS
+equipment_rate_versions | 0 | 0 | PASS
+kv_store | 14 | 14 | PASS
+po_monitoring_entity_preferences | 2 | 2 | PASS
+po_monitoring_formats | 2 | 2 | PASS
+po_monitoring_imports | 2 | 2 | PASS
+po_monitoring_records | 802 | 802 | PASS
+po_monitoring_revisions | 0 | 0 | PASS
+sqlite_sequence | 4 | 4 | PASS
+supplier_po_imports | 1 | 1 | PASS
+supplier_po_records | 588 | 588 | PASS
+supplier_po_revisions | 0 | 0 | PASS
+swec_code_imports | 1 | 1 | PASS
+swec_code_records | 228 | 228 | PASS
+swec_code_sources | 1 | 1 | PASS
+tender_masterlist_imports | 1 | 1 | PASS
+tenders | 45 | 45 | PASS
+trading_deals | 1869 | 1869 | PASS
+trading_po_margin_review_history | 0 | 0 | PASS
+trading_po_margin_reviews | 0 | 0 | PASS
+
+APPLICATION COLLECTION COUNTS IN COMMITTED IMAGE
+lenog_crm_clients: 10 records
+lenog_crm_contacts: 8 records
+lenog_crm_opps: 1 records
+lenog_crm_proposals: 0 records
+lenog_crm_trading: 4269 records
+lenog_crm_tenders: 55 records
+lenog_crm_visits_v3: 12 records
+lenog_sourcing_quotation_v1: 214 records; 4 imports
+These collections may differ from legacy SQL table counts; they are not additive.
+All collection contents are also covered by the exact image and kv_store fingerprint.
+
+USERS AND PERMISSIONS — PASS
+Total users: 8
+Active users: 8
+User table row fingerprint: 57993f2cbb3ec3cfb87927fbeed209869a36c6092bfe01294101b65640b5e80f
+Every stored user/account/permission row matches the approved source.
+All stored permission JSON parses successfully. No accounts or roles were changed.
+This is stored-data verification, not a real production login/authorization test.
+
+HISTORICAL ARCHIVES — PASS
+equipment-rate:imports: 2
+equipment-rate:items: 92
+equipment-rate:versions: 124
+opportunity: 10
+opportunity-draft: 1
+Total archive rows: 229
+Archived workbook BLOB rows: 2
+All historical fields, statuses, original identifiers and BLOB contents match
+by exact committed image and complete archive-table fingerprint. Historical rows
+remain in crm_historical_archive; none was inserted into active CRM collections.
+Previously removed dummy proposals were not restored.
+
+ROLLBACK / RECOVERY STATUS
+No rollback was required. The completed transaction is committed and verified.
+Before-commit failures would roll back transactionally. Any uncertain commit
+outcome requires read-only inspection, never automatic reimport.
+Retain the verified source ZIP, checksum, source manifest and this receipt/report.
+Do not rerun initialization, drop the tables or restore over this verified data.
+After any future live writes, preserve the latest production snapshot before
+recovery; never overwrite newer records with the initial frozen capture.
+Provider-level backup/PITR configuration was not changed or newly verified.
+
+PRIVATE MACHINE-READABLE EVIDENCE DIRECTORY
+/home/runner/workspace/backups/production-recovery-2026-11-20T02-13-56-823Z-production-import
+  preflight.json
+  execution-attempt.json
+  import-report.json
+  post-import-inspection.json
+  execution-result.json
+All files are local, private metadata/verification records; no connection secrets
+or business record values are included. Import report runtimePins now describe
+the ACTUAL production destination, unlike the earlier localhost rehearsal pins.
+No runtimePin values were applied to deployment secrets.
+
+REMAINING STATUS / STOP POINT
+Production DATABASE INITIALIZATION: PASS.
+Production CRM APPLICATION AVAILABILITY: NOT ESTABLISHED by this import.
+Production identity-secret application, OIDC credential recovery/rotation impact,
+Portal production URLs, hosting approval and publishing remain separate work.
+No production application startup/restart, real Portal sign-in, session, dashboard
+or stopped-development-workspace access test was executed in this operation.
+No additional approval is requested as part of this completed database-only task.

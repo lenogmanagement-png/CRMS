@@ -1,0 +1,60 @@
+Supplier PO Management Notes / Updates — development implementation
+23 November 2026
+
+Implemented alongside the delivery editor; not published.
+
+Interface:
+- View details / notes opens the PO detail panel for users with Supplier PO view
+  access. Management Notes / Updates appears on the left, alongside delivery
+  editing on the right. Small screens stack the sections within the dialog.
+- The latest note is displayed first; View older notes expands the full history.
+  Notes display PO reference, text, author and UTC date/time.
+- Existing Supplier PO Performance edit access authorizes Save Note. View-only
+  users can read the history and cannot add notes or change delivery fields.
+  There is no separate management role in the existing permission model. No
+  accounts, stored permission grants or authorization defaults were changed.
+- Saved notes appear immediately in the current panel. Open panels refresh from
+  the server every 15 seconds and on the existing focus/refresh events, retaining
+  unsaved input. Reloads retrieve the persisted note history.
+
+Storage and integrity:
+- Notes append to data_json.managementNotes on the existing monitoring PO record.
+  No new table, schema migration or historical data rewrite is required.
+- POST /api/supplier-po-performance/records/:id/notes enforces the existing edit
+  permission, allows note text and a request UUID only, and uses server identity
+  and timestamps. Text must contain 1–4,000 characters.
+- Every append archives the previous record revision and adds an activity log
+  entry in the same transaction. There are no note edit/delete endpoints.
+- The server appends to the latest stored record, so concurrent additions retain
+  both entries. A repeated request UUID returns the original successful result
+  without creating a duplicate; mismatched reuse is rejected.
+- Notes remain separate from monitoring delivery fields. Delivery updates and
+  later workbook imports preserve notes; adding notes preserves delivery status,
+  dates, partial quantities, remarks and delivery audit history.
+- Saving a note preserves an unsaved delivery draft. Existing revision checks
+  still reject concurrent delivery edits. Notes are rendered as literal text.
+- Financial masterlists, suppliers, historical records and permissions are
+  preserved. Test writes use in-memory or temporary database copies only.
+
+Validation:
+- node --test tests/supplier-po-performance.test.js tests/reports-multisection.test.js
+  PASS: 36 tests, including creation, blank/invalid inputs, authorization,
+  multiple/concurrent notes, request replay, audit and revision history,
+  delivery/import independence, read-only viewing and database reopening.
+- npm run build
+  PASS: 57 JavaScript files, four inline scripts, dependencies and native SQLite.
+- git diff --check
+  PASS.
+- node scripts/test-supplier-po-performance-browser.js
+  PASS: note creation, author/reference display, latest-first history and older
+  notes, refresh persistence, literal text rendering, preservation of unsaved
+  delivery drafts, read-only viewer access, desktop left-side layout, mobile
+  layout, and the existing delivery/upload/dashboard browser regressions.
+
+Readiness:
+Ready for development acceptance review after a controlled development restart
+loads the changed backend and cached homepage. The shared development service
+was not restarted, and no publication or production write was performed.
+The broader suite was not rerun for this addition. The pre-existing stability
+access-test failure documented in supplier-po-delivery-status-development.txt
+remains a separate release-review item.

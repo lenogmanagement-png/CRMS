@@ -33,6 +33,19 @@ test('preflight identifies missing and malformed production pins by name without
   assert.deepEqual(check(GOOD, VM).invalidDatabaseVariables, []);
 });
 
+test('preflight blocks a migration credential without exposing or changing it', () => {
+  const credential = 'postgresql://migration:private-fixture-password@migration.example.test/crm';
+  const env = { ...GOOD, LENOG_MIGRATION_DATABASE_URL: credential };
+  const before = { ...env };
+  const result = check(env, VM);
+  assert.equal(result.ready, false);
+  assert.deepEqual(result.blocking, ['CRM_MIGRATION_CREDENTIAL_MUST_BE_UNSET']);
+  assert.ok(!JSON.stringify(result).includes(credential));
+  assert.ok(!JSON.stringify(result).includes('private-fixture-password'));
+  assert.deepEqual(env, before);
+  assert.equal(check({ ...GOOD, LENOG_MIGRATION_DATABASE_URL: '' }, VM).ready, true);
+});
+
 test('OIDC-only Portal configuration passes the preflight', () => {
   // Exactly the docs/crm-sso-contract.md variables (+ SESSION_SECRET); CRM_AUTH_MODE derived.
   const env = { ...GOOD, CRM_AUTH_MODE: '', CRM_PORTAL_JWT_SECRET: '', CRM_PORTAL_ISSUER: '', CRM_PORTAL_AUDIENCE: '', CRM_PORTAL_JWT_ALG: '', CRM_PORTAL_URL: '', CRM_SESSION_SECRET: '',
