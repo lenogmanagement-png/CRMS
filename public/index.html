@@ -3359,7 +3359,7 @@ function renderTradingView(entity){
   const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
   const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
   const missingAwardCount=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)==null).length;
-  document.getElementById('t-source-note').textContent='Reporting period: Customer PO Date for won deals and awarded value; Created Date for non-won quotations. Won deals without a valid Customer PO Date are Undated and excluded from dated periods. Detailed Excel quotations replace older monthly summaries for the same entity, year and reporting month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' won quotation(s) have no awarded amount; their value is excluded.':'');
+  document.getElementById('t-source-note').textContent='Reporting period: Customer PO Date for won deals and awarded value; Created Date for non-won quotations. Won deals without a valid Customer PO Date are Undated and excluded from dated periods. Detailed Excel quotations replace older monthly summaries for the same entity, year and reporting month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' quotation(s) marked Won have no awarded amount; excluded from won counts and awarded value, but retained in the register.':'');
   const md=computeMonthly(kpiDeals);
   const awarded=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)!=null);
   const valuedMonths=new Set(awarded.map(TradingPerformance.tradingMonthOf));
@@ -4685,7 +4685,7 @@ function renderMMR(){
     <div class="mmr-all-clear"><i class="ti ti-circle-check" style="font-size:18px;"></i>No critical items requiring immediate action.</div></div>`;
 
   // ── KPI SNAPSHOT ───────────────────────────────────────────────
-  const wonTrades=mTrades.filter(d=>d.status==='Won');
+  const wonTrades=mTrades.filter(TradingPerformance.isConfirmedWon);
   const lostTrades=mTrades.filter(d=>d.status==='Lost');
   const tradingWR=wonTrades.length+lostTrades.length>0?Math.round((wonTrades.length/(wonTrades.length+lostTrades.length))*100):0;
   const tradingVal=(wonTrades.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6);
@@ -4727,12 +4727,12 @@ function renderMMR(){
   const sec3=`<div class="mmr-sec"><div class="mmr-sec-hd"><span class="mmr-sec-title"><i class="ti ti-clipboard-list" style="font-size:14px;"></i>Tender activity</span><span class="mmr-sec-meta">${allTens.length} registered · ${tenSub} submitted · ${tenAwd} awarded</span></div><div style="overflow-x:auto;"><table class="dt"><thead><tr><th>BB Ref</th><th>Entity</th><th>ITB Name</th><th>Client</th><th>Deadline</th><th>Submission</th><th>ITB Status</th><th>Bid</th></tr></thead><tbody>${tenRows}</tbody></table></div></div>`;
 
   // ── SECTION 4: TRADING PERFORMANCE ────────────────────────────
-  const tWon=mTrades.filter(d=>d.status==='Won'),tLost=mTrades.filter(d=>d.status==='Lost');
+  const tWon=mTrades.filter(TradingPerformance.isConfirmedWon),tLost=mTrades.filter(d=>d.status==='Lost');
   const tVal=(tWon.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6);
   const tWR=tWon.length+tLost.length>0?Math.round((tWon.length/(tWon.length+tLost.length))*100):0;
   const tCliMap={};tWon.forEach(d=>{tCliMap[d.client]=(tCliMap[d.client]||0)+tradingAwardValue(d);});
   const topCli=Object.entries(tCliMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const tradeRows=topCli.length?topCli.map(([cl,v],i)=>`<tr><td style="font-weight:600;color:var(--brand-dark);">${i+1}</td><td class="cm">${cl}</td><td style="font-weight:500;">RM ${(v*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}</td><td style="color:var(--brand-primary);font-weight:500;">${mTrades.filter(d=>d.client===cl&&d.status==='Won').length}</td></tr>`)
+  const tradeRows=topCli.length?topCli.map(([cl,v],i)=>`<tr><td style="font-weight:600;color:var(--brand-dark);">${i+1}</td><td class="cm">${cl}</td><td style="font-weight:500;">RM ${(v*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}</td><td style="color:var(--brand-primary);font-weight:500;">${tWon.filter(d=>d.client===cl).length}</td></tr>`)
     .join(''):`<tr><td colspan="4" class="mmr-empty">No trading data for ${mFull} ${yr}.</td></tr>`;
   const sec4=`<div class="mmr-sec"><div class="mmr-sec-hd"><span class="mmr-sec-title"><i class="ti ti-chart-bar" style="font-size:14px;"></i>Trading Performance — ${mFull} ${yr}</span><span class="mmr-sec-meta">${tWon.length} won · ${tLost.length} lost · ${tWR}% win rate · RM ${(tVal).toLocaleString('en-MY',{maximumFractionDigits:0})} value</span></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:1px solid var(--c-border-tertiary);">
@@ -4811,7 +4811,7 @@ function renderKeyAccounts(entity){
   // Compute revenue per client from TDEALS (won deals only)
   const deals=filteredDeals(entity);
   const revMap={};
-  deals.filter(d=>d.status==='Won').forEach(d=>{
+  deals.filter(TradingPerformance.isConfirmedWon).forEach(d=>{
     const key=d.client.trim();
     revMap[key]=(revMap[key]||0)+tradingAwardValue(d);
   });
@@ -4877,7 +4877,7 @@ function getMoMData(entity, selectedMonth, year='all'){
   const curD  = TradingPerformance.filterTradingRecords(allD,{year,month:curM});
   const prevD = TradingPerformance.filterTradingRecords(allD,{year:prevYear,month:prevM});
   const calc = deals => {
-    const won  = deals.filter(d=>d.status==='Won');
+    const won  = deals.filter(TradingPerformance.isConfirmedWon);
     const lost = deals.filter(d=>d.status==='Lost');
     const wr   = won.length+lost.length>0 ? (won.length/(won.length+lost.length)*100) : 0;
     const val  = won.reduce((s,d)=>s+tradingAwardValue(d),0)*1e6;
@@ -4886,8 +4886,8 @@ function getMoMData(entity, selectedMonth, year='all'){
   const cur  = calc(curD);
   const prev = calc(prevD);
   // New clients: won this month but NEVER won in any other month in dataset
-  const curWonClients  = new Set(curD.filter(d=>d.status==='Won').map(d=>d.client));
-  const everWonBefore  = new Set(allD.filter(d=>d.status==='Won'&&tradingDealYear(d)!=='Undated'&&(year==='all'?TradingPerformance.tradingMonthOf(d)!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(TradingPerformance.tradingMonthOf(d))<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
+  const curWonClients  = new Set(curD.filter(TradingPerformance.isConfirmedWon).map(d=>d.client));
+  const everWonBefore  = new Set(allD.filter(d=>TradingPerformance.isConfirmedWon(d)&&tradingDealYear(d)!=='Undated'&&(year==='all'?TradingPerformance.tradingMonthOf(d)!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(TradingPerformance.tradingMonthOf(d))<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
   const newClients     = [...curWonClients].filter(cl=>!everWonBefore.has(cl));
   return {curM, prevM, cur, prev, newClients,curLabel:curM+(year==='all'?' (all years)':' '+year),prevLabel:prevM+(prevYear==='all'?' (all years)':' '+prevYear)};
 }

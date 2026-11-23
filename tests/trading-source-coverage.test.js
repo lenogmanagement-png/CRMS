@@ -25,7 +25,7 @@ test('coverage resolves before date filtering so a summary cannot return in an e
 test('lost and missing-amount Excel quotations supersede summaries without inventing awards',()=>{
  const lost=quote({status:'Lost',awardedAmount:undefined});
  assert.deepEqual(trading.tradingKpis([legacy(),lost]),{value:0,count:0,average:0});
- assert.deepEqual(trading.tradingKpis([legacy(),quote({awardedAmount:undefined})]),{value:0,count:1,average:0});
+ assert.deepEqual(trading.tradingKpis([legacy(),quote({awardedAmount:undefined})]),{value:0,count:0,average:0});
 });
 test('uncovered historical data remains available and dated rows use their actual business month',()=>{
  const history=[legacy(),legacy({entity:'lsk'})];

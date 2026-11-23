@@ -27,3 +27,14 @@ test('legacy monthly records retain their recorded month and year',()=>{
  assert.equal(m.tradingDealYear(row),2026);
  assert.equal(m.tradingKpis(m.filterTradingRecords([row],{year:2026,month:'Jan'})).value,100000);
 });
+test('unconfirmed Won quotes remain in register but not won metrics; explicit zero awards count',()=>{
+ const base={entity:'lsb',status:'Won',client:'A',createdDate:'2026-10-01',poDate:'2026-11-10'};
+ const records=[{...base,no:'confirmed',awardedAmount:100},{...base,no:'zero',awardedAmount:0},{...base,no:'missing'},{...base,no:'blank',awardedAmount:''},{...base,no:'invalid',awardedAmount:'bad'}];
+ const before=JSON.stringify(records),selected=m.filterTradingRecords(records,{year:2026,month:'Nov'});
+ assert.equal(selected.length,5);
+ assert.deepEqual(m.tradingKpis(selected),{count:2,value:100,average:50});
+ assert.deepEqual(m.computeMonthly(selected).won,[2]);
+ assert.equal(m.computeClients(selected)[0].count,2);
+ assert.equal(m.isConfirmedWon({...base,no:'lost',status:'Lost',awardedAmount:10}),false);
+ assert.equal(JSON.stringify(records),before);
+});

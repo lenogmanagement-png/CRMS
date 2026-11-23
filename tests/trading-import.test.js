@@ -95,7 +95,7 @@ test('awarded PO amounts drive all trading value metrics instead of quote values
     {no:'Q5',status:'Lost',month:'Sep',client:'A',value:5,awardedAmount:5000000}
   ];
   for(const amount of [context.metrics.tradingTotals(data).value,context.metrics.computeMonthly(data).value[0],context.metrics.computeClients(data)[0].value])assert.ok(Math.abs(amount*1e6-188036.75)<0.001);
-  assert.equal(context.metrics.tradingTotals(data).won,4);
+  assert.equal(context.metrics.tradingTotals(data).won,3);
   assert.equal(context.metrics.tradingAwardValue({status:'Won',value:0.25}),0);
 });
 test('year selection follows Created Date and includes historical 2026 deals', () => {

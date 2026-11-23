@@ -26,19 +26,20 @@ function awardValue(d){
   const amount=Number(d.awardedAmount);return Number.isFinite(amount)&&amount>=0?amount/1e6:null;
 }
 function tradingAwardValue(d){return awardValue(d)??0;}
+function isConfirmedWon(d){return d.status==='Won'&&awardValue(d)!==null;}
 function computeMonthly(deals){
   deals=reportingRecords(deals);
   const order=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const months=[...new Set(deals.map(tradingMonthOf))].sort((a,b)=>{const ai=order.findIndex(m=>a.startsWith(m));const bi=order.findIndex(m=>b.startsWith(m));return ai-bi;});
-  return{months,won:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Won').length),lost:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8))};
+  return{months,won:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&isConfirmedWon(d)).length),lost:months.map(m=>deals.filter(d=>tradingMonthOf(d)===m&&d.status==='Lost').length),value:months.map(m=>+deals.filter(d=>tradingMonthOf(d)===m&&isConfirmedWon(d)).reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8))};
 }
 function computeClients(deals){
   deals=reportingRecords(deals);
-  const wonDeals=deals.filter(d=>d.status==='Won');const totalValue=wonDeals.reduce((s,d)=>s+tradingAwardValue(d),0);
+  const wonDeals=deals.filter(isConfirmedWon);const totalValue=wonDeals.reduce((s,d)=>s+tradingAwardValue(d),0);
   const clientMap={};wonDeals.forEach(d=>{if(!clientMap[d.client])clientMap[d.client]={value:0,count:0};clientMap[d.client].value+=tradingAwardValue(d);clientMap[d.client].count++;});
   return Object.entries(clientMap).map(([client,{value,count}])=>({client,value:+value.toFixed(8),count,pct:totalValue>0?+((value/totalValue)*100).toFixed(1):0})).sort((a,b)=>b.value-a.value);
 }
-function tradingTotals(deals){deals=reportingRecords(deals);const won=deals.filter(d=>d.status==='Won').length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+deals.filter(d=>d.status==='Won').reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
+function tradingTotals(deals){deals=reportingRecords(deals);const confirmed=deals.filter(isConfirmedWon);const won=confirmed.length;const lost=deals.filter(d=>d.status==='Lost').length;const value=+confirmed.reduce((s,d)=>s+tradingAwardValue(d),0).toFixed(8);const winrate=won+lost>0?Math.round((won/(won+lost))*100):0;return{won,lost,value,winrate};}
 
 function tradingKpis(records){const t=tradingTotals(records);return {value:+(t.value*1e6).toFixed(2),count:t.won,average:t.won?+(t.value*1e6/t.won).toFixed(2):0};}
 
@@ -158,5 +159,5 @@ function reconcileTrading(records,margin,estimated=true){
   };
 }
 
-return {reportingRecords,isLegacyRecord,tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
+return {isConfirmedWon,reportingRecords,isLegacyRecord,tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
 });

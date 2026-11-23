@@ -13,3 +13,9 @@ RFQ uploads update existing quotation line items and add new ones; absent quotat
 **Why:** The user explicitly requested incremental updates rather than replacement snapshots.
 
 **How to apply:** Do not remove prior awards merely because a newer workbook omits them.
+
+Only confirmed awarded records count as won deals; a quotation marked Won solely because it has a PO date must not count without an awarded amount. Keep it in the quotation register.
+
+**Why:** The user approved excluding the extra RFx-only quotation that inflated November's count from 13 to 14 without affecting value.
+
+**How to apply:** Use the same qualification for totals, monthly charts, client counts and averages. Explicit zero awarded amounts remain valid; preserve historical monthly awarded-value records.
