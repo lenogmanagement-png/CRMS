@@ -316,6 +316,9 @@ input,select,button,textarea{font-family:var(--font-sans)}
 .t-won-drilldown{font:inherit;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:5px 8px;margin:-5px -8px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:4px}
 .t-won-drilldown:hover,.t-won-drilldown[aria-pressed=true]{background:var(--brand-pale)}
 .t-won-drilldown:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
+.t-lost-drilldown{color:#dc2626}
+.t-lost-drilldown:hover,.t-lost-drilldown[aria-pressed=true]{background:#fee2e2}
+.t-lost-drilldown:focus-visible{outline-color:#dc2626}
 #t-quotes-drilldown{margin:0 18px 10px;font-size:12px;color:var(--brand-dark);line-height:1.6}
 .t-quote-filter-button{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border:1px solid var(--c-border-secondary);border-radius:4px;background:var(--c-bg-primary);flex-shrink:0}
 .t-quote-filter-button.active{background:var(--brand-primary);border-color:var(--brand-primary);color:#fff}
@@ -3392,7 +3395,7 @@ function renderTradingYearOptions(poYears=tradingPOYears){
 }
 function renderTradingView(entity){
   // A dashboard/global-scope render (including refresh/import) ends list-only drilldown.
-  tradingQuoteWonMonth=null;
+  tradingQuoteDrilldown=null;
   if(window.loadCustomerPORecords)window.loadCustomerPORecords();
   closeTradingQuoteFilter();
   entity=entity||'all';
@@ -3427,13 +3430,16 @@ function renderTradingView(entity){
   document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">${valuedMonths.size?"RM "+(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Register awarded value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">${valuedMonths.size?"RM "+(avgDeal*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
   document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">${md.value[i]==null?'—':"RM "+(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
   document.querySelectorAll('#t-table-body tr').forEach((row,i)=>{
-    const month=md.months[i],cell=row.cells[1],button=document.createElement('button');
-    button.type='button';button.className='t-won-drilldown';button.dataset.wonMonth=month;
-    button.textContent=String(md.won[i]);button.setAttribute('aria-pressed','false');
-    button.setAttribute('aria-controls','t-quotes-table');
-    button.setAttribute('aria-label','Show '+md.won[i]+' confirmed won records · '+month+' · '+yearLabel+' · '+entLabel+' · '+tradingWeekLabel(tradingWeek));
-    button.onclick=()=>showTradingMonthlyWon(month);
-    cell.replaceChildren(button);
+    const month=md.months[i];
+    ['Won','Lost'].forEach((status,index)=>{
+      const kind=status.toLowerCase(),count=md[kind][i],button=document.createElement('button');
+      button.type='button';button.className='t-won-drilldown'+(status==='Lost'?' t-lost-drilldown':'');button.dataset[kind+'Month']=month;
+      button.textContent=String(count);button.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-controls','t-quotes-table');
+      button.setAttribute('aria-label','Show '+count+' '+(status==='Won'?'confirmed won':'lost')+' records · '+month+' · '+yearLabel+' · '+entLabel+' · '+tradingWeekLabel(tradingWeek));
+      button.onclick=()=>showTradingMonthlyStatus(month,status);
+      row.cells[index+1].replaceChildren(button);
+    });
   });
   const cTitle=document.getElementById('t-client-section-title');if(cTitle)cTitle.textContent=tradingMonth==='all'?'Top trading clients / end users':`Top trading clients / end users — ${monLabel}`;
   document.getElementById('t-client-table-body').innerHTML=clients.length?clients.map((c,i)=>`<tr><td><span class="t-rank-badge" style="background:${CLIENT_COLORS[i]||'#ccc'};color:${i<3?'#fff':'#03715A'};">${i+1}</span></td><td><div style="font-weight:500;">${c.client}</div></td><td style="font-weight:500;white-space:nowrap;">${valuedClients.has(c.client)?"RM "+(c.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</td><td style="color:var(--brand-primary);font-weight:500;">${c.count}</td><td><div class="t-pct-bar-wrap"><div class="t-pct-track"><div class="t-pct-fill" style="width:${c.pct}%;background:${CLIENT_COLORS[i]||'#ccc'};"></div></div><span style="font-size:11px;font-weight:600;color:var(--brand-dark);width:38px;text-align:right;">${c.pct}%</span></div></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--c-text-tertiary);padding:20px;">No won deals for the selected filter.</td></tr>`;
@@ -3606,12 +3612,21 @@ const TRADING_QUOTE_COLUMNS=[
 const tradingQuoteFilters=new Map();
 let tradingQuoteSort={key:null,direction:'asc'};
 let tradingQuoteDeals=[];
-let tradingQuoteWonMonth=null;
+let tradingQuoteDrilldown=null;
 function tradingQuoteListDeals(){
-  return tradingQuoteWonMonth===null?tradingQuoteDeals:TradingPerformance.reportingRecords(tradingQuoteDeals).filter(d=>TradingPerformance.isConfirmedWon(d)&&TradingPerformance.tradingMonthOf(d)===tradingQuoteWonMonth);
+  if(!tradingQuoteDrilldown)return tradingQuoteDeals;
+  const {status,month}=tradingQuoteDrilldown;
+  return TradingPerformance.reportingRecords(tradingQuoteDeals).filter(d=>(status==='Won'?TradingPerformance.isConfirmedWon(d):d.status==='Lost')&&TradingPerformance.tradingMonthOf(d)===month);
 }
 function showTradingMonthlyWon(month){
-  tradingQuoteWonMonth=month;
+  showTradingMonthlyStatus(month,'Won');
+}
+function showTradingMonthlyLost(month){
+  showTradingMonthlyStatus(month,'Lost');
+}
+function showTradingMonthlyStatus(month,status){
+  if(status!=='Won'&&status!=='Lost')return;
+  tradingQuoteDrilldown={status,month};
   tradingQuoteFilters.clear();tradingQuoteSearch='';tradingQuoteEntity='all';
   document.getElementById('t-quotes-search').value='';
   renderTradingQuotes(tradingQuoteDeals);
@@ -3623,6 +3638,9 @@ let tradingQuoteEntity='all';
 let tradingQuoteMenu=null;
 let tradingQuoteEventsInstalled=false;
 function tradingQuoteValue(deal,key){
+  // Presentation only: lost quotations have no customer PO, even if an import
+  // retained stale PO fields. Filters, search and date sorting share this value.
+  if(deal.status==='Lost'&&(key==='customerPo'||key==='poDate'))return '';
   if(key==='clientTitle')return [deal.client,deal.title].filter(Boolean).join(' — ');
   if(key==='entity')return String(deal.entity||'').toUpperCase();
   const column=TRADING_QUOTE_COLUMNS.find(c=>c.key===key),value=deal[key];
@@ -3672,7 +3690,7 @@ function sortTradingQuotes(key,direction){
 function setTradingQuoteSearch(search){tradingQuoteSearch=String(search||'');renderTradingQuotes(tradingQuoteDeals);}
 function setTradingQuoteEntity(entity){tradingQuoteEntity=entity;renderTradingQuotes(tradingQuoteDeals);}
 function clearTradingQuoteFilters(){
-  tradingQuoteWonMonth=null;
+  tradingQuoteDrilldown=null;
   tradingQuoteFilters.clear();
   tradingQuoteSearch='';
   tradingQuoteEntity='all';
@@ -3755,14 +3773,15 @@ function renderTradingQuotes(deals){
   }).join('');
   const listDeals=tradingQuoteListDeals();
   const records=tradingQuoteRecords(listDeals),total=listDeals.filter(d=>d.no).length;
-  const drilldown=tradingQuoteWonMonth!==null;
+  const drilldown=tradingQuoteDrilldown!==null;
   const hint=document.getElementById('t-quotes-drilldown');
   hint.hidden=!drilldown;
   if(drilldown){
     const missing=listDeals.length-total;
-    hint.textContent='Confirmed won · '+tradingQuoteWonMonth+' · '+(tradingYear==='all'?'All years':tradingYear)+' · '+(tradingEntity==='all'?'All entities':tradingEntity.toUpperCase())+' · '+tradingWeekLabel(tradingWeek)+' · Customer PO Date reporting month. '+listDeals.length+' counted record(s); '+total+' imported quote(s) available.'+(missing?' '+missing+' counted historical record(s) without Quote No. cannot be shown in the imported quotes list.':'')+' Clear filters to show all quotes in the dashboard scope.';
+    const {status,month}=tradingQuoteDrilldown;
+    hint.textContent=(status==='Won'?'Confirmed won':'Lost')+' · '+month+' · '+(tradingYear==='all'?'All years':tradingYear)+' · '+(tradingEntity==='all'?'All entities':tradingEntity.toUpperCase())+' · '+tradingWeekLabel(tradingWeek)+' · '+(status==='Won'?'Customer PO Date':'Created Date')+' reporting month. '+listDeals.length+' counted record(s); '+total+' imported quote(s) available.'+(missing?' '+missing+' counted historical record(s) without Quote No. cannot be shown in the imported quotes list.':'')+' Clear filters to show all quotes in the dashboard scope.';
   }
-  document.querySelectorAll('[data-won-month]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.wonMonth===tradingQuoteWonMonth)));
+  ['Won','Lost'].forEach(status=>document.querySelectorAll('[data-'+status.toLowerCase()+'-month]').forEach(button=>button.setAttribute('aria-pressed',String(tradingQuoteDrilldown?.status===status&&button.dataset[status.toLowerCase()+'Month']===tradingQuoteDrilldown.month))));
   document.getElementById('t-quotes-entity').value=tradingQuoteEntity;
   const hasFilters=tradingQuoteEntity!=='all'||tradingQuoteFilters.size||tradingQuoteSearch.trim();
   document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes'+(tradingWeek==='all'?'':' · '+tradingWeekLabel(tradingWeek));
@@ -3773,8 +3792,8 @@ function renderTradingQuotes(deals){
     <td style="white-space:nowrap;font-weight:600;">${escT(d.no)}</td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
     <td class="t-quote-client"><div title="${escT(d.client)}">${escT(d.client)}</div><div class="cs" title="${escT(d.title||'')}">${escT(d.title||'')}</div><div class="cs" title="${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
     <td>${escT(d.pic||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.createdDate)}</td><td style="white-space:nowrap;">${fmtTDate(d.dueDate)}</td>
-    <td>${escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
-  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${drilldown?(total?'No quotes match these table filters. Clear filters to show all quotes.':listDeals.length?'Counted historical records have no Quote No. and cannot be displayed as imported quotes. See the counted-record limitation above.':'No confirmed won quotes in this reporting month and scope. Clear filters to show all quotes.'):total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
+    <td>${d.status==='Lost'?'':escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${d.status==='Lost'?'':fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
+  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${drilldown?(total?'No quotes match these table filters. Clear filters to show all quotes.':listDeals.length?'Counted historical records have no Quote No. and cannot be displayed as imported quotes. See the counted-record limitation above.':'No '+(tradingQuoteDrilldown.status==='Won'?'confirmed won':'lost')+' quotes in this reporting month and scope. Clear filters to show all quotes.'):total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
   document.getElementById('t-quotes-scroll').scrollTop=0;
 }
 

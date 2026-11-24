@@ -32,6 +32,12 @@ Only confirmed awarded records count as won deals; a quotation marked Won solely
 
 **How to apply:** Use the same qualification for totals, monthly charts, client counts and averages. Explicit zero awarded amounts remain valid; preserve historical monthly awarded-value records.
 
+Lost quotation line items have no customer PO; their Customer PO fields should appear empty.
+
+**Why:** The user explicitly stated lost line items do not have a PO.
+
+**How to apply:** Show blank Customer PO and PO Date fields for lost quotations, including table filters and search; do not destructively erase imported source values merely to enforce presentation.
+
 Excel reconciliation must compare actual selected workbook rows, not reconstruct an old workbook from today's merged CRM records.
 
 **Why:** Incremental uploads retain absent quotations and overwrite changed fields, so the merged register cannot faithfully reconstruct a previous file. The first comparison is read-only and session-only; it does not imply saved import history.
