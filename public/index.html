@@ -827,12 +827,22 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="spp-tools"><button class="ten-act-btn" id="spp-reset">Reset filters</button></div>
         </div>
         <div class="spp-kpis" id="spp-kpis" aria-live="polite"></div>
+        <div class="spp-action-panels" id="spp-action-panels">
+          <section class="panel spp-action-panel" aria-labelledby="spp-ageing-title"><h3 id="spp-ageing-title">Overdue ageing</h3><p class="spp-sub">Open POs · days past expected delivery</p><div id="spp-ageing-counts" class="spp-action-counts" aria-live="polite"></div></section>
+          <section class="panel spp-action-panel" aria-labelledby="spp-upcoming-title"><h3 id="spp-upcoming-title">Upcoming deliveries</h3><p class="spp-sub">Upcoming windows include today and overlap. Counts are cumulative; do not add them.</p><div id="spp-upcoming-counts" class="spp-action-counts" aria-live="polite"></div></section>
+        </div>
+        <p id="spp-action-hint" class="spp-sub" role="status"></p>
         <div class="spp-note" id="spp-quality" role="status">Loading Supplier PO Monitoring masterlist…</div>
         <div class="spp-charts">
           <section class="panel spp-chart"><h3>Delivery status</h3><p class="spp-sub">Distinct Supplier POs · current selection</p><div class="spp-donut-wrap"><div id="spp-donut" class="spp-donut" role="img"><div class="spp-donut-center"><b id="spp-donut-total">0</b>Supplier POs</div></div><div id="spp-legend" class="spp-legend"></div></div></section>
           <section class="panel spp-chart"><h3>Procurement PIC performance</h3><p class="spp-sub">Delivery states by PO count · overdue shown in row labels</p><div id="spp-pic-chart" class="spp-pic-scroll"></div><p class="spp-sub">Same delivery status colours as the donut. Unknown includes unverified records.</p></section>
         </div>
         <section id="spp-records-panel" class="panel" style="margin-bottom:18px"><div class="spp-toolbar"><h3>Supplier PO records <span id="spp-count" class="spp-sub"></span></h3><input id="spp-search" class="reg-inp" type="search" placeholder="Search PO, supplier, customer or PIC…" aria-label="Search Supplier PO records"></div><div id="spp-drilldown" class="spp-drilldown" hidden><span id="spp-active-filter" role="status"></span><button type="button" id="spp-clear-drilldown" class="ten-act-btn">Clear Filter</button></div><div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>Supplier PO / Entity</th><th>Supplier</th><th>Customer</th><th>Procurement PIC</th><th>PO Date</th><th>Expected date</th><th>Delivery state</th><th>Overdue</th></tr></thead><tbody id="spp-records"></tbody></table></div><div class="spp-pagination"><span id="spp-page-label"></span><div><button id="spp-prev" class="ten-act-btn">Previous</button> <button id="spp-next" class="ten-act-btn">Next</button></div></div></section>
+        <section id="spp-followup-panel" class="panel" aria-labelledby="spp-followup-title">
+          <div class="spp-toolbar"><div><h3 id="spp-followup-title">PIC follow-up list <span id="spp-followup-count" class="spp-sub"></span></h3><p class="spp-sub">Actionable POs within current filters and search · Delivered and Cancelled excluded · latest management update</p></div></div>
+          <div class="spp-table-wrap"><table class="spp-table"><thead><tr><th>PO / Supplier</th><th>Procurement PIC</th><th>Expected delivery / Urgency</th><th>Next follow-up</th><th>Latest management note</th></tr></thead><tbody id="spp-followup-records"></tbody></table></div>
+          <div class="spp-pagination"><span id="spp-followup-page-label" role="status"></span><div><button id="spp-followup-prev" class="ten-act-btn" type="button">Previous</button> <button id="spp-followup-next" class="ten-act-btn" type="button">Next</button></div></div>
+        </section>
         <dialog id="spp-delivery-dialog" aria-labelledby="spp-delivery-title">
           <h3 id="spp-delivery-title">Supplier PO details</h3>
           <p id="spp-delivery-po"></p>
@@ -846,6 +856,14 @@ input,select,button,textarea{font-family:var(--font-sans)}
                 <button id="spp-note-save" class="ten-act-btn primary" type="submit">Save Note</button>
               </form>
               <p id="spp-note-status" class="spp-sub" role="status"></p>
+               <form id="spp-followup-form">
+                 <h4>Next follow-up</h4>
+                 <p class="spp-sub">Save independently from delivery status and management notes. Leave blank to clear the date.</p>
+                 <label for="spp-followup-date">Next follow-up date<input id="spp-followup-date" type="date" class="reg-inp"></label>
+                 <button id="spp-followup-save" class="ten-act-btn primary" type="submit">Save follow-up date</button>
+               </form>
+               <p id="spp-followup-readonly" class="spp-sub" hidden></p>
+               <p id="spp-followup-status" class="spp-sub" role="status"></p>
             </section>
           <form id="spp-delivery-form">
             <h4>Delivery status</h4>

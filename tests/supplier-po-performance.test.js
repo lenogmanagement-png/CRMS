@@ -29,6 +29,29 @@ async function fixture(t,existingDb,monitoringOnly=false){
  const review=(p,extra={},email)=>req('/review',{token:p.token,confirmFormat:true,config:config(p.token,extra)},email);
  return {db,req,seed,inspect,config,preview,save,upload,uploadFor,review};
 }
+test('follow-up dates persist through imports, clear explicitly, and enforce revision and permissions',async t=>{
+ const f=await fixture(t);
+ const first=await f.save(await f.preview([row()]));
+ assert.equal(first.status,200);
+ let current=(await f.req()).data.records[0];
+ const patch=(body,email)=>f.req('/records/'+current.id+'/follow-up',body,email,'PATCH');
+ assert.equal((await patch({revision:current.revision,nextFollowUpDate:'2026-12-01'},'viewer@e.com')).status,403);
+ assert.equal((await patch({revision:current.revision,nextFollowUpDate:'2026-02-30'})).status,400);
+ const saved=await patch({revision:current.revision,nextFollowUpDate:'2026-12-01'});
+ assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal(saved.data.records[0].nextFollowUpDate,'2026-12-01');
+ assert.equal((await patch({revision:current.revision,nextFollowUpDate:'2026-12-02'})).status,409);
+ const reimport=await f.save(await f.preview([row('PO-1','Partial','2026-02-01')]));
+ assert.equal(reimport.status,200);
+ current=(await f.req()).data.records[0];
+ assert.equal(current.nextFollowUpDate,'2026-12-01');
+ assert.equal(current.deliveryState,'Partially Delivered');
+ assert.equal(current.expectedDate,'2026-01-20','Existing confirmed delivery promise stays protected by importer');
+ const cleared=await patch({revision:current.revision,nextFollowUpDate:null});
+ assert.equal(cleared.status,200);assert.equal(cleared.data.records[0].nextFollowUpDate,null);
+ const history=await f.req('/records/'+current.id+'/history');
+ assert.ok(history.data.versions.some(v=>v.data.followUp?.nextFollowUpDate==='2026-12-01'));
+ assert.equal(f.db.prepare('SELECT count(*) n FROM supplier_po_records').get().n,0,'Financial records stay untouched');
+});
 test('counts distinct POs and computes overdue from Expected Date and open delivery status',()=>{
  const obs=[['1','Outstanding','2026-10-18'],['2','Partially Delivered','2026-10-18'],['3','Fully Delivered','2026-10-18'],['4','Outstanding','2026-10-19'],['5','Unknown','2026-10-18'],['6','Outstanding','bad']].map(([po,state,date])=>({id:po,entity:'lsb',data:{supplierPo:po,monitoring:{verified:true,deliveryState:state,expectedDate:date,poDate:'2026-01-01',pic:'A'}}}));
  obs.push({id:'dup',entity:'lsb',data:{supplierPo:'1'}},{id:'missing',entity:'lsb',data:{}});

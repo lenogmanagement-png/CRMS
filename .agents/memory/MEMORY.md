@@ -2,3 +2,4 @@
 - [Dependency compatibility](dependency-compatibility.md) — preserve CommonJS compatibility when patching ExcelJS's UUID dependency.
 - [Sourcing comparison scope](sourcing-comparison.md) — count per quotation, exclude submission date, and distinguish missing matches from not submitted.
 - [Trading reporting periods](trading-period.md) — won values use Customer PO Date; uploads update and add rather than replace.
+- [Supplier accountability](supplier-accountability.md) — UTC delivery windows overlap; follow-up dates remain separate from Excel updates.

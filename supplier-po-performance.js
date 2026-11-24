@@ -104,6 +104,31 @@ module.exports=function(app,db,admin){
       res.json(result);
     }catch(e){fail(res,e);}
   });
+  app.patch('/api/supplier-po-performance/records/:id/follow-up',admin.requirePerm('supplier_po_performance'),(req,res)=>{
+    try{
+      const b=req.body||{};
+      if(Object.keys(b).some(k=>!['revision','nextFollowUpDate'].includes(k))||!Object.hasOwn(b,'nextFollowUpDate'))
+        throw new Error('Supply only the next follow-up date and record revision.');
+      const next=b.nextFollowUpDate===''||b.nextFollowUpDate===null?null:b.nextFollowUpDate;
+      if(next!==null&&(typeof next!=='string'||model.date(next)!==next))throw new Error('Enter a valid next follow-up date or leave it blank.');
+      const result=db.transaction(()=>{
+        const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(req.params.id);
+        if(!old)throw Object.assign(new Error('Monitoring PO not found.'),{status:404});
+        if(!Number.isSafeInteger(b.revision)||b.revision!==old.revision)
+          throw Object.assign(new Error('This PO changed. Reopen its details and review the latest values before saving.'),{status:409});
+        const data=JSON.parse(old.data_json),ts=new Date().toISOString();
+        const previous=data.followUp?.nextFollowUpDate||null;
+        data.followUp={nextFollowUpDate:next,updatedAt:ts,updatedBy:req.user.email};
+        db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
+        db.prepare('UPDATE po_monitoring_records SET data_json=?,revision=revision+1,updated_at=? WHERE id=?').run(JSON.stringify(data),ts,old.id);
+        admin.log(req.user,'supplier_po_performance','update','Supplier PO follow-up date updated',{
+          recordId:old.id,entity:old.entity,previousDate:previous,nextFollowUpDate:next
+        });
+        return dashboard();
+      })();
+      res.json(result);
+    }catch(e){fail(res,e);}
+  });
   async function inspect(req){
       cleanup();if([...pending.values()].filter(p=>!p.result&&!p.importId).length>=10)throw new Error('Too many pending uploads. Cancel a preview or wait 15 minutes.');
       if(!Buffer.isBuffer(req.body)||!req.body.length)throw new Error('Upload an .xlsx workbook.');
