@@ -31,11 +31,16 @@ module.exports=function installCustomerPO(app,db,admin){
   );`);
   const previews=new Map();
   const hash=v=>createHash('sha256').update(v).digest('hex');
-  const records=()=>db.prepare('SELECT * FROM customer_po_records ORDER BY created_at,id').all().map(row=>({
+  const marginSource=require('./trading-po-margin-source')(db);
+  const records=()=>{
+    const reviews=new Map(marginSource.read().customers.map(r=>[r.id,r.review]));
+    return db.prepare('SELECT * FROM customer_po_records ORDER BY created_at,id').all().map(row=>({
     id:row.id,entity:row.entity,data:JSON.parse(row.data_json),revision:row.revision,
     proposedValueMinor:row.proposed_value_minor,currency:row.currency,amountStatus:row.amount_status,
-    amountScope:row.amount_scope,createdAt:row.created_at,updatedAt:row.updated_at
+    amountScope:row.amount_scope,createdAt:row.created_at,updatedAt:row.updated_at,
+    verification:reviews.get(row.id)||null
   }));
+  };
   const revision=rows=>hash(JSON.stringify(rows.map(r=>[r.id,r.revision])));
   const insert=db.prepare(`INSERT INTO customer_po_records
     (id,entity,customer_po,job_no,quote_no,data_json,fingerprint,proposed_value_minor,created_at,updated_at,source_json)

@@ -7,6 +7,7 @@
   const money=v=>v==null?'—':'RM '+(v/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   const normalize=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
   let storedRecords=[];
+  let reloadPending=false;
   let workbook=null,filename='',columns=[],rows=[],preview=null,loading=false,importing=false,reading=0,previewGeneration=0;
   function status(text,error=false){
     const box=el('t-po-status');box.className='t-upload-status '+(error?'err':'ok');box.textContent=text;
@@ -111,22 +112,34 @@
       el('t-po-preview-btn').disabled=!canEdit();if(preview)renderPreview();
     }
   }
+  function verificationLabel(review){
+    if(!review)return 'Unconfirmed amount · Amount scope unconfirmed';
+    if(!review.valid)return 'Review required — source changed · Amount and scope unconfirmed';
+    if(review.decision==='verified'){
+      const scope={po_total:'One PO / bundle total, counted once',allocation:'Separate verified sales allocation'}[review.details?.scope];
+      return 'Amount verified · '+(scope?'Scope verified: '+scope:'Amount scope unconfirmed');
+    }
+    const decision={hold:'On hold',duplicate:'Excluded — duplicate',cancelled:'Excluded — cancelled',superseded:'Excluded — superseded'}[review.decision]||'Unconfirmed';
+    return decision+' · Amount and scope unconfirmed';
+  }
   function renderRecords(records){
     if(records)storedRecords=records;
     const entity=el('t-po-list-entity').value,query=normalize(el('t-po-search').value);
     const visible=storedRecords.filter(r=>(entity==='all'||r.entity===entity)&&(!query||normalize([r.data.customerPo,r.data.jobNo,r.data.quoteNo,r.data.client].join(' ')).includes(query)));
     el('t-po-count').textContent=visible.length+' of '+storedRecords.length+' stored observations · values not included in trading totals';
-    el('t-po-records').innerHTML=visible.length?visible.map((r,index)=>`<tr><td>${index+1}</td><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="9">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
+    el('t-po-records').innerHTML=visible.length?visible.map((r,index)=>`<tr><td>${index+1}</td><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>${esc(verificationLabel(r.verification))}</td></tr>`).join(''):'<tr><td colspan="9">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
     window.mountRemarks('t-po-records','customer',visible);
     window.paginateRecordTable('t-po-records','Customer PO records');
   }
   window.loadCustomerPORecords=async function(){
-    if(loading||!window.lenogCanView?.('trading_performance'))return;
+    if(!window.lenogCanView?.('trading_performance'))return;
+    if(loading){reloadPending=true;return;}
     loading=true;
     try{const result=await api('GET','/api/customer-pos');renderRecords(result.records);}
     catch(e){el('t-po-count').textContent=e.message;}
-    finally{loading=false;}
+    finally{loading=false;if(reloadPending){reloadPending=false;window.loadCustomerPORecords();}}
   };
+  window.addEventListener('crm-po-review-saved',()=>window.loadCustomerPORecords());
   el('t-po-file').addEventListener('change',ev=>{readFile(ev.target.files[0]);ev.target.value='';});
   const drop=el('t-po-drop');
   drop.addEventListener('dragover',ev=>{ev.preventDefault();drop.classList.add('cpo-drag');});

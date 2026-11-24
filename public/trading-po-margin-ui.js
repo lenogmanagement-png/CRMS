@@ -293,7 +293,7 @@
   }
   async function saveReview(){
     if(busy||!reviewToken||!canEdit()||!el('review-confirm-check').checked)return;lock(true);el('review-error').textContent='';
-    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=TradingPerformance.scopeMargin(result,activeFilters);render();renderReconciliation();setFilterOptionsDisabled(false);el('review-dialog').close();}
+    try{const result=await post('/review',{token:reviewToken,confirm:true});reviewToken=null;generation++;data=TradingPerformance.scopeMargin(result,activeFilters);render();renderReconciliation();setFilterOptionsDisabled(false);el('review-dialog').close();window.dispatchEvent(new CustomEvent('crm-po-review-saved'));}
     catch(error){el('review-error').textContent=error.message;}
     finally{lock(false);}
   }
