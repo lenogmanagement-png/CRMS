@@ -43,12 +43,12 @@
     followUpPage=Math.min(followUpPage,Math.max(0,Math.ceil(all.length/10)-1));
     const visible=all.slice(followUpPage*10,followUpPage*10+10);
     el('followup-count').textContent='('+all.length+')';
-    el('followup-records').innerHTML=visible.length?visible.map(r=>{
+    el('followup-records').innerHTML=visible.length?visible.map((r,index)=>{
       const info=m.actionInfo(r,data.asOf),latest=(r.managementNotes||[]).slice(-1)[0];
       const urgency=info.overdueDays>0?info.overdueDays+' days overdue':info.dueInDays===0?'Due today':info.dueInDays>0?'Due in '+info.dueInDays+' days':'Delivery timing unknown';
       const follow=info.followUpDays==null?'':info.followUpDays<0?Math.abs(info.followUpDays)+' days overdue':info.followUpDays===0?'Due today':'In '+info.followUpDays+' days';
-      return '<tr><td><b>'+esc(r.supplierPo)+'</b> · '+esc(r.entity.toUpperCase())+'<br>'+esc(r.supplier)+'<br><button type="button" class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.pic)+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+'<br><span class="spp-badge'+(info.overdueDays>0?' overdue':'')+'">'+esc(urgency)+'</span><br><small>'+esc(r.deliveryState)+'</small></td><td>'+esc(r.nextFollowUpDate||'Not scheduled')+(follow?'<br><small>'+esc(follow)+'</small>':'')+'</td><td class="spp-latest-note">'+(latest?esc(latest.note)+'<br><small>'+esc(latest.updatedName||latest.updatedBy)+' · '+esc(latest.updatedAt)+'</small>':'<span class="spp-sub">No management notes yet.</span>')+'</td></tr>';
-    }).join(''):'<tr><td colspan="5">'+(data?'No actionable POs within the current filters and search. Delivered and Cancelled POs are excluded.':'Follow-up data unavailable. Use Refresh data to retry.')+'</td></tr>';
+      return '<tr><td>'+(followUpPage*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b> · '+esc(r.entity.toUpperCase())+'<br>'+esc(r.supplier)+'<br><button type="button" class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.pic)+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+'<br><span class="spp-badge'+(info.overdueDays>0?' overdue':'')+'">'+esc(urgency)+'</span><br><small>'+esc(r.deliveryState)+'</small></td><td>'+esc(r.nextFollowUpDate||'Not scheduled')+(follow?'<br><small>'+esc(follow)+'</small>':'')+'</td><td class="spp-latest-note">'+(latest?esc(latest.note)+'<br><small>'+esc(latest.updatedName||latest.updatedBy)+' · '+esc(latest.updatedAt)+'</small>':'<span class="spp-sub">No management notes yet.</span>')+'</td></tr>';
+    }).join(''):'<tr><td colspan="6">'+(data?'No actionable POs within the current filters and search. Delivered and Cancelled POs are excluded.':'Follow-up data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('followup-page-label').textContent=all.length?(followUpPage*10+1)+'–'+(followUpPage*10+visible.length)+' of '+all.length:'0 records';
     el('followup-prev').disabled=followUpPage===0;el('followup-next').disabled=(followUpPage+1)*10>=all.length;
   }
