@@ -17,6 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="/trading-performance-model.js?v=20261118"></script>
+<script src="/record-table-pagination.js"></script>
 <script src="/trading-excel-reconciliation.js?v=20261120"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -3802,7 +3803,7 @@ function renderTradingQuotes(deals){
   const hasFilters=tradingQuoteEntity!=='all'||tradingQuoteFilters.size||tradingQuoteSearch.trim();
   document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes'+(tradingWeek==='all'?'':' · '+tradingWeekLabel(tradingWeek));
   document.getElementById('t-quotes-clear').style.display=hasFilters||drilldown?'':'none';
-  document.getElementById('t-quotes-scroll-hint').style.display=records.length>10?'':'none';
+  document.getElementById('t-quotes-scroll-hint').style.display='none';
   const money=v=>v==null?'—':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   body.innerHTML=records.length?records.map((d,index)=>`<tr><td>${index+1}</td>
     <td style="white-space:nowrap;font-weight:600;">${escT(d.no)}</td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
@@ -3811,6 +3812,7 @@ function renderTradingQuotes(deals){
     <td>${d.status==='Lost'?'':escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${d.status==='Lost'?'':fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
   </tr>`).join(''):`<tr><td colspan="13" style="text-align:center;padding:20px;">${drilldown?(total?'No quotes match these table filters. Clear filters to show all quotes.':listDeals.length?'Counted historical records have no Quote No. and cannot be displayed as imported quotes. See the counted-record limitation above.':'No '+(tradingQuoteDrilldown.status==='Won'?'confirmed won':'lost')+' quotes in this reporting month and scope. Clear filters to show all quotes.'):total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
   document.getElementById('t-quotes-scroll').scrollTop=0;
+  paginateRecordTable('t-quotes-body','Trading quotes');
 }
 
 // ── Trading records: loaded only from the authenticated server ────────
