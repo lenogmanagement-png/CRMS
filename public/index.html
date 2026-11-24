@@ -11,11 +11,13 @@
 <link rel="stylesheet" href="/swec-code.css">
 <link rel="stylesheet" href="/supplier-po.css">
 <link rel="stylesheet" href="/trading-po-margin.css?v=20261118">
+<link rel="stylesheet" href="/trading-excel-reconciliation-ui.css?v=20261120">
 <link rel="stylesheet" href="/supplier-po-performance.css">
 <link rel="stylesheet" href="/customer-po-performance.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="/trading-performance-model.js?v=20261118"></script>
+<script src="/trading-excel-reconciliation.js?v=20261120"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -1554,6 +1556,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div style="overflow-x:auto;"><table class="t-client-table"><thead><tr><th>Rank</th><th>Client</th><th>Won value</th><th>Deals</th><th>%</th></tr></thead><tbody id="t-client-table-body"></tbody></table></div>
       </div>
     </div>
+    <section class="panel tex-panel" id="trading-excel-reconciliation" aria-label="Excel awarded reconciliation"></section>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
       <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Estimated Margin · provisional stored amounts</span></div>
       <div class="po-margin-filters">
@@ -3356,6 +3359,7 @@ function renderTradingView(entity){
   if(window.loadCustomerPORecords)window.loadCustomerPORecords();
   closeTradingQuoteFilter();
   entity=entity||'all';
+  if(window.renderTradingExcelReconciliation)window.renderTradingExcelReconciliation(TDEALS,{entity,year:tradingYear,month:tradingMonth});
   const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
   const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
   const missingAwardCount=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)==null).length;
@@ -3520,6 +3524,7 @@ function handleTradingUpload(file,kind='rfx'){
       if(!parsed.records.length){showUploadStatus('err','No valid quotes found. Check Quote No., Created Date'+(kind==='rfq'?', Quotation Amount and Awarded Amount':'')+'.'+(parsed.bad.length?' Invalid row(s): '+parsed.bad.join(', '):''),kind);return;}
       const result=mergeTradingRecords(TDEALS,parsed.records);
       TDEALS=result.next;saveTrading();refreshTradingKpi();renderDashboard();tradingMonth='all';renderTradingView(tradingEntity);
+      if(kind==='rfq'&&window.setTradingExcelComparison)window.setTradingExcelComparison(parsed.records,{filename:file.name,entity,bad:parsed.bad,uploadedAt:parsed.records[0]?.rfqUploadedAt});
       showUploadStatus('ok',file.name+' — '+result.added+' added · '+result.updated+' updated. '+TradingPerformance.reportingRecords(TDEALS).length+' records in the report.'+(parsed.bad.length?' '+parsed.bad.length+' invalid row(s) skipped: '+parsed.bad.join(', '):''),kind);
     }catch(err){showUploadStatus('err','Error reading file: '+err.message,kind);}
   };
@@ -5340,6 +5345,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-model.js"></script>
 <script src="/supplier-po-ui.js"></script>
 <script src="/trading-po-margin-ui.js?v=20261118"></script>
+<script src="/trading-excel-reconciliation-ui.js?v=20261120"></script>
 <script src="/equipment-rates-ui.js"></script>
 <script src="/bapteec-bom-model.js"></script>
 <script src="/bapteec-bom-ui.js"></script>

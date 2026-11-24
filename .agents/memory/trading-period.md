@@ -19,3 +19,9 @@ Only confirmed awarded records count as won deals; a quotation marked Won solely
 **Why:** The user approved excluding the extra RFx-only quotation that inflated November's count from 13 to 14 without affecting value.
 
 **How to apply:** Use the same qualification for totals, monthly charts, client counts and averages. Explicit zero awarded amounts remain valid; preserve historical monthly awarded-value records.
+
+Excel reconciliation must compare actual selected workbook rows, not reconstruct an old workbook from today's merged CRM records.
+
+**Why:** Incremental uploads retain absent quotations and overwrite changed fields, so the merged register cannot faithfully reconstruct a previous file. The first comparison is read-only and session-only; it does not imply saved import history.
+
+**How to apply:** Preserve distinct workbook and CRM inputs, disclose assumed company when the workbook lacks an Entity column, and explain out-of-period counterparts without counting them in scoped totals.
