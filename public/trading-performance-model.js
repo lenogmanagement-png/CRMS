@@ -91,12 +91,12 @@ function scopeMargin(state,filters={}){
     const scopeCustomers=view.customerRecords.filter(r=>entityMatches(r,filters.entity));
     const customers=scopeCustomers.filter(r=>{
       if(!period)return true;
-      const date=businessDate(r.data?.createdDate);
+      const date=businessDate(r.data?.poDate);
       if(!date||!inWeek(date,filters.week))return false;
       return (!filters.from||date>=filters.from)&&(!filters.to||date<=filters.to)&&(!filters.year||filters.year==='all'||date.slice(0,4)===String(filters.year))&&(!filters.month||filters.month==='all'||date.slice(5,7)===String(Number(filters.month)||monthOrder.indexOf(filters.month)+1).padStart(2,'0'));
     }),ids=new Set(customers.map(r=>r.id)),comparison=view.comparison.filter(r=>ids.has(r.customerId)),matchedGroups=view.matchedGroups?.filter(r=>ids.has(r.customerId));
     const eligibleSuppliers=new Set(comparison.flatMap(g=>g.supplierCosts.map(c=>c.supplierId)));
-    const datedCustomerIds=new Set(period?scopeCustomers.filter(r=>businessDate(r.data?.createdDate)).map(r=>r.id):[]);
+    const datedCustomerIds=new Set(period?scopeCustomers.filter(r=>businessDate(r.data?.poDate)).map(r=>r.id):[]);
     const supplierCustomerIds=new Map();
     for(const group of view.matchedGroups||view.comparison){
       for(const cost of group.supplierCosts){

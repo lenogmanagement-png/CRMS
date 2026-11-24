@@ -23,7 +23,7 @@ module.exports=function installTradingPOMargin(app,db,admin){
     res.set('Cache-Control','no-store');
     try{
       const full=state();
-      const periodYears=[...new Set(full.customerRecords.map(r=>businessDate(r.data?.createdDate)?.slice(0,4)).filter(Boolean))];
+      const periodYears=[...new Set(full.customerRecords.map(r=>businessDate(r.data?.poDate)?.slice(0,4)).filter(Boolean))];
       res.json({...scopeMargin(full,req.query),periodYears});
     }catch(error){res.status(400).json({error:error.message});}
   });

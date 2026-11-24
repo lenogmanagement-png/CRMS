@@ -8,6 +8,12 @@ Won deals and awarded trading value use Customer PO Date, not Created Date. Non-
 
 **How to apply:** Apply the same period basis to month/year/range filters and reporting breakdowns. Company filters still apply; the confirmed January example is LSB, not all companies.
 
+PO Margin Analysis also uses Customer PO Date for its year/month/week/range filters, not the source Created Date.
+
+**Why:** The user approved aligning margin periods after November appeared empty under the older Created Date basis.
+
+**How to apply:** Keep margin year options and supplier-period attribution on the same PO-date basis. Missing PO dates remain available in all-period views but are excluded from dated filters; this does not refresh the separate PO source uploads.
+
 Weekly trading filters use fixed days within the selected month: 1–7, 8–14, 15–21, 22–28, and 29–month end, plus All weeks.
 
 **Why:** The user selected fixed date ranges rather than Monday–Sunday calendar weeks.

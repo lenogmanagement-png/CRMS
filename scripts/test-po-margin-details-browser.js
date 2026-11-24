@@ -12,16 +12,16 @@ function customer(id,amount='10000.00',extra={}){
     quoteNo:'QUOTE-'+id,jobNo:'JOB-'+id,sourceAmount:amount,sourceAmountDecimal:amount,sourceCurrency:'MYR',
     revision:1,sourceTag:'source-'+id,referenceTag:'reference-'+id,poReferences:['CPO-'+id],
     reasons:[],financialChecks:[],eligible:false,review:null,
-    data:{createdDate:'2026-01-12',sourceAwardedAmountMinor:amount?Math.round(Number(amount)*100):null},...extra};
+    data:{createdDate:'2025-10-01',poDate:'2026-01-12',sourceAwardedAmountMinor:amount?Math.round(Number(amount)*100):null},...extra};
 }
 const customers=[
   customer('MISSING'),customer('ESTIMATE','2400.00'),customer('VERIFIED','1800.00'),
   customer('LOSS','800.00'),customer('OTHER','',{reasons:['Final sales amount requires confirmation.']}),
   ...Array.from({length:21},(_,i)=>customer('PENDING-'+String(i+1).padStart(2,'0'),'175.35')),
   customer('LSK','910.00',{entity:'lsk',customer:'Sarawak Maintenance'}),
-  customer('PRIOR','630.00',{data:{createdDate:'2025-01-12'}}),
-  customer('FEB','211.00',{data:{createdDate:'2026-02-12'}}),
-  customer('WEEK3','317.00',{data:{createdDate:'2026-01-19'}})
+  customer('PRIOR','630.00',{data:{createdDate:'2024-10-01',poDate:'2025-01-12'}}),
+  customer('FEB','211.00',{data:{createdDate:'2025-10-01',poDate:'2026-02-12'}}),
+  customer('WEEK3','317.00',{data:{createdDate:'2025-10-01',poDate:'2026-01-19'}})
 ];
 function supplier(id,customerId,amount){
   const c=customers.find(c=>c.id===customerId);
@@ -60,7 +60,7 @@ function view(groups){
 }
 const payload={...view([estimatedGroups[1]]),estimated:view(estimatedGroups),duplicateImports:[],importWarnings:[],periodYears:['2025','2026']};
 const register=customers.map(c=>({entity:c.entity,status:'Won',client:c.customer,customerPo:c.customerPo,no:c.quoteNo,
-  createdDate:c.data.createdDate,poDate:c.data.createdDate,awardedAmount:Number(c.sourceAmountDecimal)||null}));
+  createdDate:c.data.createdDate,poDate:c.data.poDate,awardedAmount:Number(c.sourceAmountDecimal)||null}));
 (async()=>{
   const db=new Database(':memory:');
   db.exec(fs.readFileSync(path.join(root,'server.js'),'utf8').match(/db\.exec\(`([\s\S]*?)`\);/)[1]);
@@ -171,7 +171,7 @@ const register=customers.map(c=>({entity:c.entity,status:'Won',client:c.customer
     await page.locator('.t-mfp[data-tm=Jan]').click();await ready(page,27);
     await page.locator('[data-tw="2"]').click();await ready(page,26);
     assert.match(await page.locator('#po-margin-details-scope').innerText(),/Year: 2026.*Month: Jan.*Week: 2/);
-    assert.match(await page.locator('#po-margin-details-scope').innerText(),/Customer PO source Created Date/);
+    assert.match(await page.locator('#po-margin-details-scope').innerText(),/Reporting date basis: Customer PO Date/);
     assert.match(await page.locator('#po-margin-details').innerText(),/additional freight, duties and transport/);
     // Hold the response to prove old numbers disappear before network completion.
     holdNext=true;failNext=true;

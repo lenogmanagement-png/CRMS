@@ -76,7 +76,7 @@
   }
   function clearDetails(message){
     el('matched-count').textContent='';
-    el('details-scope').textContent=message+' Reporting date basis: Customer PO source Created Date.';
+    el('details-scope').textContent=message+' Reporting date basis: Customer PO Date.';
     el('matched').innerHTML='<tr><td colspan="8">'+esc(message)+'</td></tr>';
     el('detail-page').textContent=message;
     for(const key of ['all','missing','loss','unresolved'])el('detail-'+key).textContent='—';
@@ -98,7 +98,7 @@
     });
     el('detail-search').disabled=false;el('detail-clear').disabled=false;
     const scope=[['Entity',activeFilters.entity==='all'?'All':activeFilters.entity?.toUpperCase()||'All'],['Customer',el('customer').value||'All'],['PO',el('po').selectedOptions[0]?.textContent||'All'],['Year',activeFilters.year||'All'],['Month',activeFilters.month||'All'],['Week',activeFilters.week||'All']];
-    el('details-scope').textContent='Counts before list search · '+scope.map(([key,value])=>key+': '+value).join(' · ')+'. '+viewLabel()+'. Reporting date basis: Customer PO source Created Date. Missing / incomplete costs can overlap unresolved; Other unresolved excludes missing-cost POs.';
+    el('details-scope').textContent='Counts before list search · '+scope.map(([key,value])=>key+': '+value).join(' · ')+'. '+viewLabel()+'. Reporting date basis: Customer PO Date. POs without a valid PO date are excluded from dated periods. Missing / incomplete costs can overlap unresolved; Other unresolved excludes missing-cost POs.';
     const search=normalize(el('detail-search').value);
     const filtered=rows.filter(matches[detailFilter]).filter(row=>!search||normalize([row.entity,row.customer,row.customerPo,row.quoteNo,row.jobNo,...row.supplierCosts.map(cost=>cost.supplierPo),...row.candidateSuppliers.map(cost=>cost.supplierPo)].join(' ')).includes(search));
     const pages=Math.max(1,Math.ceil(filtered.length/detailPageSize));

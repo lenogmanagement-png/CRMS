@@ -35,10 +35,20 @@ test('invalid week values fail closed',()=>{
  for(const week of ['6','-1','1.5','wrong'])assert.equal(m.filterTradingRecords([won(1)],{week}).length,0);
 });
 test('PO margin follows its source date basis and applies the week',()=>{
- const customers=[{id:'a',entity:'lsb',data:{createdDate:'2026-11-07'}},{id:'b',entity:'lsb',data:{createdDate:'2026-11-08'}}];
+ const customers=[{id:'a',entity:'lsb',data:{createdDate:'2025-10-01',poDate:'2026-11-07'}},{id:'b',entity:'lsb',data:{createdDate:'2025-10-01',poDate:'2026-11-08'}}];
  const state={customerRecords:customers,supplierRecords:[],comparison:customers.map(r=>({customerId:r.id,supplierCosts:[],salesMinor:1000,costMinor:500}))};
  const result=m.scopeMargin(state,{entity:'lsb',year:2026,month:'Nov',week:2});
  assert.deepEqual(result.customerRecords,[customers[1]]);
  assert.equal(result.summary.salesMinor,1000);
  assert.equal(result.comparison.length,1);
+});
+test('margin PO-date scopes exclude missing dates without hiding all-period records',()=>{
+ const customers=[{id:'a',entity:'lsb',data:{createdDate:'2026-11-08'}},{id:'b',entity:'lsb',data:{createdDate:'2025-01-01',poDate:'2026-11-08'}}];
+ const supplier={id:'s',entity:'lsb',candidates:[{id:'a'}]};
+ const state={customerRecords:customers,supplierRecords:[supplier],comparison:[]};
+ const result=m.scopeMargin(state,{year:2026,month:'Nov'});
+ assert.deepEqual(result.customerRecords,[customers[1]]);
+ assert.equal(result.supplierRecords[0].periodUnassigned,true);
+ assert.equal(m.scopeMargin(state,{}).customerRecords.length,2);
+ assert.equal(m.scopeMargin(state,{from:'2026-11-09'}).customerRecords.length,0);
 });
