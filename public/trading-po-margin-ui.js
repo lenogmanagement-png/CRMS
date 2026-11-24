@@ -6,6 +6,8 @@
   const money=value=>value==null?'—':'RM '+decimalMinor(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const canEdit=()=>!!window.lenogCanEdit?.('trading_performance');
   let activeFilters={},registerRows=[],data=null,generation=0,record=null,reviewToken=null,reviewGeneration=0,dialogGeneration=0,busy=false;
+  let detailFilter='all',detailPage=1;
+  const detailPageSize=20;
   async function api(path='',options={}){
     const response=await fetch('/api/trading-po-margin'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'PO margin request failed ('+response.status+').');return result;
@@ -61,15 +63,58 @@
   function setFilterOptionsDisabled(disabled){
     for(const id of ['customer','po','po-search'])el(id).disabled=disabled;
   }
-  function clearView(message){
+  function clearView(message,preserveFilters=false){
     clearTotals();
+    clearDetails(message);
     for(const id of ['financial-audit','reconciliation'])el(id).hidden=true;
-    for(const id of ['review-records','review-count','matched','matched-count','excluded','excluded-count','duplicates','financial-checks','reconciliation-rows'])el(id).textContent='';
-    options('customer',[],'All customers');el('po-search').value='';poOptions([]);
+    for(const id of ['review-records','review-count','excluded','excluded-count','duplicates','financial-checks','reconciliation-rows'])el(id).textContent='';
+    if(!preserveFilters){options('customer',[],'All customers');el('po-search').value='';poOptions([]);}
     setFilterOptionsDisabled(true);
     el('chart-empty').textContent=message;el('chart-empty').setAttribute('aria-label',message);
     el('doughnut').textContent=message;
     el('status').textContent=message;
+  }
+  function clearDetails(message){
+    el('matched-count').textContent='';
+    el('details-scope').textContent=message+' Reporting date basis: Customer PO source Created Date.';
+    el('matched').innerHTML='<tr><td colspan="8">'+esc(message)+'</td></tr>';
+    el('detail-page').textContent=message;
+    for(const key of ['all','missing','loss','unresolved'])el('detail-'+key).textContent='—';
+    el('details').querySelectorAll('[data-margin-detail-filter],#po-margin-detail-search,#po-margin-detail-clear,#po-margin-detail-prev,#po-margin-detail-next').forEach(control=>{control.disabled=true;});
+  }
+  function resetDetailFilters(){detailFilter='all';detailPage=1;el('detail-search').value='';}
+  function renderDetails(ids){
+    if(!window.POMarginDetails){clearDetails('Customer PO details are unavailable. Refresh to retry.');return;}
+    const rows=window.POMarginDetails.build(data,{customerIds:[...ids],mode:provisional()?'estimated':'verified'});
+    const matches={
+      all:()=>true,
+      missing:row=>row.missingCosts,
+      loss:row=>row.lossMaking,
+      unresolved:row=>row.status==='unresolved'&&!row.missingCosts
+    };
+    for(const key of Object.keys(matches))el('detail-'+key).textContent=rows.filter(matches[key]).length;
+    el('details').querySelectorAll('[data-margin-detail-filter]').forEach(button=>{
+      button.disabled=false;button.setAttribute('aria-pressed',String(button.dataset.marginDetailFilter===detailFilter));
+    });
+    el('detail-search').disabled=false;el('detail-clear').disabled=false;
+    const scope=[['Entity',activeFilters.entity==='all'?'All':activeFilters.entity?.toUpperCase()||'All'],['Customer',el('customer').value||'All'],['PO',el('po').selectedOptions[0]?.textContent||'All'],['Year',activeFilters.year||'All'],['Month',activeFilters.month||'All'],['Week',activeFilters.week||'All']];
+    el('details-scope').textContent='Counts before list search · '+scope.map(([key,value])=>key+': '+value).join(' · ')+'. '+viewLabel()+'. Reporting date basis: Customer PO source Created Date. Missing / incomplete costs can overlap unresolved; Other unresolved excludes missing-cost POs.';
+    const search=normalize(el('detail-search').value);
+    const filtered=rows.filter(matches[detailFilter]).filter(row=>!search||normalize([row.entity,row.customer,row.customerPo,row.quoteNo,row.jobNo,...row.supplierCosts.map(cost=>cost.supplierPo),...row.candidateSuppliers.map(cost=>cost.supplierPo)].join(' ')).includes(search));
+    const pages=Math.max(1,Math.ceil(filtered.length/detailPageSize));
+    detailPage=Math.min(detailPage,pages);
+    el('matched-count').textContent='('+rows.length+')';
+    el('detail-page').textContent=filtered.length+' of '+rows.length+' POs · Page '+detailPage+' of '+pages+' · '+({all:'All POs',missing:'Missing / incomplete costs',loss:'Loss-making',unresolved:'Other unresolved'}[detailFilter])+(search?' · search applied':'');
+    el('detail-prev').disabled=detailPage===1;el('detail-next').disabled=detailPage===pages;
+    el('matched').innerHTML=filtered.length?filtered.slice((detailPage-1)*detailPageSize,detailPage*detailPageSize).map(row=>{
+      const eligible=(row.status==='verified'||provisional()&&row.status==='estimated')&&row.salesMinor!=null&&row.costMinor!=null;
+      const status=eligible?(row.status==='verified'?'Verified':'Estimated'):'Unresolved';
+      const source=row.sourceSalesMinor==null?'':'<span class="po-margin-detail-sub">Source amount (not confirmed): '+money(row.sourceSalesMinor)+'</span>';
+      const costs=row.supplierCosts.length?row.supplierCosts.map(cost=>'<div>'+esc(cost.supplierPo||'No Supplier PO')+' · '+(cost.amountMinor==null?'Amount unavailable':money(cost.amountMinor))+'</div>').join(''):'<span class="po-margin-detail-sub">No linked supplier costs</span>';
+      const candidates=row.candidateSuppliers.length?'<span class="po-margin-detail-sub">Candidates only — not confirmed allocations: '+row.candidateSuppliers.map(cost=>esc(cost.supplierPo||cost.id)).join(', ')+'</span>':'';
+      const reasons=row.reasons.length?'<details class="po-margin-detail-reasons"><summary>Review reasons ('+row.reasons.length+')</summary><ul>'+row.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></details>':'';
+      return '<tr data-margin-detail-id="'+esc(row.id)+'" data-status="'+status.toLowerCase()+'"><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<span class="po-margin-detail-sub">Job: '+esc(row.jobNo||'—')+'</span></td><td>'+esc(row.customerPo||'No Customer PO')+'<span class="po-margin-detail-sub">Quote: '+esc(row.quoteNo||'—')+'</span></td><td>'+(eligible?money(row.salesMinor):'Unavailable')+source+'</td><td>'+(eligible?money(row.costMinor):'Unavailable')+(row.missingCosts?'<strong class="po-margin-detail-warning">Missing / incomplete costs</strong>':'')+'</td><td class="'+(eligible&&row.lossMaking?'po-margin-detail-loss':'')+'">'+(eligible?money(row.marginMinor):'Unavailable')+'</td><td>'+(eligible&&row.marginPercent!=null?row.marginPercent.toFixed(2)+'%':'—')+'</td><td><span class="po-margin-detail-status '+status.toLowerCase()+'">'+status+'</span>'+costs+candidates+reasons+'<button type="button" class="ten-act-btn" data-margin-detail-review="customer|'+esc(row.id)+'">'+(canEdit()?'Review':'View review')+'</button></td></tr>';
+    }).join(''):'<tr><td colspan="8">'+(rows.length?'No Customer POs match these list filters. Clear list filters to see all POs in scope.':'No Customer PO observations for the selected entity, customer, PO and reporting period.')+'</td></tr>';
   }
   function renderReconciliation(){
     const view=provisional()?data.estimated:data;
@@ -128,8 +173,7 @@
     }else clearTotals();
     const displayed=provisional()?view.matchedGroups.filter(row=>ids.has(row.customerId)):comparison;
     renderFinancialChecks(data.estimated.matchedGroups.filter(row=>ids.has(row.customerId)));
-    el('matched-count').textContent='('+displayed.length+')';
-    el('matched').innerHTML=displayed.length?displayed.map(row=>'<tr><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(row.customer)+'<br>'+esc(row.jobNo||'—')+'</td><td>'+esc(row.customerPo)+'<br>'+esc(row.quoteNo)+'<br><strong>'+esc(row.verification||(provisional()?'Provisional':'Verified'))+'</strong>'+'</td><td>'+money(row.salesMinor)+'</td><td>'+money(row.costMinor)+'</td><td>'+money(row.marginMinor)+'</td><td>'+(row.marginPercent==null?'—':row.marginPercent.toFixed(2)+'%')+'</td><td>'+row.supplierCosts.map(cost=>esc(cost.supplierPo)+' · '+money(cost.amountMinor)+(provisional()?' · '+esc(cost.basis.join(' + ')):'')).join('<br>')+(provisional()&&row.reasons.length?'<br><strong>Excluded:</strong> '+row.reasons.map(esc).join('<br>'):'')+'</td></tr>').join(''):'<tr><td colspan="8">No eligible matched groups for these filters.</td></tr>';
+    renderDetails(ids);
     const all=[...customers,...suppliers];
     el('review-count').textContent='('+all.length+')';
     el('review-records').innerHTML=all.length?all.map(row=>{
@@ -162,7 +206,10 @@
     activeFilters=next;
     if(rows)registerRows=rows;
     el('entity').value=activeFilters.entity||'all';
-    if(changed||!data){data=null;clearView('Loading PO records for the selected filters…');}
+    const hadData=!!data;
+    data=null;
+    if(changed||!hadData)resetDetailFilters();
+    clearView('Loading PO records for the selected filters…',!changed&&hadData);
     const own=++generation;
     try{
       const result=await api(query);
@@ -251,9 +298,14 @@
     finally{lock(false);}
   }
   el('entity').addEventListener('change',()=>window.setTradingEntity(el('entity').value));
-  el('view').addEventListener('change',()=>{render();if(data)renderReconciliation();});
-  ['customer','po'].forEach(id=>el(id).addEventListener('change',render));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
-  el('review-records').addEventListener('click',event=>{const button=event.target.closest('[data-margin-review]');if(button&&!busy){const [type,id]=button.dataset.marginReview.split('|');openReview(type,id);}});
+   el('view').addEventListener('change',()=>{resetDetailFilters();render();if(data)renderReconciliation();});
+   ['customer','po'].forEach(id=>el(id).addEventListener('change',()=>{resetDetailFilters();render();}));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
+   el('details').querySelectorAll('[data-margin-detail-filter]').forEach(button=>button.addEventListener('click',()=>{detailFilter=button.dataset.marginDetailFilter;detailPage=1;render();}));
+   el('detail-search').addEventListener('input',()=>{detailPage=1;render();});
+   el('detail-clear').addEventListener('click',()=>{resetDetailFilters();render();});
+   el('detail-prev').addEventListener('click',()=>{detailPage=Math.max(1,detailPage-1);render();});
+   el('detail-next').addEventListener('click',()=>{detailPage++;render();});
+   for(const id of ['review-records','matched'])el(id).addEventListener('click',event=>{const button=event.target.closest('[data-margin-review],[data-margin-detail-review]');if(button&&!busy&&data){const [type,id]=(button.dataset.marginReview||button.dataset.marginDetailReview).split('|');openReview(type,id);}});
   el('review-form').addEventListener('submit',previewReview);el('review-save').addEventListener('click',saveReview);
     el('review-form').addEventListener('input',event=>{if(event.target.id==='po-margin-review-confirm-check'){el('review-save').disabled=busy||!reviewToken||!event.target.checked;return;}if(!busy){invalidate();if(event.target.id==='po-margin-po-refs')bundleFields();visibility();}});
   el('review-form').addEventListener('change',event=>{if(event.target.id!=='po-margin-review-confirm-check'&&!busy){invalidate();visibility();}});

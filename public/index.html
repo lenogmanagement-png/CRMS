@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/bapteec-inquiry.css">
 <link rel="stylesheet" href="/swec-code.css">
 <link rel="stylesheet" href="/supplier-po.css">
-<link rel="stylesheet" href="/trading-po-margin.css?v=20261118">
+<link rel="stylesheet" href="/trading-po-margin.css?v=20261119">
 <link rel="stylesheet" href="/trading-excel-reconciliation-ui.css?v=20261120">
 <link rel="stylesheet" href="/supplier-po-performance.css">
 <link rel="stylesheet" href="/customer-po-performance.css">
@@ -1592,11 +1592,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <details id="po-margin-financial-audit" class="po-margin-financial-audit" hidden>
         <summary id="po-margin-financial-audit-summary">Financial eligibility review</summary>
         <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Outstanding check</th><th>Groups affected</th><th>Minimum information required</th></tr></thead><tbody id="po-margin-financial-checks"></tbody></table></div>
-        <p class="cpo-note">Counts overlap because a group may need several checks. The matched groups and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
+        <p class="cpo-note">Counts overlap because a group may need several checks. Customer PO details and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
       </details>
       <div class="po-margin-cards">
         <div class="po-margin-card"><span>Eligible Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
-        <div class="po-margin-card"><span>Total Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
+        <div class="po-margin-card"><span>Eligible Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
         <div class="po-margin-card"><span id="po-margin-profit-label">Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
         <div class="po-margin-card"><span id="po-margin-percent-label">Estimated Margin %</span><strong id="po-margin-percent">—</strong></div>
       </div>
@@ -1608,8 +1608,22 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <p class="cpo-note">Register reference checks explain source coverage. Supplier costs enter margin through the PO matching and financial eligibility rules.</p>
       </details>
       <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>
-      <details style="padding:0 14px 12px;"><summary>Matched groups <span id="po-margin-matched-count"></span></summary>
-        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer / Job</th><th>Customer PO / Quote</th><th>Sales (MYR)</th><th>Costs (MYR)</th><th>Gross profit</th><th>Margin %</th><th>Supplier POs</th></tr></thead><tbody id="po-margin-matched"></tbody></table></div>
+      <details class="po-margin-details" id="po-margin-details" open><summary>Customer PO details <span id="po-margin-matched-count"></span></summary>
+        <p class="po-margin-detail-note" id="po-margin-details-scope">Counts cover the current entity, customer, PO and reporting-period filters.</p>
+        <div class="po-margin-detail-counts" aria-label="Filter Customer PO details">
+          <button type="button" data-margin-detail-filter="all" aria-pressed="true" disabled>All POs <b id="po-margin-detail-all">—</b></button>
+          <button type="button" data-margin-detail-filter="missing" aria-pressed="false" disabled>Missing / incomplete costs <b id="po-margin-detail-missing">—</b></button>
+          <button type="button" data-margin-detail-filter="loss" aria-pressed="false" disabled>Loss-making <b id="po-margin-detail-loss">—</b></button>
+          <button type="button" data-margin-detail-filter="unresolved" aria-pressed="false" disabled>Other unresolved <b id="po-margin-detail-unresolved">—</b></button>
+        </div>
+        <div class="po-margin-detail-tools">
+          <label for="po-margin-detail-search">Search details</label>
+          <input class="reg-inp" id="po-margin-detail-search" type="search" placeholder="Customer, PO, quote, job or supplier PO…" aria-controls="po-margin-matched" disabled>
+          <button class="ten-act-btn" id="po-margin-detail-clear" type="button" disabled>Clear list filters</button>
+        </div>
+        <p class="po-margin-detail-note">List filters and search affect only these details, not the eligible-only totals above. Missing costs are unavailable, never zero. Margin covers recorded Supplier PO costs only; additional freight, duties and transport are not separately guaranteed to be included. Candidate suppliers are not confirmed allocations.</p>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer / Job</th><th>Customer PO / Quote</th><th>Sales / source (MYR)</th><th>Linked costs (MYR)</th><th>Gross profit</th><th>Margin %</th><th>Supplier POs / status / review</th></tr></thead><tbody id="po-margin-matched"></tbody></table></div>
+        <div class="po-margin-detail-pagination"><span id="po-margin-detail-page" role="status" aria-live="polite">Retrieving Customer POs…</span><button class="ten-act-btn" id="po-margin-detail-prev" type="button" disabled>Previous</button><button class="ten-act-btn" id="po-margin-detail-next" type="button" disabled>Next</button></div>
       </details>
       <details id="po-margin-review-list" style="padding:0 14px 12px;"><summary>Review stored PO values and matching references <span id="po-margin-review-count"></span></summary>
         <p class="cpo-note">Imports preserve original values. Separate reviews confirm active status, final amounts, currency, identified SST and allocations. New related supplier sources or changed observations require renewed verification.</p>
@@ -5447,7 +5461,8 @@ window.__LENOG_READY__=true;
 <script src="/customer-po-ui.js"></script>
 <script src="/supplier-po-model.js"></script>
 <script src="/supplier-po-ui.js"></script>
-<script src="/trading-po-margin-ui.js?v=20261118"></script>
+<script src="/po-margin-details-model.js?v=20261119"></script>
+<script src="/trading-po-margin-ui.js?v=20261119"></script>
 <script src="/trading-excel-reconciliation-ui.js?v=20261120"></script>
 <script src="/equipment-rates-ui.js"></script>
 <script src="/bapteec-bom-model.js"></script>
