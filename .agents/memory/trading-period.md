@@ -8,6 +8,12 @@ Won deals and awarded trading value use Customer PO Date, not Created Date. Non-
 
 **How to apply:** Apply the same period basis to month/year/range filters and reporting breakdowns. Company filters still apply; the confirmed January example is LSB, not all companies.
 
+Weekly trading filters use fixed days within the selected month: 1–7, 8–14, 15–21, 22–28, and 29–month end, plus All weeks.
+
+**Why:** The user selected fixed date ranges rather than Monday–Sunday calendar weeks.
+
+**How to apply:** Keep the same reporting date basis as monthly filters. Do not assign undated or month-only historical records to an arbitrary week.
+
 RFQ uploads update existing quotation line items and add new ones; absent quotations are retained.
 
 **Why:** The user explicitly requested incremental updates rather than replacement snapshots.

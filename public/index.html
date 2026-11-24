@@ -301,6 +301,13 @@ input,select,button,textarea{font-family:var(--font-sans)}
 .t-efp:hover{background:var(--brand-pale)}.t-efp.active{color:#fff;border-color:transparent}.t-efp.active.te-all{background:var(--brand-dark)}
 .t-mfp{display:flex;align-items:center;gap:4px;padding:5px 12px;border-radius:10px;font-size:11px;font-weight:500;cursor:pointer;border:.5px solid var(--c-border-secondary);color:var(--c-text-secondary);user-select:none}
 .t-mfp:hover{background:var(--brand-pale)}.t-mfp.active{border-color:transparent}
+.t-week-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 0 12px;margin-bottom:4px;border-bottom:1px solid var(--c-border-tertiary)}
+.t-week-pills{display:flex;gap:4px;flex-wrap:wrap}
+.t-week-pills button{font-family:inherit;background:transparent;line-height:normal}
+.t-week-pills button[aria-pressed="true"]{background:var(--brand-primary);color:#fff;border-color:var(--brand-primary)}
+.t-week-pills button:disabled{opacity:.45;cursor:not-allowed}
+.t-week-pills button:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
+.t-week-hint{font-size:11px;color:var(--c-text-secondary)}
 .t-performance-filters{flex-wrap:wrap}
 .t-year-select{font:inherit;font-size:12px;color:var(--brand-dark);background:var(--c-bg-primary);border:1px solid var(--c-border-secondary);border-radius:var(--radius-md);padding:5px 10px}
 .t-quote-heading{display:flex;align-items:center;gap:7px}
@@ -1540,7 +1547,15 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <label class="t-efilt-lbl" for="t-year" style="margin-left:12px;">Filter year:</label>
       <select class="t-year-select" id="t-year" onchange="setTradingYear(this.value)"><option value="all">All years</option></select>
     </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 12px;margin-bottom:4px;border-bottom:1px solid var(--c-border-tertiary);"><span class="t-efilt-lbl">Filter month:</span><div id="t-month-pills" style="display:flex;gap:4px;flex-wrap:wrap;"><div class="t-mfp active" data-tm="all" style="background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);" onclick="setTradingMonth('all')">All months</div></div></div>
+    <div id="t-month-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 8px;"><span class="t-efilt-lbl">Filter month:</span><div id="t-month-pills" style="display:flex;gap:4px;flex-wrap:wrap;"><div class="t-mfp active" data-tm="all" style="background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);" onclick="setTradingMonth('all')">All months</div></div></div>
+    <div class="t-week-row" id="t-week-row"><span class="t-efilt-lbl" id="t-week-label">Filter week:</span><div class="t-week-pills" id="t-week-pills" role="group" aria-labelledby="t-week-label" aria-describedby="t-week-hint">
+      <button type="button" class="t-mfp active" data-tw="all" aria-pressed="true" onclick="setTradingWeek('all')">All weeks</button>
+      <button type="button" class="t-mfp" data-tw="1" aria-pressed="false" disabled onclick="setTradingWeek('1')">Week 1 (1–7)</button>
+      <button type="button" class="t-mfp" data-tw="2" aria-pressed="false" disabled onclick="setTradingWeek('2')">Week 2 (8–14)</button>
+      <button type="button" class="t-mfp" data-tw="3" aria-pressed="false" disabled onclick="setTradingWeek('3')">Week 3 (15–21)</button>
+      <button type="button" class="t-mfp" data-tw="4" aria-pressed="false" disabled onclick="setTradingWeek('4')">Week 4 (22–28)</button>
+      <button type="button" class="t-mfp" data-tw="5" aria-pressed="false" disabled onclick="setTradingWeek('5')">Week 5 (29–end)</button>
+    </div><span class="t-week-hint" id="t-week-hint" role="status">Choose a month first to filter by week.</span></div>
     <div class="t-kgrid" id="t-kpis"></div>
     <p id="t-source-note" style="font-size:12px;color:var(--c-text-secondary);margin:0 0 16px;"></p>
     <div id="t-mom-wrap"></div>
@@ -3311,7 +3326,7 @@ function renderTenderWinCharts(entity,counts){
 }
 
 // ── TRADING OVERLAY ──────────────────────────────────────────────
-let tradingEntity='all';let tradingMonth='all';let tradingYear='all';let tradingChart=null;let tradingValChart=null;let clientDonut=null;
+let tradingEntity='all';let tradingMonth='all';let tradingYear='all';let tradingWeek='all';let tradingChart=null;let tradingValChart=null;let clientDonut=null;
 let tradingPOYears=[];
 const CLIENT_COLORS=['#03715A','#03B08C','#6DC6B0','#95d4c6','#b5e5db','#cfeee8'];
 const MONTH_NORM={january:'Jan',february:'Feb',march:'Mar',april:'Apr',may:'May',june:'Jun',july:'Jul',august:'Aug',september:'Sep',october:'Oct',november:'Nov',december:'Dec'};
@@ -3324,14 +3339,29 @@ function tradingAwardValue(d){return TradingPerformance.tradingAwardValue(d);}
 function computeMonthly(deals){return TradingPerformance.computeMonthly(deals);}
 function computeClients(deals){return TradingPerformance.computeClients(deals);}
 function tradingTotals(deals){return TradingPerformance.tradingTotals(deals);}
-function setTradingYear(year){tradingYear=String(year);tradingMonth='all';renderTradingView(tradingEntity);}
+const TRADING_WEEK_RANGES={'1':'1–7','2':'8–14','3':'15–21','4':'22–28','5':'29–end'};
+function tradingWeekLabel(week='all'){return TRADING_WEEK_RANGES[week]?'Week '+week+' ('+TRADING_WEEK_RANGES[week]+')':'All weeks';}
+function setTradingWeek(week){
+  week=String(week);
+  if(week!=='all'&&(tradingMonth==='all'||!TRADING_WEEK_RANGES[week]))return;
+  tradingWeek=week;renderTradingView(tradingEntity);
+}
+function renderTradingWeekControls(){
+  document.querySelectorAll('#t-week-pills [data-tw]').forEach(button=>{
+    const active=button.dataset.tw===tradingWeek;
+    button.disabled=tradingMonth==='all'&&button.dataset.tw!=='all';
+    button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);
+  });
+  document.getElementById('t-week-hint').textContent=tradingMonth==='all'?'Choose a month first to filter by week.':'Fixed day ranges · Won: Customer PO Date · Other quotes: Created Date';
+}
+function setTradingYear(year){tradingYear=String(year);tradingMonth='all';tradingWeek='all';renderTradingView(tradingEntity);}
 function setTradingMonth(m){
-  tradingMonth=m;
+  tradingMonth=m;tradingWeek='all';
   document.querySelectorAll('.t-mfp[data-tm]').forEach(el=>{const active=el.dataset.tm===m;el.classList.toggle('active',active);if(active){if(m==='all'){el.style.background='var(--brand-dark)';el.style.color='#fff';el.style.borderColor='var(--brand-dark)';}else{el.style.background='var(--brand-primary)';el.style.color='#fff';el.style.borderColor='var(--brand-primary)';}}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
   renderTradingView(tradingEntity);
 }
 function openTradingView(){
-  tradingMonth='all';
+  tradingMonth='all';tradingWeek='all';
   const el=document.getElementById('t-overlay');if(!el)return;
   document.body.appendChild(el);
   el.style.position='fixed';el.style.inset='0';el.style.zIndex='99999';el.style.display='flex';
@@ -3359,8 +3389,10 @@ function renderTradingView(entity){
   if(window.loadCustomerPORecords)window.loadCustomerPORecords();
   closeTradingQuoteFilter();
   entity=entity||'all';
-  if(window.renderTradingExcelReconciliation)window.renderTradingExcelReconciliation(TDEALS,{entity,year:tradingYear,month:tradingMonth});
-  const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth});
+  if(tradingMonth==='all')tradingWeek='all';
+  renderTradingWeekControls();
+  if(window.renderTradingExcelReconciliation)window.renderTradingExcelReconciliation(TDEALS,{entity,year:tradingYear,month:tradingMonth,week:tradingWeek});
+  const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth,week:tradingWeek});
   const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
   const missingAwardCount=kpiDeals.filter(d=>d.status==='Won'&&TradingPerformance.awardValue(d)==null).length;
   document.getElementById('t-source-note').textContent='Reporting period: Customer PO Date for won deals and awarded value; Created Date for non-won quotations. Won deals without a valid Customer PO Date are Undated and excluded from dated periods. Detailed Excel quotations replace older monthly summaries for the same entity, year and reporting month.'+(legacyCount?' Includes '+legacyCount+' historical records for periods without detailed quotations.':'')+(missingAwardCount?' '+missingAwardCount+' quotation(s) marked Won have no awarded amount; excluded from won counts and awarded value, but retained in the register.':'');
@@ -3373,14 +3405,17 @@ function renderTradingView(entity){
   const winRates=md.months.map((_,i)=>{const w=md.won[i],l=md.lost[i];return w+l>0?Math.round((w/(w+l))*100):0;});
   const pillsWrap=document.getElementById('t-month-pills');
   if(pillsWrap)pillsWrap.innerHTML=[`<div class="t-mfp${tradingMonth==='all'?' active':''}" data-tm="all" style="${tradingMonth==='all'?'background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);':''}" onclick="setTradingMonth('all')">All months</div>`].concat(TradingPerformance.monthOrder.map(m=>`<div class="t-mfp${tradingMonth===m?' active':''}" data-tm="${m}" style="${tradingMonth===m?'background:var(--brand-primary);color:#fff;border-color:var(--brand-primary);':''}" onclick="setTradingMonth('${m}')">${m}</div>`)).join('');
-  if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity,{year:tradingYear,month:tradingMonth},kpiDeals);
+  if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity,{year:tradingYear,month:tradingMonth,week:tradingWeek},kpiDeals);
   const clients=computeClients(kpiDeals);const tot=tradingTotals(kpiDeals);
   renderTradingQuotes(kpiDeals);
   const avgDeal=TradingPerformance.tradingKpis(kpiDeals).average/1e6;const topClient=clients.length>0?clients[0].client.split(' ').slice(0,2).join(' '):'—';
   const entityNames={lsb:'Lenog Sdn Bhd (LSB)',lsk:'Lenog Sarawak (LSK)',sp:'SP Pengerang (SP)'};
   const entLabel=entity==='all'?'All entities':(entityNames[entity]||entity);
   const yearLabel=tradingYear==='all'?'All years':tradingYear;
-  const monLabel=(tradingMonth==='all'?'All months':tradingMonth)+' · '+yearLabel;
+  const monLabel=(tradingMonth==='all'?'All months':tradingMonth)+' · '+yearLabel+' · '+tradingWeekLabel(tradingWeek);
+  if(tradingWeek!=='all')document.getElementById('t-source-note').textContent+=' Active period: '+monLabel+'. Fixed calendar-day ranges, not ISO weeks; records without a valid reporting date are excluded.';
+  document.getElementById('t-chart-main').setAttribute('aria-label','Deal performance — '+monLabel);
+  document.getElementById('t-chart-value').setAttribute('aria-label','Trading value — '+monLabel);
   const el=document.getElementById('t-section-label');if(el)el.textContent=entLabel+' — '+monLabel;
   document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">${valuedMonths.size?"RM "+(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Register awarded value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">${valuedMonths.size?"RM "+(avgDeal*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
   document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">${md.value[i]==null?'—':"RM "+(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
@@ -3388,7 +3423,7 @@ function renderTradingView(entity){
   document.getElementById('t-client-table-body').innerHTML=clients.length?clients.map((c,i)=>`<tr><td><span class="t-rank-badge" style="background:${CLIENT_COLORS[i]||'#ccc'};color:${i<3?'#fff':'#03715A'};">${i+1}</span></td><td><div style="font-weight:500;">${c.client}</div></td><td style="font-weight:500;white-space:nowrap;">${valuedClients.has(c.client)?"RM "+(c.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</td><td style="color:var(--brand-primary);font-weight:500;">${c.count}</td><td><div class="t-pct-bar-wrap"><div class="t-pct-track"><div class="t-pct-fill" style="width:${c.pct}%;background:${CLIENT_COLORS[i]||'#ccc'};"></div></div><span style="font-size:11px;font-weight:600;color:var(--brand-dark);width:38px;text-align:right;">${c.pct}%</span></div></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--c-text-tertiary);padding:20px;">No won deals for the selected filter.</td></tr>`;
   // Render month-over-month panel
   const momWrap=document.getElementById('t-mom-wrap');
-  if(momWrap) momWrap.innerHTML=renderMoMPanel(entity,tradingMonth,tradingYear);
+  if(momWrap) momWrap.innerHTML=renderMoMPanel(entity,tradingMonth,tradingYear,tradingWeek);
   renderTradingCharts(md,winRates,tradingMonth);renderClientDonut(clients.filter(c=>valuedClients.has(c.client)));
 }
 function renderTradingCharts(md,winRates,selectedMonth){
@@ -3692,7 +3727,7 @@ function renderTradingQuotes(deals){
   const records=tradingQuoteRecords(deals),total=deals.filter(d=>d.no).length;
   document.getElementById('t-quotes-entity').value=tradingQuoteEntity;
   const hasFilters=tradingQuoteEntity!=='all'||tradingQuoteFilters.size||tradingQuoteSearch.trim();
-  document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes';
+  document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes'+(tradingWeek==='all'?'':' · '+tradingWeekLabel(tradingWeek));
   document.getElementById('t-quotes-clear').style.display=hasFilters?'':'none';
   document.getElementById('t-quotes-scroll-hint').style.display=records.length>10?'':'none';
   const money=v=>v==null?'—':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -3701,7 +3736,7 @@ function renderTradingQuotes(deals){
     <td class="t-quote-client"><div title="${escT(d.client)}">${escT(d.client)}</div><div class="cs" title="${escT(d.title||'')}">${escT(d.title||'')}</div><div class="cs" title="${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
     <td>${escT(d.pic||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.createdDate)}</td><td style="white-space:nowrap;">${fmtTDate(d.dueDate)}</td>
     <td>${escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
-  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${total?'No quotes match these filters. Clear filters to see all quotes.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
+  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
   document.getElementById('t-quotes-scroll').scrollTop=0;
 }
 
@@ -4875,7 +4910,7 @@ function renderKeyAccounts(entity){
 // ── MONTH-OVER-MONTH COMPARISON ───────────────────────────────────
 const MONTH_ORDER=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-function getMoMData(entity, selectedMonth, year='all'){
+function getMoMData(entity, selectedMonth, year='all', week='all'){
   const allD = filteredDeals(entity);
   // Determine current and previous month
   let curM, prevM;
@@ -4889,8 +4924,8 @@ function getMoMData(entity, selectedMonth, year='all'){
     prevM = idx>0 ? MONTH_ORDER[idx-1] : MONTH_ORDER[11];
   }
   const prevYear = year==='all'?'all':String(Number(year)-(curM==='Jan'?1:0));
-  const curD  = TradingPerformance.filterTradingRecords(allD,{year,month:curM});
-  const prevD = TradingPerformance.filterTradingRecords(allD,{year:prevYear,month:prevM});
+  const curD  = TradingPerformance.filterTradingRecords(allD,{year,month:curM,week});
+  const prevD = TradingPerformance.filterTradingRecords(allD,{year:prevYear,month:prevM,week});
   const calc = deals => {
     const won  = deals.filter(TradingPerformance.isConfirmedWon);
     const lost = deals.filter(d=>d.status==='Lost');
@@ -4904,11 +4939,12 @@ function getMoMData(entity, selectedMonth, year='all'){
   const curWonClients  = new Set(curD.filter(TradingPerformance.isConfirmedWon).map(d=>d.client));
   const everWonBefore  = new Set(allD.filter(d=>TradingPerformance.isConfirmedWon(d)&&tradingDealYear(d)!=='Undated'&&(year==='all'?TradingPerformance.tradingMonthOf(d)!==curM:tradingDealYear(d)<Number(year)||(tradingDealYear(d)===Number(year)&&MONTH_ORDER.indexOf(TradingPerformance.tradingMonthOf(d))<MONTH_ORDER.indexOf(curM)))).map(d=>d.client));
   const newClients     = [...curWonClients].filter(cl=>!everWonBefore.has(cl));
-  return {curM, prevM, cur, prev, newClients,curLabel:curM+(year==='all'?' (all years)':' '+year),prevLabel:prevM+(prevYear==='all'?' (all years)':' '+prevYear)};
+  const weekLabel=week==='all'?'':' · '+tradingWeekLabel(week);
+  return {curM, prevM, cur, prev, newClients,curLabel:curM+(year==='all'?' (all years)':' '+year)+weekLabel,prevLabel:prevM+(prevYear==='all'?' (all years)':' '+prevYear)+weekLabel};
 }
 
-function renderMoMPanel(entity, selectedMonth, year='all'){
-  const d = getMoMData(entity, selectedMonth, year);
+function renderMoMPanel(entity, selectedMonth, year='all', week='all'){
+  const d = getMoMData(entity, selectedMonth, year, week);
   const {cur,prev,curLabel:curM,prevLabel:prevM,newClients} = d;
 
   // ── SVG bar chart (4 metric groups) ──────────────────────────────
@@ -4950,7 +4986,7 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
   const wrCard=`<div class="mom-card">
     <div class="mom-card-label">Win rate change</div>
     <div class="mom-card-val" style="color:${col(wrDiff)};">${arrow(wrDiff)} ${Math.abs(wrDiff).toFixed(1)}pp</div>
-    <div class="mom-card-sub">${cur.wr}% this month vs ${prev.wr}% last month</div>
+    <div class="mom-card-sub">${cur.wr}% vs ${prev.wr}% · ${week==='all'?'full month comparison':'same week comparison'}</div>
     <span class="mom-card-badge" style="background:${bg(wrDiff)};color:${col(wrDiff)};">${arrow(wrDiff)} ${wrDiff>=0?'+':''}${wrDiff.toFixed(1)}pp vs ${prevM}</span>
   </div>`;
 
@@ -4958,15 +4994,15 @@ function renderMoMPanel(entity, selectedMonth, year='all'){
   const valCard=`<div class="mom-card">
     <div class="mom-card-label">Won value change</div>
     <div class="mom-card-val" style="color:${col(valDiff)};">${valDiff==null?'—':arrow(valDiff)+' '+fmtVal(valDiff)}</div>
-    <div class="mom-card-sub">${cur.hasAwards?fmtVal(cur.val):'—'} this month vs ${prev.hasAwards?fmtVal(prev.val):'—'}</div>
+    <div class="mom-card-sub">${cur.hasAwards?fmtVal(cur.val):'—'} vs ${prev.hasAwards?fmtVal(prev.val):'—'} · ${week==='all'?'full month comparison':'same week comparison'}</div>
     ${valDiff==null?'':`<span class="mom-card-badge" style="background:${bg(valDiff)};color:${col(valDiff)};">${valDiff>=0?'+':''}${fmtVal(valDiff)} vs ${prevM}</span>`}
   </div>`;
 
   const newCli=newClients.length;
   const newCard=`<div class="mom-card">
-    <div class="mom-card-label">New clients won <span style="font-size:12px;">⭐</span></div>
-    <div class="mom-card-val" style="color:${newCli>0?'#03715A':'#6b7280'};">${newCli>0?'🌟 '+newCli+' new':'— None'}</div>
-    <div class="mom-card-sub">${newCli>0?newClients.slice(0,2).join(', ')+(newClients.length>2?' +'+( newClients.length-2)+' more':''):'No first-time wins this month'}</div>
+    <div class="mom-card-label">New clients won</div>
+    <div class="mom-card-val" style="color:${newCli>0?'#03715A':'#6b7280'};">${newCli>0?newCli+' new':'— None'}</div>
+    <div class="mom-card-sub">${newCli>0?newClients.slice(0,2).join(', ')+(newClients.length>2?' +'+( newClients.length-2)+' more':''):'No first-time wins in this period'}</div>
   </div>`;
 
   return `<div class="mom-panel">

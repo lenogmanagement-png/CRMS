@@ -61,12 +61,18 @@ function businessDate(value){
   }return null;
 }
 function tradingMonthOf(d){const date=reportingDate(d);return date?monthOrder[Number(date.slice(5,7))-1]:d.status==='Won'&&!isLegacyRecord(d)?'Undated':d.month;}
+function inWeek(date,week){
+  if(!week||week==='all')return true;
+  const n=Number(week);
+  return !!date&&Number.isInteger(n)&&n>=1&&n<=5&&Math.ceil(Number(date.slice(8,10))/7)===n;
+}
 function filterTradingRecords(records,filters={}){
   return reportingRecords(records).filter(d=>{
     if(!entityMatches(d,filters.entity))return false;
     if(filters.year&&filters.year!=='all'&&String(tradingDealYear(d))!==String(filters.year))return false;
     const month=filters.month&&filters.month!=='all'?(Number(filters.month)?monthOrder[Number(filters.month)-1]:filters.month):null;
     if(month&&tradingMonthOf(d)!==month)return false;
+    if(!inWeek(reportingDate(d),filters.week))return false;
     if(!filters.from&&!filters.to)return true;
     const date=reportingDate(d);
     if(date)return (!filters.from||date>=filters.from)&&(!filters.to||date<=filters.to);
@@ -78,7 +84,7 @@ function filterTradingRecords(records,filters={}){
   });
 }
 function scopeMargin(state,filters={}){
-  const period=!!(filters.from||filters.to||filters.year&&filters.year!=='all'||filters.month&&filters.month!=='all');
+  const period=!!(filters.from||filters.to||filters.year&&filters.year!=='all'||filters.month&&filters.month!=='all'||filters.week&&filters.week!=='all');
   if(!period&&entityMatches({},filters.entity))return state;
   function scope(view){
     if(!view)return view;
@@ -86,7 +92,7 @@ function scopeMargin(state,filters={}){
     const customers=scopeCustomers.filter(r=>{
       if(!period)return true;
       const date=businessDate(r.data?.createdDate);
-      if(!date)return false;
+      if(!date||!inWeek(date,filters.week))return false;
       return (!filters.from||date>=filters.from)&&(!filters.to||date<=filters.to)&&(!filters.year||filters.year==='all'||date.slice(0,4)===String(filters.year))&&(!filters.month||filters.month==='all'||date.slice(5,7)===String(Number(filters.month)||monthOrder.indexOf(filters.month)+1).padStart(2,'0'));
     }),ids=new Set(customers.map(r=>r.id)),comparison=view.comparison.filter(r=>ids.has(r.customerId)),matchedGroups=view.matchedGroups?.filter(r=>ids.has(r.customerId));
     const eligibleSuppliers=new Set(comparison.flatMap(g=>g.supplierCosts.map(c=>c.supplierId)));

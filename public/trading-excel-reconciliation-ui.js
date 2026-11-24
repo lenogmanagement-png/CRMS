@@ -1,18 +1,19 @@
 (function(){
   'use strict';
-  let crm=[],filters={entity:'all',year:'all',month:'all'},records=null,metadata={},page=1,search='',status='all',busy=false,error='',revision=0;
+  let crm=[],filters={entity:'all',year:'all',month:'all',week:'all'},records=null,metadata={},page=1,search='',status='all',busy=false,error='',revision=0;
   const pageSize=25;
   const el=id=>document.getElementById('tex-'+id);
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money=value=>Number.isFinite(value)?'RM '+value.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
   const entityName=value=>value&&value!=='all'?String(value).toUpperCase():'All entities';
+  const weekLabel=value=>{const ranges={'1':'1–7','2':'8–14','3':'15–21','4':'22–28','5':'29–end'};return ranges[value]?'Week '+value+' ('+ranges[value]+')':'All weeks';};
   function init(){
     const host=document.getElementById('trading-excel-reconciliation');
     if(!host||el('file'))return;
     host.innerHTML='<div class="ph2"><span class="pt2">Excel awarded reconciliation</span><span class="tex-badge">Read-only comparison</span></div><div class="tex-body">'+
       '<p class="tex-intro">Check an RFQ Awarded workbook against the retained CRM register. This comparison does not import or save anything. The selected workbook is retained only until page reload. To import, use the existing Upload RFQ Awarded controls below.</p>'+
       '<div class="tex-tools"><label for="tex-file">Compare RFQ Awarded workbook<input type="file" id="tex-file" accept=".xlsx,.xls"></label><label for="tex-entity">Workbook assumed entity<select class="reg-sel" id="tex-entity"><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label><button type="button" class="ten-act-btn" id="tex-clear" disabled>Clear comparison</button></div>'+
-      '<p class="tex-note">Workbooks without an Entity column use the assumed entity above; explicit workbook entities are preserved. The dashboard entity, year and month filters also apply here. Awards use Customer PO Date and confirmed awarded amounts, not quotation values. CRM-only quotations remain in the register.</p>'+
+      '<p class="tex-note">Workbooks without an Entity column use the assumed entity above; explicit workbook entities are preserved. The dashboard entity, year, month and fixed week filters also apply here. Awards use Customer PO Date and confirmed awarded amounts, not quotation values. CRM-only quotations remain in the register.</p>'+
       '<div class="tex-meta" id="tex-meta"></div><div id="tex-message" class="tex-message" role="status" aria-live="polite"></div><div id="tex-results" hidden><div class="tex-warning" id="tex-undated" role="status" hidden></div>'+
       '<div class="tex-summary"><table class="t-client-table" aria-label="Awarded reconciliation totals"><thead><tr><th>Source / delta</th><th>Confirmed awards</th><th>Awarded value (RM)</th></tr></thead><tbody id="tex-totals"></tbody></table></div>'+
       '<p class="tex-note">Delta is CRM minus Excel. A zero net delta does not necessarily mean every quotation matches; review the explanations below. Each side shows its original entity, Customer PO Date and awarded amount, including records outside the selected period when needed to explain a mismatch.</p>'+
@@ -67,7 +68,7 @@
     if(!el('message'))return;
     el('clear').disabled=!records&&!error&&!busy;
     el('entity').disabled=busy;
-    el('meta').textContent=(metadata.filename?'Workbook: '+metadata.filename+' · Assumed entity: '+entityName(metadata.entity)+ ' · ':'')+'Dashboard scope: '+entityName(filters.entity)+' · '+(filters.year==='all'||!filters.year?'All years':filters.year)+' · '+(filters.month==='all'||!filters.month?'All months':filters.month);
+    el('meta').textContent=(metadata.filename?'Workbook: '+metadata.filename+' · Assumed entity: '+entityName(metadata.entity)+ ' · ':'')+'Dashboard scope: '+entityName(filters.entity)+' · '+(filters.year==='all'||!filters.year?'All years':filters.year)+' · '+(filters.month==='all'||!filters.month?'All months':filters.month)+' · '+weekLabel(filters.week);
     el('results').hidden=true;
     const message=el('message');message.hidden=false;message.dataset.tone=error?'error':'';
     message.classList.toggle('tex-loading',busy);
