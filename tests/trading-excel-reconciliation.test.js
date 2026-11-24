@@ -12,6 +12,12 @@ test('matched totals and comparisons never mutate source data',()=>{
   assert.deepEqual(compare(excel,crm,scope),r);
   assert.equal(JSON.stringify([excel,crm]),before);
 });
+test('revision numbers match their original with an explanation',()=>{
+ const r=compare([row({no:'Q1_R1',awardedAmount:125})],[row()],scope);
+ assert.equal(r.rows.length,1);
+ assert.ok(r.rows[0].reasons.includes('Quotation revision differs (same original quotation)'));
+ assert.equal(r.difference.value,-25);
+});
 test('retained, missing and changed quotations explain all monetary differences',()=>{
  const r=compare([row(),row({no:'Q2',awardedAmount:10})],[row({awardedAmount:120}),row({no:'Q3',awardedAmount:50})],scope);
  assert.equal(r.difference.value,60);

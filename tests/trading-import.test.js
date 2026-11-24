@@ -52,6 +52,38 @@ test('both upload orders retain awards and do not add duplicate quotes', () => {
     assert.equal(data[0].rfxSource,'rfx.xlsx');assert.equal(data[0].rfqSource,'rfq.xlsx');
   }
 });
+test('revisions replace originals, retain stable identity and cannot be downgraded',()=>{
+ const award=(no,value)=>parse('rfq',[quote({'Quote No.':no,'Quotation Amount':value,'Awarded Amount':value,'Customer PO Date':'28/09/2026'})]).records;
+ const original=mergeTradingRecords([],award('QT-1',100)).next;
+ const revised=mergeTradingRecords(original,award('QT-1_R1',150));
+ assert.equal(revised.added,0);assert.equal(revised.updated,1);
+ assert.equal(revised.next.length,1);assert.equal(revised.next[0].awardedAmount,150);
+ assert.equal(revised.next[0].no,'QT-1_R1');assert.equal(revised.next[0].id,original[0].id);
+ const r10=mergeTradingRecords(revised.next,award('QT-1_R10',200));
+ const old=mergeTradingRecords(r10.next,[...award('QT-1',100),...award('QT-1_R2',175)]);
+ assert.equal(old.skippedOlder,2);assert.equal(old.next.length,1);
+ assert.equal(old.next[0].awardedAmount,200);assert.equal(old.next[0].no,'QT-1_R10');
+ assert.equal(mergeTradingRecords(old.next,award('QT-1_R10',210)).next[0].awardedAmount,210);
+});
+test('revision order in one workbook is irrelevant and touched old families consolidate',()=>{
+ const award=(no,value)=>parse('rfq',[quote({'Quote No.':no,'Quotation Amount':value,'Awarded Amount':value})]).records[0];
+ for(const incoming of [[award('QT-1',100),award('QT-1_R1',150)],[award('QT-1_R1',150),award('QT-1',100)]]){
+  const result=mergeTradingRecords([],incoming);
+  assert.equal(result.next.length,1);assert.equal(result.next[0].awardedAmount,150);
+ }
+ const previous=[award('QT-1_R1',150),award('OTHER',20),award('QT-1',100)],before=JSON.stringify(previous);
+ const result=mergeTradingRecords(previous,[award('QT-1_R2',175)]);
+ assert.equal(result.superseded,1);assert.equal(result.next.length,2);
+ assert.equal(result.next[0].awardedAmount,175);assert.equal(result.next[1].no,'OTHER');
+ assert.equal(JSON.stringify(previous),before);
+});
+test('revision suffix variants match without stripping quote prefixes',()=>{
+ for(const no of [' qt-1_r1 ','QT-1-R1','QT-1 R1']){
+  const r=mergeTradingRecords([{no:'QT-1',id:'stable',entity:'lsb'}],[{no,entity:'lsb'}]);
+  assert.equal(r.next.length,1);assert.equal(r.next[0].id,'stable');
+ }
+ assert.equal(mergeTradingRecords([{no:'QT-1'}],[{no:'VO-QT-1_R1'}]).next.length,2);
+});
 test('amount-less RFx refresh preserves an existing optional value', () => {
   const old={id:'stable',no:'QT-1',entity:'lsk',value:0.01234567};
   const result=mergeTradingRecords([old],parse('rfx',[quote()]).records);

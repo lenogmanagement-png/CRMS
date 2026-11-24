@@ -4,7 +4,7 @@
 })(typeof window==='undefined'?globalThis:window,function(m){
   'use strict';
   const quoteKey=r=>String(r.no||r.quoteNo||'').normalize('NFKC').trim().toUpperCase();
-  const key=r=>JSON.stringify([String(r.entity||''),quoteKey(r)]);
+  const key=r=>JSON.stringify([String(r.entity||''),m.quoteIdentity(quoteKey(r)).base]);
   const minor=r=>Math.round(m.tradingAwardValue(r)*1e6*100);
   const count=rows=>rows.filter(m.isConfirmedWon).length;
   const sum=rows=>rows.filter(m.isConfirmedWon).reduce((total,r)=>total+minor(r),0);
@@ -37,6 +37,7 @@
       if(g.excel.length>1)reasons.push('Duplicate Quote No. within workbook entity');
       if(g.crm.length>1)reasons.push('Duplicate Quote No. within CRM entity');
       if(g.excel.length&&g.crm.length){
+        if(g.excel.map(quoteKey).sort().join('|')!==g.crm.map(quoteKey).sort().join('|'))reasons.push('Quotation revision differs (same original quotation)');
         if(g.excel.map(date).sort().join('|')!==g.crm.map(date).sort().join('|'))reasons.push('Customer PO Date differs');
         if(g.excel.map(r=>r.status).sort().join('|')!==g.crm.map(r=>r.status).sort().join('|'))reasons.push('Quotation status differs');
         if(sum(g.excel)!==sum(g.crm))reasons.push('Awarded amount differs');

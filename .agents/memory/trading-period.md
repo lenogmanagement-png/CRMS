@@ -14,6 +14,12 @@ RFQ uploads update existing quotation line items and add new ones; absent quotat
 
 **How to apply:** Do not remove prior awards merely because a newer workbook omits them.
 
+An R1 suffix means a revision of the existing quote, not another deal; a revision replaces the original.
+
+**Why:** The user explicitly explained that revised quotes should be treated as replacements.
+
+**How to apply:** Match trailing revision suffixes to the original quotation, retain the highest numeric revision when older files are uploaded, and never add revision values together.
+
 Only confirmed awarded records count as won deals; a quotation marked Won solely because it has a PO date must not count without an awarded amount. Keep it in the quotation register.
 
 **Why:** The user approved excluding the extra RFx-only quotation that inflated November's count from 13 to 14 without affecting value.

@@ -3,6 +3,11 @@
 function reportingDate(d){return businessDate(d.status==='Won'&&!isLegacyRecord(d)?d.poDate:d.createdDate);}
 function tradingDealYear(d){const date=reportingDate(d);if(!date&&d.status==='Won'&&!isLegacyRecord(d))return 'Undated';const year=Number(date?date.slice(0,4):d.year);return Number.isInteger(year)&&year>=1000&&year<=9999?year:2026;}
 function tradingDealsForYear(deals,year){return year==='all'?deals:deals.filter(d=>String(tradingDealYear(d))===String(year));}
+function quoteIdentity(value){
+  const normalized=String(value||'').normalize('NFKC').trim().toUpperCase();
+  const match=normalized.match(/(?:[_\-\s]+R)(\d+)$/);
+  return {base:match?normalized.slice(0,match.index):normalized,revision:match?Number(match[1]):0};
+}
 const entityMatches=(row,entity)=>!entity||entity==='all'||row.entity===entity;
 const norm=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase();
 const placeholder=value=>['','TBC','IN PROGRESS','PENDING','N/A','NA','NONE','-'].includes(norm(value));
@@ -159,5 +164,5 @@ function reconcileTrading(records,margin,estimated=true){
   };
 }
 
-return {isConfirmedWon,reportingRecords,isLegacyRecord,tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
+return {quoteIdentity,isConfirmedWon,reportingRecords,isLegacyRecord,tradingKpis,tradingMonthOf,businessDate,entityMatches,norm,placeholder,poRefs,awardValue,filterTradingRecords,scopeMargin,reconcileTrading,tradingDealYear,tradingDealsForYear,tradingAwardValue,computeMonthly,computeClients,tradingTotals,monthOrder};
 });

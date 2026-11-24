@@ -3421,7 +3421,7 @@ const TRADING_HEADERS=['Quote No.','Type','Categories','Brands','Customer PO','R
 const MON_ABBR=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const RFQ_HEADERS=['Job No.','Quote No.','Type','Categories','Brands','Customer PO','RFQ Title','Client','Created Date','Due Date','Quotation Amount','Customer PO Date','Awarded Amount','PIC'];
 const normHdr=h=>String(h==null?'':h).toLowerCase().replace(/[^a-z0-9]/g,'');
-const quoteKey=q=>String(q||'').trim().toUpperCase();
+const quoteKey=q=>TradingPerformance.quoteIdentity(q).base;
 const escT=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Excel cell → "YYYY-MM-DD" (accepts date serials, DD/MM/YYYY, YYYY-MM-DD, "30 Sep 2026")
 function tradingDate(v){
@@ -3481,25 +3481,35 @@ function parseTradingRows(rows,kind,entity,filename,uploadedAt){
   return {records,bad};
 }
 function mergeTradingRecords(existing,records){
-  const next=existing.map(d=>({...d})),index=new Map();let added=0,updated=0;
-  next.forEach((d,i)=>{if(d.no&&!index.has(quoteKey(d.no)))index.set(quoteKey(d.no),i);});
+  const next=existing.map(d=>({...d}));let added=0,updated=0,skippedOlder=0,superseded=0;
   records.forEach(rec=>{
-    const key=quoteKey(rec.no),i=index.get(key);
-    if(i===undefined){
+    const key=quoteKey(rec.no),matches=next.map((d,i)=>({d,i})).filter(({d})=>d.no&&quoteKey(d.no)===key);
+    // Consolidate only the quotation family touched by this upload. Never sum
+    // revision amounts, and never replace a higher revision with an older file.
+    matches.sort((a,b)=>TradingPerformance.quoteIdentity(a.d.no).revision-TradingPerformance.quoteIdentity(b.d.no).revision);
+    if(!matches.length){
       const fresh={value:0,...rec};delete fresh.entityExplicit;
-      index.set(key,next.length);next.push(fresh);added++;
+      next.push(fresh);added++;
     }else{
-      const old=next[i],merged={...old,...rec,id:old.id||rec.id};
+      const first=matches.reduce((a,b)=>a.i<b.i?a:b),old=Object.assign({},...matches.map(m=>m.d),{id:first.d.id||matches[matches.length-1].d.id});
+      const indices=new Set(matches.map(m=>m.i));
+      for(let j=next.length-1;j>=0;j--)if(indices.has(j)&&j!==first.i)next.splice(j,1);
+      // first.i is the earliest index and remains stable after removal.
+      superseded+=matches.length-1;
+      if(TradingPerformance.quoteIdentity(rec.no).revision<TradingPerformance.quoteIdentity(old.no).revision){
+        next[first.i]=old;skippedOlder++;return;
+      }
+      const merged={...old,...rec,id:old.id||rec.id};
       if(!rec.entityExplicit)merged.entity=old.entity||rec.entity;
       // RFx refreshes must never erase an award supplied by the RFQ workbook.
       if(rec.rfqSource==null&&old.awardedAmount!=null){
         merged.status='Won';merged.value=old.awardedAmount/1e6;
         merged.poDate=rec.poDate||old.poDate;merged.customerPo=rec.customerPo||old.customerPo;
       }
-      delete merged.entityExplicit;next[i]=merged;updated++;
+      delete merged.entityExplicit;next[first.i]=merged;updated++;
     }
   });
-  return {next,added,updated};
+  return {next,added,updated,skippedOlder,superseded};
 }
 function downloadTradingTemplate(kind='rfx'){
   const headers=kind==='rfq'?RFQ_HEADERS:TRADING_HEADERS;
@@ -3525,7 +3535,7 @@ function handleTradingUpload(file,kind='rfx'){
       const result=mergeTradingRecords(TDEALS,parsed.records);
       TDEALS=result.next;saveTrading();refreshTradingKpi();renderDashboard();tradingMonth='all';renderTradingView(tradingEntity);
       if(kind==='rfq'&&window.setTradingExcelComparison)window.setTradingExcelComparison(parsed.records,{filename:file.name,entity,bad:parsed.bad,uploadedAt:parsed.records[0]?.rfqUploadedAt});
-      showUploadStatus('ok',file.name+' — '+result.added+' added · '+result.updated+' updated. '+TradingPerformance.reportingRecords(TDEALS).length+' records in the report.'+(parsed.bad.length?' '+parsed.bad.length+' invalid row(s) skipped: '+parsed.bad.join(', '):''),kind);
+      showUploadStatus('ok',file.name+' — '+result.added+' added · '+result.updated+' updated.'+(result.skippedOlder?' '+result.skippedOlder+' older revision(s) ignored.':'')+(result.superseded?' '+result.superseded+' superseded record(s) consolidated.':'')+' '+TradingPerformance.reportingRecords(TDEALS).length+' records in the report.'+(parsed.bad.length?' '+parsed.bad.length+' invalid row(s) skipped: '+parsed.bad.join(', '):''),kind);
     }catch(err){showUploadStatus('err','Error reading file: '+err.message,kind);}
   };
   reader.readAsArrayBuffer(file);
