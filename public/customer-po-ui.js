@@ -116,7 +116,7 @@
     const entity=el('t-po-list-entity').value,query=normalize(el('t-po-search').value);
     const visible=storedRecords.filter(r=>(entity==='all'||r.entity===entity)&&(!query||normalize([r.data.customerPo,r.data.jobNo,r.data.quoteNo,r.data.client].join(' ')).includes(query)));
     el('t-po-count').textContent=visible.length+' of '+storedRecords.length+' stored observations · values not included in trading totals';
-    el('t-po-records').innerHTML=visible.length?visible.map(r=>`<tr><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="7">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
+    el('t-po-records').innerHTML=visible.length?visible.map((r,index)=>`<tr><td>${index+1}</td><td>${esc(r.entity.toUpperCase())}</td><td>${esc(r.data.customerPo)}</td><td>${esc(r.data.jobNo||'—')}</td><td>${esc(r.data.quoteNo||'—')}</td><td>${esc(r.data.client)}</td><td>${money(r.proposedValueMinor)}</td><td>Unconfirmed · amount scope unconfirmed</td></tr>`).join(''):'<tr><td colspan="8">'+(query?'No Customer PO records match the selected filters.':'No Customer PO records for this entity.')+'</td></tr>';
   }
   window.loadCustomerPORecords=async function(){
     if(loading||!window.lenogCanView?.('trading_performance'))return;

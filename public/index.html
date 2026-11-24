@@ -1687,12 +1687,12 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="panel" id="t-po-directory" style="margin-top:16px;">
       <div class="ph2"><span class="pt2">Customer PO records</span><label>Entity <select class="reg-sel" id="t-po-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
       <div class="spo-tools"><label for="t-po-search">Search <input class="reg-inp" type="search" id="t-po-search" placeholder="Customer PO, job, quote or client"></label><button class="ten-act-btn" id="t-po-refresh">Refresh</button><span id="t-po-count" class="cpo-note" role="status" aria-live="polite">Open Trading Performance to load Customer PO records.</span></div>
-      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th scope="col">No.</th><th>Entity</th><th>Customer PO</th><th>Job No.</th><th>Quote No.</th><th>Client</th><th>Proposed PO value</th><th>Verification</th></tr></thead><tbody id="t-po-records"></tbody></table></div>
     </div>
     <div class="panel" id="t-spo-directory" style="margin-top:16px;">
       <div class="ph2"><span class="pt2">Supplier PO records</span><label>Entity <select class="reg-sel" id="t-spo-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
       <div class="spo-tools"><label for="t-spo-search">Search <input class="reg-inp" type="search" id="t-spo-search" placeholder="PO, supplier, customer, reference or currency"></label><button class="ten-act-btn" id="t-spo-refresh">Refresh</button><span id="t-spo-count" class="cpo-note" role="status" aria-live="polite">Loading Supplier PO records…</span></div>
-      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th scope="col">No.</th><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
     </div>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
@@ -3782,7 +3782,7 @@ function renderTradingQuotes(deals){
     window.addEventListener('resize',()=>closeTradingQuoteFilter());
     tradingQuoteEventsInstalled=true;
   }
-  document.getElementById('t-quotes-head').innerHTML=TRADING_QUOTE_COLUMNS.map(column=>{
+  document.getElementById('t-quotes-head').innerHTML='<th scope="col">No.</th>'+TRADING_QUOTE_COLUMNS.map(column=>{
     const sorted=tradingQuoteSort.key===column.key;
     const heading=column.date?`<button class="t-quote-sort" onclick="sortTradingQuotes('${column.key}')" title="Sort ${column.label} date" aria-label="Sort ${column.label} date">${column.label} <span aria-hidden="true">${sorted?(tradingQuoteSort.direction==='asc'?'↑':'↓'):'↕'}</span></button>`:escT(column.label);
     return `<th ${column.date?'aria-sort="'+(sorted?(tradingQuoteSort.direction==='asc'?'ascending':'descending'):'none')+'"':''}><div class="t-quote-heading">${heading}<button class="t-quote-filter-button${tradingQuoteFilters.has(column.key)?' active':''}" id="t-quote-filter-${column.key}" onclick="openTradingQuoteFilter('${column.key}',this)" aria-label="Filter ${column.label}" aria-haspopup="dialog" aria-expanded="false"><i class="ti ti-filter" aria-hidden="true"></i></button></div></th>`;
@@ -3804,12 +3804,12 @@ function renderTradingQuotes(deals){
   document.getElementById('t-quotes-clear').style.display=hasFilters||drilldown?'':'none';
   document.getElementById('t-quotes-scroll-hint').style.display=records.length>10?'':'none';
   const money=v=>v==null?'—':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
-  body.innerHTML=records.length?records.map(d=>`<tr>
+  body.innerHTML=records.length?records.map((d,index)=>`<tr><td>${index+1}</td>
     <td style="white-space:nowrap;font-weight:600;">${escT(d.no)}</td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
     <td class="t-quote-client"><div title="${escT(d.client)}">${escT(d.client)}</div><div class="cs" title="${escT(d.title||'')}">${escT(d.title||'')}</div><div class="cs" title="${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
     <td>${escT(d.pic||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.createdDate)}</td><td style="white-space:nowrap;">${fmtTDate(d.dueDate)}</td>
     <td>${d.status==='Lost'?'':escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${d.status==='Lost'?'':fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
-  </tr>`).join(''):`<tr><td colspan="12" style="text-align:center;padding:20px;">${drilldown?(total?'No quotes match these table filters. Clear filters to show all quotes.':listDeals.length?'Counted historical records have no Quote No. and cannot be displayed as imported quotes. See the counted-record limitation above.':'No '+(tradingQuoteDrilldown.status==='Won'?'confirmed won':'lost')+' quotes in this reporting month and scope. Clear filters to show all quotes.'):total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
+  </tr>`).join(''):`<tr><td colspan="13" style="text-align:center;padding:20px;">${drilldown?(total?'No quotes match these table filters. Clear filters to show all quotes.':listDeals.length?'Counted historical records have no Quote No. and cannot be displayed as imported quotes. See the counted-record limitation above.':'No '+(tradingQuoteDrilldown.status==='Won'?'confirmed won':'lost')+' quotes in this reporting month and scope. Clear filters to show all quotes.'):total?'No quotes match these filters. Clear filters to see all quotes.':tradingWeek!=='all'?'No quotes in this fixed week. Choose another week or All weeks.':'Upload an RFx or RFQ workbook to see quote details.'}</td></tr>`;
   document.getElementById('t-quotes-scroll').scrollTop=0;
 }
 
