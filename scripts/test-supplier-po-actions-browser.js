@@ -30,7 +30,7 @@ const m=require('../public/supplier-po-performance-model');
    await ctx.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base);await page.locator('[data-v="supplier-po-performance"]').click();
-   await page.waitForFunction(()=>document.querySelectorAll('#spp-records [data-po-details]').length===42);
+   await page.waitForFunction(()=>document.querySelectorAll('#spp-records [data-po-details]').length===10);
    const all=m.records(db.prepare('SELECT * FROM po_monitoring_records').all().map(r=>({...r,data:JSON.parse(r.data_json)})),today).records;
    for(const entity of ['all','lsb','lsk','sp']){
      await page.locator('#spp-entity').selectOption(entity);
@@ -38,8 +38,13 @@ const m=require('../public/supplier-po-performance-model');
      for(const selection of ['age:1-7','age:8-14','age:15-30','age:31+','upcoming:7','upcoming:14']){
        const expected=rows.filter(r=>m.actionMatches(r,selection,today)).map(r=>r.id).sort();
        await page.locator('[data-action="'+selection+'"]').click();
-       const actual=await page.locator('#spp-records [data-po-details]').evaluateAll(nodes=>nodes.map(n=>n.dataset.poDetails).sort());
-       assert.deepEqual(actual,expected,entity+' '+selection);
+       const actual=[];
+       for(;;){
+         actual.push(...await page.locator('#spp-records [data-po-details]').evaluateAll(nodes=>nodes.map(n=>n.dataset.poDetails)));
+         if(await page.locator('#spp-next').isDisabled())break;
+         await page.locator('#spp-next').click();
+       }
+       assert.deepEqual(actual.sort(),expected,entity+' '+selection);
      }
      await page.locator('#spp-clear-drilldown').click();
    }
