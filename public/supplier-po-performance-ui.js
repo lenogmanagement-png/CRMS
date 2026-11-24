@@ -34,9 +34,17 @@
     el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown,v.cancelled],label=p.pic+': '+p.rows.length+' POs; '+m.chartStates.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
     page=Math.min(page,Math.max(0,Math.ceil(tableRows.length/10)-1));const visible=tableRows.slice(page*10,page*10+10);
     el('count').textContent='('+tableRows.length+')';
-    el('records').innerHTML=visible.length?visible.map((r,index)=>'<tr><td>'+(page*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span>'+(r.needsReview?'<br><span class="spp-badge">Review required</span><br><small>'+r.reviewFlags.map(f=>esc(f.message)).join('<br>')+'</small>':'')+'<br><button class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(m.delivered(r.deliveryState)?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(m.delivered(r.deliveryState)?'Delivered':r.deliveryState)+'</span>'+deliveryDetails(r)+(canEdit()&&!r.ambiguous?'<br><button class="ten-act-btn" data-delivery-edit="'+esc(r.id)+'">Edit delivery status</button>':'')+'</td><td>'+(r.overdue?'<span class="spp-badge overdue">Yes</span>':r.overdue==null?'Unknown':'No')+'</td></tr>').join(''):'<tr><td colspan="9">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
+    el('records').innerHTML=visible.length?visible.map((r,index)=>'<tr><td>'+(page*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span>'+(r.needsReview?'<br><span class="spp-badge">Review required</span><br><small>'+r.reviewFlags.map(f=>esc(f.message)).join('<br>')+'</small>':'')+'<br><button class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(m.delivered(r.deliveryState)?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(m.delivered(r.deliveryState)?'Delivered':r.deliveryState)+'</span>'+deliveryDetails(r)+(canEdit()&&!r.ambiguous?'<br><button class="ten-act-btn" data-delivery-edit="'+esc(r.id)+'">Edit delivery status</button>':'')+'</td><td class="spp-overdue-cell">'+(r.overdue?'<span class="spp-badge overdue">Yes</span>':r.overdue==null?'Unknown':'No')+'</td>'+remarksCell(r)+'</tr>').join(''):'<tr><td colspan="10">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('page-label').textContent=tableRows.length?(page*10+1)+'–'+(page*10+visible.length)+' of '+tableRows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*10>=tableRows.length;
     renderFollowUps(rows);
+  }
+  function remarksCell(r){
+    const notes=r.managementNotes||[],latest=notes[notes.length-1];
+    const action=latest||!canEdit()?'View remarks':'Add remark';
+    return '<td class="spp-remarks" data-po-remarks-cell="'+esc(r.id)+'">'+
+      (latest?'<span class="spp-remark-preview">'+esc(latest.note)+'</span><small class="spp-remark-meta">'+esc(latest.updatedName||latest.updatedBy)+' · '+esc(latest.updatedAt)+'</small>':'<span class="spp-sub">No remarks yet.</span>')+
+      '<small class="spp-remark-meta">'+notes.length+' remark'+(notes.length===1?'':'s')+' in history</small>'+
+      '<button type="button" class="ten-act-btn" data-po-remarks="'+esc(r.id)+'" aria-label="'+action+' for '+esc(r.supplierPo)+' · '+esc(r.entity.toUpperCase())+' ('+notes.length+' in history)">'+action+'</button></td>';
   }
   function renderFollowUps(rows){
     const all=data?m.followUpRows(rows,data.asOf):[];
@@ -44,10 +52,10 @@
     const visible=all.slice(followUpPage*10,followUpPage*10+10);
     el('followup-count').textContent='('+all.length+')';
     el('followup-records').innerHTML=visible.length?visible.map((r,index)=>{
-      const info=m.actionInfo(r,data.asOf),latest=(r.managementNotes||[]).slice(-1)[0];
+      const info=m.actionInfo(r,data.asOf);
       const urgency=info.overdueDays>0?info.overdueDays+' days overdue':info.dueInDays===0?'Due today':info.dueInDays>0?'Due in '+info.dueInDays+' days':'Delivery timing unknown';
       const follow=info.followUpDays==null?'':info.followUpDays<0?Math.abs(info.followUpDays)+' days overdue':info.followUpDays===0?'Due today':'In '+info.followUpDays+' days';
-      return '<tr><td>'+(followUpPage*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b> · '+esc(r.entity.toUpperCase())+'<br>'+esc(r.supplier)+'<br><button type="button" class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.pic)+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+'<br><span class="spp-badge'+(info.overdueDays>0?' overdue':'')+'">'+esc(urgency)+'</span><br><small>'+esc(r.deliveryState)+'</small></td><td>'+esc(r.nextFollowUpDate||'Not scheduled')+(follow?'<br><small>'+esc(follow)+'</small>':'')+'</td><td class="spp-latest-note">'+(latest?esc(latest.note)+'<br><small>'+esc(latest.updatedName||latest.updatedBy)+' · '+esc(latest.updatedAt)+'</small>':'<span class="spp-sub">No management notes yet.</span>')+'</td></tr>';
+      return '<tr><td>'+(followUpPage*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b> · '+esc(r.entity.toUpperCase())+'<br>'+esc(r.supplier)+'<br><button type="button" class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.pic)+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+'<br><span class="spp-badge'+(info.overdueDays>0?' overdue':'')+'">'+esc(urgency)+'</span><br><small>'+esc(r.deliveryState)+'</small></td><td>'+esc(r.nextFollowUpDate||'Not scheduled')+(follow?'<br><small>'+esc(follow)+'</small>':'')+'</td>'+remarksCell(r)+'</tr>';
     }).join(''):'<tr><td colspan="6">'+(data?'No actionable POs within the current filters and search. Delivered and Cancelled POs are excluded.':'Follow-up data unavailable. Use Refresh data to retry.')+'</td></tr>';
     el('followup-page-label').textContent=all.length?(followUpPage*10+1)+'–'+(followUpPage*10+visible.length)+' of '+all.length:'0 records';
     el('followup-prev').disabled=followUpPage===0;el('followup-next').disabled=(followUpPage+1)*10>=all.length;
@@ -76,8 +84,8 @@
   }
   function deliveryFields(){const state=el('delivery-state').value;el('actual-wrap').hidden=state!=='Delivered';el('delivery-actual').required=state==='Delivered';el('partial-fields').hidden=state!=='Partially Delivered';}
   function openDetails(event){
-    const button=event.target.closest('[data-delivery-edit],[data-po-details]');if(!button||!canView()||savingDelivery||savingNote||savingFollowUp)return;
-    editing=data.records.find(r=>r.id===(button.dataset.deliveryEdit||button.dataset.poDetails));if(!editing)return;
+    const button=event.target.closest('[data-delivery-edit],[data-po-details],[data-po-remarks]');if(!button||!canView()||savingDelivery||savingNote||savingFollowUp)return;
+    editing=data.records.find(r=>r.id===(button.dataset.deliveryEdit||button.dataset.poDetails||button.dataset.poRemarks));if(!editing)return;
     followUpEditing={...editing};el('followup-date').value=editing.nextFollowUpDate||'';el('followup-status').textContent='';el('followup-status').classList.remove('spp-error');
     el('followup-form').hidden=!canEdit();el('followup-readonly').hidden=canEdit();el('followup-readonly').textContent='Next follow-up: '+(editing.nextFollowUpDate||'Not scheduled')+' · View only';
     el('delivery-po').textContent=editing.supplierPo+' · '+editing.entity.toUpperCase();
@@ -87,6 +95,7 @@
     el('delivery-error').textContent='';el('note-status').textContent='';el('note-text').value='';noteRequest=null;
     el('note-form').hidden=!canEdit();el('delivery-fields').disabled=!canEdit();el('delivery-save').hidden=!canEdit();
     renderManagementNotes();deliveryFields();dialogLock();el('delivery-dialog').showModal();
+    if(button.hasAttribute('data-po-remarks'))el(canEdit()?'note-text':'notes-history').focus();
   }
   el('records').addEventListener('click',openDetails);el('followup-records').addEventListener('click',openDetails);
   el('delivery-state').addEventListener('change',deliveryFields);
@@ -107,7 +116,7 @@
     const entries=(data?.records.find(r=>r.id===editing.id)?.managementNotes||[]).slice().reverse();
     const entry=n=>'<article class="spp-note-entry"><small>'+esc(n.supplierPo)+' · '+esc(n.updatedName||n.updatedBy)+' ('+esc(n.updatedBy)+')<br><time datetime="'+esc(n.updatedAt)+'">'+esc(n.updatedAt.replace('T',' ').replace('Z',' UTC'))+'</time></small><p>'+esc(n.note)+'</p></article>';
     const olderOpen=!!el('notes-history').querySelector('details[open]');
-    el('notes-history').innerHTML=entries.length?entry(entries[0])+(entries.length>1?'<details'+(olderOpen?' open':'')+'><summary>View older notes ('+(entries.length-1)+')</summary>'+entries.slice(1).map(entry).join('')+'</details>':''):'<p class="spp-sub">No management notes yet.</p>';
+    el('notes-history').innerHTML=entries.length?entry(entries[0])+(entries.length>1?'<details'+(olderOpen?' open':'')+'><summary>View older remarks ('+(entries.length-1)+')</summary>'+entries.slice(1).map(entry).join('')+'</details>':''):'<p class="spp-sub">No remarks yet.</p>';
   }
   el('note-form').addEventListener('submit',async event=>{
     event.preventDefault();if(!editing||!canEdit()||savingNote||savingDelivery||savingFollowUp)return;

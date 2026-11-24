@@ -13,3 +13,9 @@ Follow-up scheduling is a human action, separate from imported delivery dates.
 **Why:** A new monitoring workbook must not erase a procurement follow-up commitment.
 
 **How to apply:** Retain saved follow-up dates during imports; only an explicit user edit or clear should change them.
+
+Supplier PO Records and the PIC follow-up list share remarks for the same monitoring PO. Remarks must remain after new Excel uploads.
+
+**Why:** The user requested persistent line-item remarks in both tables; they are two views of the same PO, not independent records.
+
+**How to apply:** Keep a single remark history per monitoring record, retain it when imported fields change, and do not copy it to a different entity or a genuinely new PO.

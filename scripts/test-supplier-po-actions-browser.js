@@ -79,6 +79,28 @@ const m=require('../public/supplier-po-performance-model');
    await page.waitForFunction(()=>document.getElementById('spp-followup-status').textContent==='Follow-up date cleared.');
    await page.locator('#spp-delivery-cancel').click();
    assert.match(await page.locator('#spp-followup-records').textContent(),/Supplier confirmed shipment/);
+   await page.locator('#spp-search').fill('PO-6');
+   for(const body of ['records','followup-records']){
+     assert.match(await page.locator('#spp-'+body+' [data-po-remarks-cell="lsb-6"]').textContent(),/Supplier confirmed shipment/);
+   }
+   await page.locator('#spp-records [data-po-remarks="lsb-6"]').click();
+   assert.equal(await page.locator('#spp-note-text').evaluate(e=>e===document.activeElement),true);
+   const remark='Updated remark <script>window.remarksInjected=true</script>';
+   await page.locator('#spp-note-text').fill(remark);
+   await page.locator('#spp-note-save').click();
+   await page.waitForFunction(()=>document.getElementById('spp-note-status').textContent==='Management note saved.');
+   await page.locator('#spp-delivery-cancel').click();
+   for(const body of ['records','followup-records']){
+     assert.equal(await page.locator('#spp-'+body+' [data-po-remarks-cell="lsb-6"] .spp-remark-preview').textContent(),remark);
+   }
+   assert.equal(await page.evaluate(()=>window.remarksInjected),undefined);
+   await page.reload();await page.locator('[data-v="supplier-po-performance"]').click();
+   await page.locator('#spp-entity').selectOption('lsb');await page.locator('#spp-search').fill('PO-6');
+   await page.locator('#spp-followup-records [data-po-remarks="lsb-6"]').click();
+   assert.match(await page.locator('#spp-notes-history').textContent(),/Updated remark/);
+   assert.match(await page.locator('#spp-notes-history').textContent(),/Supplier confirmed shipment/);
+   await page.locator('#spp-delivery-cancel').click();
+   await page.locator('#spp-search').fill('');
    await page.locator('#spp-age-1-7').scrollIntoViewIfNeeded();
    await page.screenshot({path:'/tmp/supplier-actions-desktop.png'});
    await page.setViewportSize({width:390,height:844});
@@ -92,6 +114,11 @@ const m=require('../public/supplier-po-performance-model');
    await view.locator('#spp-followup-records [data-po-details]').first().click();
    assert.equal(await view.locator('#spp-followup-form').isVisible(),false);
    assert.equal(await view.locator('#spp-followup-readonly').isVisible(),true);
+   await view.locator('#spp-delivery-cancel').click();
+   await view.locator('#spp-entity').selectOption('lsb');await view.locator('#spp-search').fill('PO-6');
+   await view.locator('#spp-records [data-po-remarks="lsb-6"]').click();
+   assert.equal(await view.locator('#spp-note-form').isVisible(),false);
+   assert.match(await view.locator('#spp-notes-history').textContent(),/Updated remark/);
    assert.deepEqual(errors,[]);
    console.log('Supplier actions browser passed: all entities, all count drilldowns, PIC filters, paging, save/clear, note coexistence, read-only, desktop/mobile.');
  }finally{await browser.close();server.close();db.close();}
