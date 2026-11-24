@@ -26,6 +26,12 @@ RFQ uploads update existing quotation line items and add new ones; absent quotat
 
 **How to apply:** Do not remove prior awards merely because a newer workbook omits them.
 
+User-entered remarks on Trading Quotes, Customer PO Records and Supplier PO Records must survive subsequent Excel uploads.
+
+**Why:** The user explicitly requested that remarks remain on the specific line item even when a new workbook is uploaded.
+
+**How to apply:** Keep remarks separate from imported values and preserve stable record identity when updating or revising a line. A deliberately separate PO observation is a new record, not permission to copy another record's remarks.
+
 An R1 suffix means a revision of the existing quote, not another deal; a revision replaces the original.
 
 **Why:** The user explicitly explained that revised quotes should be treated as replacements.
