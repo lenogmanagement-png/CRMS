@@ -4,6 +4,28 @@ const {randomUUID,createHash}=require('node:crypto');
 const model=require('./public/supplier-po-performance-model');
 const fields=[['Supplier PO No.','supplierPo'],['Supplier','supplier'],['Customer','customer'],['Procurement PIC','pic'],['PO Date','poDate'],['Expected Delivery Date','expectedDate'],['Delivery State','deliveryState']];
 const validReference=v=>!!model.norm(v)&&!/^(?:N\/?A|NULL|UNDEFINED|-)$/i.test(String(v).trim())&&!/[\x00-\x1f]/.test(String(v))&&(typeof v!=='number'||Number.isSafeInteger(v)&&v>0);
+// LSB and LSK exports share one layout; their PO numbering tells them apart.
+const entityFromPo=v=>{const po=model.norm(v);return /^SKPO-\d{4}_/.test(po)?'lsk':/^PO-\d{4}_/.test(po)?'lsb':null;};
+const delivered=new Set(['Fully Delivered','Delivered']);
+function combineLines(d,lines,b,p,errors){
+  const col=key=>lines.map(c=>c[b.mapping[key]]??'');
+  const distinct=values=>{const seen=new Map();for(const v of values){const n=model.norm(v);if(n&&!seen.has(n))seen.set(n,String(v).trim());}return [...seen.values()];};
+  const suppliers=distinct(col('supplier'));if(suppliers.length>1)errors.push('Lines for this PO list different suppliers: '+suppliers.join(', ')+'.');
+  d.supplier=suppliers[0]||'';d.customer=distinct(col('customer')).join(' / ');
+  const pics=col('pic').map(v=>String(v).trim()).filter(Boolean),tally=new Map();for(const v of pics)tally.set(v,(tally.get(v)||0)+1);
+  d.pic=[...tally].sort((x,y)=>y[1]-x[1])[0]?.[0]||'';
+  for(const [key,latest]of [['poDate',false],['expectedDate',true]]){
+    if(b.mapping[key]==null||b.mapping[key]<0)continue;
+    const raws=col(key).filter(v=>String(v).trim()),bad=raws.find(v=>!model.date(v,b.dateFormat,p.date1904));
+    if(bad!==undefined){d[key]=bad;continue;}
+    const sorted=raws.map(v=>[model.date(v,b.dateFormat,p.date1904),v]).sort((x,y)=>x[0].localeCompare(y[0]));d[key]=(latest?sorted.at(-1):sorted[0])?.[1]??'';
+  }
+  const raw=col('deliveryState'),mapped=raw.map(v=>b.statusMapping?.[String(v)]),unmapped=raw.find((v,i)=>!model.states.includes(mapped[i]));
+  if(unmapped!==undefined){d.deliveryState=unmapped;d.combinedState=null;return;}
+  const states=new Set(mapped);
+  d.combinedState=states.size===1?mapped[0]:[...states].some(s=>delivered.has(s)||s==='Partially Delivered')?'Partially Delivered':'Outstanding';
+  d.deliveryState=raw[0];
+}
 module.exports=function(app,db,admin){
   // Monitoring owns its data lifecycle; financial masterlists are never read or written.
   db.exec(`CREATE TABLE IF NOT EXISTS po_monitoring_records (
@@ -34,7 +56,7 @@ module.exports=function(app,db,admin){
   const pending=new Map(),ttl=15*60*1000;
   const observations=()=>db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));
   const revision=()=>createHash('sha256').update(JSON.stringify(db.prepare('SELECT id,revision FROM po_monitoring_records ORDER BY id').all())).digest('hex');
-  const dashboard=()=>{const asOf=new Date().toISOString().slice(0,10);return {asOf,...model.records(observations(),asOf)};};
+  const dashboard=()=>{const asOf=new Date().toISOString().slice(0,10);return {asOf,...model.records(observations().filter(r=>!r.data.archived),asOf)};};
   const cleanup=()=>{for(const [k,p] of pending)if(p.expires<Date.now())pending.delete(k);};
   function owned(req,token){const p=pending.get(token);if(!p||p.email!==req.user.email||p.expires<Date.now())throw Object.assign(new Error('Upload preview expired. Upload and preview again.'),{status:409});return p;}
   const fail=(res,e)=>res.status(e.status||400).json({error:e.message});
@@ -160,15 +182,23 @@ module.exports=function(app,db,admin){
       if(new Set(indexes).size!==indexes.length)throw new Error('Map each source column only once.');
       if(b.confirmMappings!==true||b.confirmWholePo!==true||b.confirmDates!==true||typeof b.evidence!=='string'||!b.evidence.trim()||b.evidence.length>1000)throw new Error('Confirm column meanings, one row per whole PO, expected-date verification and a verification reference before previewing.');
       const all=observations(),groups=new Map();for(const r of all){const k=model.key(r.entity,r.data.supplierPo);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
-      const source=p.rows.slice(b.headerRow),identities=new Map();
+      const source=p.rows.slice(b.headerRow),lineGroups=new Map();let awaitingSupplierPo=0;
       const entityFor=cells=>columnEntity?(Object.hasOwn(b.entityMapping||{},String(cells[b.entityColumn]??''))?b.entityMapping[String(cells[b.entityColumn]??'')]:null):b.entity;
-      for(const cells of source){if(!cells.some(v=>String(v).trim()))continue;const k=model.key(entityFor(cells),cells[b.mapping.supplierPo]);identities.set(k,(identities.get(k)||0)+1);}
-      const plan=source.flatMap((cells,index)=>{
-        if(!cells.some(v=>String(v).trim()))return [];
+      // Line-item exports repeat a PO once per line; those lines are combined into one PO.
+      // Lines without a Supplier PO number are customer orders still awaiting a supplier PO.
+      source.forEach((cells,index)=>{
+        if(!cells.some(v=>String(v).trim()))return;
+        if(!String(cells[b.mapping.supplierPo]??'').trim()){awaitingSupplierPo++;return;}
+        const k=model.key(entityFor(cells),cells[b.mapping.supplierPo]);if(!lineGroups.has(k))lineGroups.set(k,[]);lineGroups.get(k).push({cells,index});
+      });
+      const plan=[...lineGroups.values()].map(lines=>{
+        const {cells,index}=lines[0],combined=lines.length>1;
         const entity=entityFor(cells),d=Object.fromEntries(fields.map(([,key])=>[key,cells[b.mapping[key]]??''])),errors=[],k=model.key(entity,d.supplierPo),matches=groups.get(k)||[];
+        if(combined)combineLines(d,lines.map(l=>l.cells),b,p,errors);
         if(!['lsb','lsk','sp'].includes(entity))errors.push('The source entity needs a verified meaning.');
         if(!validReference(d.supplierPo))errors.push('A valid Supplier PO reference is required.');
-        if(identities.get(k)>1)errors.push('Repeated PO in workbook: consolidate and verify whole-PO status first.');
+        const owner=entityFromPo(d.supplierPo);
+        if(owner&&['lsb','lsk'].includes(entity)&&owner!==entity)errors.push('This PO number belongs to '+owner.toUpperCase()+', not '+String(entity).toUpperCase()+'. Upload it under '+owner.toUpperCase()+'.');
         if(matches.length>1)errors.push('Multiple monitoring records match this PO. Resolve the monitoring identity before importing.');
         const target=matches.length===1?matches[0]:null;
         const previous=target?.data.monitoring,reviewFlags=[];
@@ -177,7 +207,7 @@ module.exports=function(app,db,admin){
         for(const key of ['supplier','customer']){
           names[key]=String(d[key]).trim()||target?.data[key]||'';
           if(!model.norm(d[key]))flag('missing_'+key,key,key+' is missing; review required.');
-          else if(target&&model.norm(target.data[key])&&model.norm(target.data[key])!==model.norm(d[key]))errors.push(key+' conflicts with the saved monitoring masterlist.');
+          else if(!combined&&target&&model.norm(target.data[key])&&model.norm(target.data[key])!==model.norm(d[key]))errors.push(key+' conflicts with the saved monitoring masterlist.');
         }
         const pic=String(d.pic).trim()||'Unassigned';
         if(!String(d.pic).trim())flag('missing_pic','pic','Procurement PIC is missing; assigned to Unassigned.');
@@ -197,19 +227,29 @@ module.exports=function(app,db,admin){
         if(monitoring.poDate&&monitoring.expectedDate&&monitoring.expectedDate<monitoring.poDate){
           flag('date_order','expectedDate','Expected date precedes PO date; dates require review.');dateReviewRequired=true;
         }
-        const state=b.statusMapping?.[String(d.deliveryState)];
+        const state=combined?d.combinedState:b.statusMapping?.[String(d.deliveryState)];
         monitoring.deliveryState=model.states.includes(state)?state:'Unknown';
         if(!model.states.includes(state))flag('unmapped_status','deliveryState','Delivery value "'+d.deliveryState+'" has no verified meaning; shown as Unknown.');
         // Manual delivery confirmations survive later monitoring workbook imports.
         if(previous?.deliveryUpdatedAt)for(const field of ['deliveryState','actualDeliveryDate','deliveryRemarks','deliveredQuantity','receivedItems','deliveryUpdatedBy','deliveryUpdatedAt','deliveryAudit'])monitoring[field]=previous[field];
         if(previous?.deliveryUpdatedAt)for(let i=reviewFlags.length-1;i>=0;i--)if(reviewFlags[i].field==='deliveryState')reviewFlags.splice(i,1);
+        if(combined)monitoring.combinedLines=lines.length;
         monitoring.dateReviewRequired=dateReviewRequired;monitoring.reviewFlags=reviewFlags;
         const comparable=value=>JSON.stringify(Object.fromEntries(Object.keys(monitoring).map(k=>[k,value?.[k]??null])));
-        return [{rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':comparable(previous)===comparable(monitoring)?'unchanged':'update',sourceCells:cells}];
+        return {rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':target.data.archived||comparable(previous)!==comparable(monitoring)?'update':'unchanged',sourceCells:cells,...(combined?{lineCells:lines.map(l=>l.cells),lineRows:lines.map(l=>b.headerRow+l.index+1)}:{})};
       });
       if(!plan.length)throw new Error('No data rows found.');
-      p.plan=plan;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,expectedDatesVerified:b.expectedDatesVerified!==false,evidence:b.evidence.trim()};
-      return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length}};
+      // Each upload is the current list for its entity: active POs missing from it are
+      // archived (kept, hidden from counts) and restored if they reappear. A workbook that
+      // would archive more than a quarter of an entity's POs is treated as partial instead.
+      const present=new Set(plan.map(r=>model.key(r.entity,r.supplierPo))),archive=[],archiveSkipped=[];
+      for(const entity of new Set(plan.map(r=>r.entity).filter(e=>['lsb','lsk','sp'].includes(e)))){
+        const active=all.filter(r=>r.entity===entity&&!r.data.archived),missing=active.filter(r=>!present.has(model.key(r.entity,r.data.supplierPo)));
+        if(!missing.length)continue;
+        if(missing.length>active.length*0.25)archiveSkipped.push({entity,count:missing.length});else archive.push(...missing.map(r=>({id:r.id,entity,supplierPo:r.data.supplierPo})));
+      }
+      p.plan=plan;p.archive=archive;p.archiveSkipped=archiveSkipped;p.awaitingSupplierPo=awaitingSupplierPo;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,expectedDatesVerified:b.expectedDatesVerified!==false,evidence:b.evidence.trim()};
+      return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length,...(archive.length?{archives:archive.length}:{}),...(awaitingSupplierPo?{awaitingSupplierPo}:{})},archive,archiveSkipped};
   }
   app.post('/api/supplier-po-performance/preview',admin.requirePerm('supplier_po_performance'),(req,res)=>{
     try{const b=req.body||{};res.json(buildPlan(owned(req,b.token),b));}catch(e){fail(res,e);}
@@ -220,9 +260,10 @@ module.exports=function(app,db,admin){
       if(!p.plan||!p.plan.some(r=>!r.errors.length))throw new Error('Resolve the critical row issues and upload again. Nothing has been saved.');
       const rejectedRows=p.plan.filter(r=>r.errors.length).map(r=>({rowNumber:r.rowNumber,supplierPo:r.supplierPo,errors:r.errors}));
       const flagged=p.plan.filter(r=>!r.errors.length&&r.monitoring.reviewFlags.length).length;
-      const extra={...(flagged?{flagged}:{}),...(rejectedRows.length?{blocked:rejectedRows.length}:{})};
+      const archive=p.archive||[];
+      const extra={...(flagged?{flagged}:{}),...(rejectedRows.length?{blocked:rejectedRows.length}:{}),...(p.awaitingSupplierPo?{awaitingSupplierPo:p.awaitingSupplierPo}:{}),...(p.archiveSkipped?.length?{archiveSkipped:p.archiveSkipped}:{})};
       const unchanged=p.plan.filter(r=>r.action==='unchanged').length;
-      const changed=p.plan.filter(r=>['add','update'].includes(r.action));if(!changed.length&&!automatic)throw new Error('No changes to save. Duplicate data is already stored.');
+      const changed=p.plan.filter(r=>['add','update'].includes(r.action));if(!changed.length&&!archive.length&&!automatic)throw new Error('No changes to save. Duplicate data is already stored.');
       const result=db.transaction(()=>{
         if(revision()!==p.revision)throw Object.assign(new Error('Supplier PO monitoring masterlist changed. Preview again before saving.'),{status:409});
         const ts=new Date().toISOString(),batchId=randomUUID();
@@ -235,13 +276,14 @@ module.exports=function(app,db,admin){
           const duplicate=findDuplicate(p,p.config);
           if(duplicate)return {batchId:duplicate.id,summary:{added:0,updated:0,unchanged:p.plan.length-rejectedRows.length,...extra},outcome:'duplicate'};
         }
-        if(!changed.length)return {batchId:null,summary:{added:0,updated:0,unchanged:p.plan.length-rejectedRows.length,...extra},outcome:'unchanged'};
+        if(!changed.length&&!archive.length)return {batchId:null,summary:{added:0,updated:0,unchanged:p.plan.length-rejectedRows.length,...extra},outcome:'unchanged'};
         let added=0,updated=0;
         for(const row of changed){
           const monitoring={...row.monitoring,verifiedBy:req.user.email,verifiedAt:ts,evidence:p.config.evidence};
-          const source={batchId,filename:p.filename,sheetName:'PO Monitoring Report',rowNumber:row.rowNumber,cells:row.sourceCells,mapping:p.config.mapping,dateFormat:p.config.dateFormat,statusMapping:p.config.statusMapping,formatId:p.formatId||null,entityRule:{entity:p.config.entity,column:p.config.entityColumn,values:p.config.entityMapping}};
+          const source={batchId,filename:p.filename,sheetName:'PO Monitoring Report',rowNumber:row.rowNumber,cells:row.sourceCells,...(row.lineCells?{lineCells:row.lineCells,lineRows:row.lineRows}:{}),mapping:p.config.mapping,dateFormat:p.config.dateFormat,statusMapping:p.config.statusMapping,formatId:p.formatId||null,entityRule:{entity:p.config.entity,column:p.config.entityColumn,values:p.config.entityMapping}};
           const existing=row.id?JSON.parse(db.prepare('SELECT data_json FROM po_monitoring_records WHERE id=?').get(row.id).data_json):{};
-          const data={...existing,supplierPo:row.supplierPo,supplier:monitoring.supplier,customer:monitoring.customer,monitoring:{...existing.monitoring,...monitoring}};
+          const data={...existing,supplierPo:row.supplierPo,supplier:monitoring.supplier,customer:monitoring.customer,monitoring:{...existing.monitoring,...monitoring}};delete data.archived;
+          if(!row.lineCells)delete data.monitoring.combinedLines;
           if(row.action==='add'){
             db.prepare('INSERT INTO po_monitoring_records (id,entity,po_key,data_json,source_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
               .run(randomUUID(),row.entity,model.norm(row.supplierPo),JSON.stringify(data),JSON.stringify(source),ts,ts);added++;
@@ -252,9 +294,16 @@ module.exports=function(app,db,admin){
               .run(JSON.stringify(data),JSON.stringify(source),ts,old.id);updated++;
           }
         }
-        const summary={added,updated,unchanged,...extra};
+        let archived=0;
+        for(const item of archive){
+          const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(item.id);if(!old)continue;
+          const data=JSON.parse(old.data_json);data.archived={at:ts,batchId,filename:p.filename,reason:'Not in the latest monitoring upload for this entity.'};
+          db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
+          db.prepare('UPDATE po_monitoring_records SET data_json=?,revision=revision+1,updated_at=? WHERE id=?').run(JSON.stringify(data),ts,old.id);archived++;
+        }
+        const summary={added,updated,unchanged,...(archived?{archived}:{}),...extra};
         db.prepare('INSERT INTO po_monitoring_imports VALUES (?,?,?,?,?,?,?)').run(batchId,ts,req.user.email,p.filename,'PO Monitoring Report',JSON.stringify(summary),JSON.stringify({...p.config,rows:p.rows,date1904:p.date1904,formatId:p.formatId||null,contentHash:p.contentHash||null,automatic,rejectedRows}));
-        admin.log(req.user,'tenders','import','Supplier PO monitoring: '+added+' added, '+updated+' updated',{batchId,...summary});return {batchId,summary};
+        admin.log(req.user,'tenders','import','Supplier PO monitoring: '+added+' added, '+updated+' updated, '+archived+' archived',{batchId,...summary});return {batchId,summary};
       })();
       p.uploadEntity=p.config.entityColumn==null?p.config.entity:null;
       p.importId=result.batchId;p.summary=result.summary;delete p.rows;delete p.plan;delete p.config;
@@ -399,7 +448,9 @@ module.exports=function(app,db,admin){
       const supplied=req.get('X-Monitoring-Entity');if(supplied!=null&&!['lsb','lsk','sp'].includes(supplied))throw new Error('Choose LSB, LSK or SP for this monitoring upload.');
       const inspected=await inspect(req),p=owned(req,inspected.token),formats=db.prepare('SELECT * FROM po_monitoring_formats ORDER BY rowid DESC').all().map(f=>({...f,config:JSON.parse(f.config_json)})),proposed=suggestions(p);
       const sig=signature(p,proposed.headerRow),remembered=db.prepare('SELECT entity FROM po_monitoring_entity_preferences WHERE signature=? AND user_email=?').get(sig,req.user.email)?.entity;
-      const selected=req.get('X-Monitoring-Entity-Explicit')==='false'?remembered||supplied:supplied||remembered;
+      const poColumn=proposed.mapping.supplierPo,owners=poColumn>=0&&proposed.entityColumn==null?new Set(p.rows.slice(proposed.headerRow).map(r=>r[poColumn]).filter(v=>validReference(v)).map(entityFromPo)):new Set();
+      const inferred=owners.size===1&&!owners.has(null)?[...owners][0]:null;
+      const selected=inferred||(req.get('X-Monitoring-Entity-Explicit')==='false'?remembered||supplied:supplied||remembered);
       if(proposed.entityColumn==null&&selected){proposed.entity=selected;p.uploadEntity=selected;}
       let matches=formats.filter(f=>f.signature===signature(p,f.config.headerRow));
       if(!matches.length)matches=historicalFormats(p);

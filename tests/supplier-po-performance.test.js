@@ -75,7 +75,7 @@ test('preview writes nothing; audited updates persist without changing financial
 });
 test('duplicate and conflicting identities block affected rows; mapping confirmations remain enforced',async t=>{
  const f=await fixture(t);await f.seed('AMB','lsb','MYR 1');await f.seed('AMB','lsb','MYR 2');await f.save(await f.preview([row()]));await f.save(await f.preview([row()],{entity:'lsk'}));
- for(const rows of [[row(),row()],[[...row().slice(0,1),'Other supplier',...row().slice(2)]],[row('')]]){
+ for(const rows of [[row(),[...row().slice(0,1),'Other supplier',...row().slice(2)]],[[...row().slice(0,1),'Other supplier',...row().slice(2)]]]){
   const p=await f.preview(rows);assert.ok(p.summary.blocked>0);assert.equal((await f.save(p)).status,400);
  }
  let i=await f.inspect([row()]);assert.equal((await f.req('/preview',f.config(i.token,{confirmDates:false}))).status,400);assert.equal((await f.req('/preview',f.config(i.token,{confirmWholePo:false}))).status,400);assert.equal((await f.req('/preview',f.config(i.token,{mapping:{...mapping,poDate:0}}))).status,400);
@@ -127,12 +127,12 @@ test('mixed rows import safe records, retain incomplete data and audit critical 
  const invalid=row('INVALID-DATE','Outstanding','2026-02-30');
  const rows=[row('VALID','Fully Delivered'),incomplete,invalid,row(''),row(1.5)];
  const result=await f.uploadFor(rows,'lsb',standardHeaders);
- assert.equal(result.data.outcome,'imported');assert.deepEqual(result.data.summary,{added:3,updated:0,unchanged:0,flagged:2,blocked:2});
- assert.equal(result.data.rejectedRows.length,2);assert.equal(result.data.records.length,3);
+ assert.equal(result.data.outcome,'imported');assert.deepEqual(result.data.summary,{added:3,updated:0,unchanged:0,flagged:2,blocked:1,awaitingSupplierPo:1});
+ assert.equal(result.data.rejectedRows.length,1);assert.equal(result.data.records.length,3);
  const r=result.data.records.find(r=>r.supplierPo==='INCOMPLETE');assert.equal(r.pic,'Unassigned');assert.equal(r.poDate,null);assert.equal(r.overdue,null);assert.ok(r.reviewFlags.some(f=>f.code==='missing_pic'));
  assert.equal(m.filter(result.data.records,{pic:'Unassigned'}).length,1);assert.equal(m.filter(result.data.records,{search:'missing'}).length,2);
- const source=(await f.req('/imports/'+result.data.importId+'/source')).data.source;assert.equal(source.rows.length,6);assert.equal(source.rejectedRows.length,2);
- const replay=await f.uploadFor(rows,'lsb',standardHeaders);assert.equal(replay.data.outcome,'duplicate');assert.equal(replay.data.rejectedRows.length,2);assert.equal((await f.req('/imports')).data.imports.length,1);
+ const source=(await f.req('/imports/'+result.data.importId+'/source')).data.source;assert.equal(source.rows.length,6);assert.equal(source.rejectedRows.length,1);
+ const replay=await f.uploadFor(rows,'lsb',standardHeaders);assert.equal(replay.data.outcome,'duplicate');assert.equal(replay.data.rejectedRows.length,1);assert.equal((await f.req('/imports')).data.imports.length,1);
  for(const entity of ['lsk','sp'])assert.equal((await f.uploadFor([incomplete],entity,standardHeaders)).data.summary.added,1);
  assert.equal((await f.uploadFor([row('')],'lsb',standardHeaders)).data.outcome,'review');
 });
@@ -165,7 +165,7 @@ test('one-time format review enables automatic imports, updates, duplicate detec
 });
 test('changed columns and critical identities request review; unknown statuses and ambiguous dates import flagged without guessing',async t=>{
  const f=await fixture(t,undefined,true);await f.review((await f.upload([row()])).data);
- for(const [rows,modify]of [[[row('NEW')],s=>{s.getCell('B1').value='Unrecognized party';}],[[row('DUP'),row('DUP')]],[[['PO-1','Different supplier',...row().slice(2)]]]]){
+ for(const [rows,modify]of [[[row('NEW')],s=>{s.getCell('B1').value='Unrecognized party';}],[[row('DUP'),[...row('DUP').slice(0,1),'Other supplier',...row().slice(2)]]],[[['PO-1','Different supplier',...row().slice(2)]]]]){
   const before=(await f.req()).data;const result=await f.upload(rows,modify);assert.equal(result.data.outcome,'review');assert.deepEqual((await f.req()).data,before);await f.req('/preview/'+result.data.token,undefined,undefined,'DELETE');
  }
  const unknown=await f.upload([row('NEW','New status')]);assert.equal(unknown.data.outcome,'imported');assert.equal(unknown.data.records.find(r=>r.supplierPo==='NEW').deliveryState,'Unknown');
@@ -399,4 +399,19 @@ test('management notes append independently, enforce existing permissions, survi
  const versions=(await f.req('/records/'+r.id+'/history')).data.versions;assert.equal(versions.at(-1).data.managementNotes,undefined);assert.equal(versions.at(-2).data.managementNotes.length,1);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'spp-notes-')),file=path.join(dir,'crm.db');await f.db.backup(file);const copy=new Database(file),g=await fixture(t,copy);assert.deepEqual((await g.req()).data.records,(await f.req()).data.records);t.after(()=>{copy.close();fs.rmSync(dir,{recursive:true,force:true});});
  assert.deepEqual(protectedData(),baseline);
+});
+
+test('line-item exports combine repeated POs, archive POs missing from a full upload, and keep LSK numbers out of LSB',async t=>{
+ const f=await fixture(t,undefined,true);
+ const many=n=>Array.from({length:n},(_,i)=>row('PO-2601_'+String(i+1).padStart(4,'0'),'Awaiting'));
+ const first=await f.save(await f.preview(many(10)));assert.equal(first.status,200);assert.equal(first.data.summary.added,10);
+ const lines=[...many(9),row('PO-2601_0011','Done','2026-01-25','Bea'),row('PO-2601_0011','Awaiting','2026-01-30','Alex'),row('PO-2601_0011','Done','2026-01-28','Bea'),['', 'Supplier A','Customer A','Alex','2026-01-01','2026-01-20','Awaiting']];
+ const p=await f.preview(lines);assert.equal(p.summary.blocked,0);assert.equal(p.summary.archives,1);assert.equal(p.summary.awaitingSupplierPo,1);
+ const combined=p.rows.find(r=>r.supplierPo==='PO-2601_0011');assert.equal(combined.monitoring.deliveryState,'Partially Delivered');assert.equal(combined.monitoring.expectedDate,'2026-01-30');assert.equal(combined.monitoring.pic,'Bea');assert.equal(combined.monitoring.combinedLines,3);
+ const saved=await f.save(p);assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal(saved.data.summary.archived,1);
+ let records=(await f.req()).data.records;assert.equal(records.length,10);assert.ok(!records.some(r=>r.supplierPo==='PO-2601_0010'));
+ const back=await f.save(await f.preview([...many(10),row('PO-2601_0011','Done')]));assert.equal(back.status,200);records=(await f.req()).data.records;assert.equal(records.length,11,'Archived PO returns when it reappears');
+ const partial=await f.preview(many(2));assert.equal(partial.summary.archives,undefined);assert.equal(partial.archiveSkipped[0].count,9);
+ const wrong=await f.preview([row('SKPO-2601_0001','Awaiting')]);assert.equal(wrong.summary.blocked,1);assert.match(wrong.rows[0].errors.join(' '),/belongs to LSK/);
+ const auto=await f.uploadFor([row('SKPO-2601_0002','Awaiting')],'lsb',standardHeaders);assert.equal(auto.data.outcome,'imported',JSON.stringify(auto.data));assert.equal(auto.data.uploadEntity,'lsk');
 });

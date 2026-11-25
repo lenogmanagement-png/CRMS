@@ -187,8 +187,8 @@
   }
   async function finish(d){
     loadVersion++;data=d;if(d.uploadEntity)el('upload-entity').value=d.uploadEntity;entityChosen=false;options();render();await discard();
-    note(d.outcome==='duplicate'?'Already imported. No records changed.':d.outcome==='unchanged'?'No changes found. Dashboard is up to date.':'Imported '+d.summary.added+' new POs and '+d.summary.updated+' updates. Dashboard refreshed.');
-    el('import-issues').textContent=(d.summary.flagged?d.summary.flagged+' imported POs require review. ':'')+(d.rejectedRows||[]).map(r=>'Row '+r.rowNumber+' ('+r.supplierPo+') was not imported: '+r.errors.join(' ')).join(' ');
+    note(d.outcome==='duplicate'?'Already imported. No records changed.':d.outcome==='unchanged'?'No changes found. Dashboard is up to date.':'Imported '+d.summary.added+' new POs and '+d.summary.updated+' updates'+(d.summary.archived?'; archived '+d.summary.archived+' POs no longer in this report':'')+'. Dashboard refreshed.');
+    el('import-issues').textContent=(d.summary.awaitingSupplierPo?d.summary.awaitingSupplierPo+' report lines have no Supplier PO number yet (awaiting supplier PO) and are not counted. ':'')+(d.summary.archiveSkipped||[]).map(x=>x.count+' '+String(x.entity).toUpperCase()+' POs are missing from this file; it looks partial, so they were kept. ').join('')+(d.summary.flagged?d.summary.flagged+' imported POs require review. ':'')+(d.rejectedRows||[]).map(r=>'Row '+r.rowNumber+' ('+r.supplierPo+') was not imported: '+r.errors.join(' ')).join(' ');
     window.dispatchEvent(new CustomEvent('crm-po-monitoring-imported'));
   }
   async function read(file){
