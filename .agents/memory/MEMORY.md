@@ -4,3 +4,4 @@
 - [Trading reporting periods](trading-period.md) — won values use Customer PO Date; uploads update and add rather than replace.
 - [Supplier accountability](supplier-accountability.md) — UTC delivery windows overlap; follow-up dates remain separate from Excel updates.
 - [PO monitoring import rules](po-monitoring-import-rules.md) — latest upload is authoritative per entity, line items combine per PO, SKPO prefix means LSK.
+- [Publish drops snapshot tables](production-publish-db-drop.md) — dev Postgres must keep empty crm_snapshot/receipt tables or publishing drops production data.
