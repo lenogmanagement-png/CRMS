@@ -60,3 +60,14 @@ test('delivery status links Customer POs to supplier POs and their delivery trac
   const s=m.deliverySummary(Object.values(out));assert.equal(s.Delivered,2);assert.equal(s['Delivered Late'],1);assert.equal(s.Late,1);
   assert.equal(m.filter(Object.values(out),{delivery:'Late'}).length,1);assert.equal(m.filter(Object.values(out),{search:'S7'}).length,1);
 });
+test('delivery tracking rows link through their Customer PO No column when no Supplier PO listing exists',async t=>{
+  const db=new Database(':memory:'),app=express();
+  db.exec('CREATE TABLE customer_po_records(id TEXT,entity TEXT,customer_po TEXT,data_json TEXT,proposed_value_minor INTEGER,currency TEXT); CREATE TABLE supplier_po_records(entity TEXT,data_json TEXT); CREATE TABLE po_monitoring_records(id TEXT,entity TEXT,po_key TEXT,data_json TEXT,revision INTEGER,source_json TEXT); CREATE TABLE po_monitoring_formats(id TEXT,config_json TEXT);');
+  const r=row('K1','lsk','3400865117');db.prepare('INSERT INTO customer_po_records VALUES(@id,@entity,@customer_po,@data_json,@proposed_value_minor,@currency)').run(r);
+  db.prepare('INSERT INTO po_monitoring_formats VALUES(?,?)').run('F',JSON.stringify({headers:['No','Customer PO No','Supplier PO No']}));
+  db.prepare('INSERT INTO po_monitoring_records VALUES(?,?,?,?,?,?)').run('M','lsk','k',JSON.stringify({supplierPo:'SKPO-1',monitoring:{deliveryState:'Fully Delivered',expectedDate:'2026-01-01'}}),1,JSON.stringify({formatId:'F',cells:[1,3400865117,'SKPO-1']}));
+  require('../customer-po-performance')(app,db,{requirePerm:()=>(req,res,next)=>next()});
+  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
+  const data=await (await fetch('http://127.0.0.1:'+server.address().port+'/api/customer-po-performance')).json();
+  assert.equal(data.records[0].deliveryStatus,'Delivered');assert.equal(data.records[0].supplierPos[0].supplierPo,'SKPO-1');
+});

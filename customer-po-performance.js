@@ -13,6 +13,16 @@ module.exports=function install(app,db,admin){
     try{
       links=db.prepare('SELECT entity,data_json FROM supplier_po_records').all().map(r=>({entity:r.entity,data:JSON.parse(r.data_json)})).filter(r=>!r.data.archived).map(r=>({entity:r.entity,customerPo:r.data.customerPo,supplierPo:r.data.supplierPo}));
       const observations=db.prepare('SELECT * FROM po_monitoring_records').all().map(r=>({...r,data:JSON.parse(r.data_json)})).filter(r=>!r.data.archived);
+      // The delivery tracking workbook also carries "Customer PO No" for each
+      // supplier PO. Use it so entities without a Supplier PO listing (e.g. LSK)
+      // still link. The column is located by its saved header, never by position.
+      const customerColumn=new Map();
+      try{for(const f of db.prepare('SELECT id,config_json FROM po_monitoring_formats').all()){const headers=JSON.parse(f.config_json).headers||[];const i=headers.findIndex(h=>String(h??'').toUpperCase().replace(/[^A-Z0-9]/g,'')==='CUSTOMERPONO');if(i>=0)customerColumn.set(f.id,i);}}catch{}
+      for(const r of observations){
+        let source;try{source=JSON.parse(r.source_json);}catch{continue;}
+        const i=customerColumn.get(source?.formatId),value=Array.isArray(source?.cells)&&i!=null?source.cells[i]:null;
+        if(value!=null&&String(value).trim())links.push({entity:r.entity,customerPo:value,supplierPo:r.data.supplierPo});
+      }
       tracked=supplierModel.records(observations,asOf).records;deliveryAvailable=true;
     }catch{links=[];tracked=[];}
     res.set('Cache-Control','no-store').json({...result,records:model.delivery(result.records,links,tracked,asOf),asOf,deliveryAvailable,sourceAvailable:available});

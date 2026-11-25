@@ -4,7 +4,7 @@ description: How Customer PO Performance derives delivered, pending and late sta
 ---
 Sales wanted each Customer PO's delivery status (delivered, pending or late) shown under Customer PO Performance.
 
-**How it works:** Customer PO, then the Supplier PO listing (its Customer PO No. column), then Supplier PO delivery tracking. Supplier POs are matched with any -R revision suffix removed, within the same entity.
+**How it works:** Customer PO, then the Supplier PO listing (its Customer PO No. column) or the delivery tracking workbook's own Customer PO No column (located by saved header), then Supplier PO delivery tracking. Supplier POs are matched with any -R revision suffix removed, within the same entity.
 
 **Statuses:**
 - Late means a supplier PO is currently overdue.
