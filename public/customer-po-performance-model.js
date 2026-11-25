@@ -5,33 +5,46 @@
   'use strict';
   const {norm,date,years}=shared;
   const validReference=value=>!!norm(value)&&! /^(?:TBC|TBD|N\/?A|NONE|NULL|UNDEFINED|PENDING|-|—)$/i.test(String(value).trim());
+  // "TBC" / "In Progress" are written in the PO column when the customer has
+  // not issued a PO number yet. Such awards still count, one record per line.
+  const pendingReference=value=>/^(?:TBC|TBA|TBD|IN[\s-]*PROGRESS|PENDING)$/i.test(String(value??'').trim());
+  // Quote revisions (QT-1_R2, QT-1_R4) are the same line; the highest revision wins.
+  const quoteIdentity=value=>{const s=norm(value),match=s.match(/[_\-\s]+R(\d+)$/);return {base:match?s.slice(0,match.index):s,rev:match?Number(match[1]):0};};
   function records(observations){
     const groups=new Map();let missing=0;
     for(const row of observations){
-      if(!validReference(row.customer_po)){missing++;continue;}
-      const key=JSON.stringify([row.entity,norm(row.customer_po)]);
+      const pending=pendingReference(row.customer_po);
+      if(!pending&&!validReference(row.customer_po)){missing++;continue;}
+      const key=pending?JSON.stringify([row.entity,'PENDING',row.id]):JSON.stringify([row.entity,norm(row.customer_po)]);
       if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);
     }
     const result=[...groups.entries()].map(([id,group])=>{
       const docs=group.map(row=>JSON.parse(row.data_json));
       function common(field,fallback,multiple){const values=[...new Set(docs.map(d=>String(d[field]??'').trim()).filter(Boolean))];return values.length===1?values[0]:values.length?multiple:fallback;}
       const dates=[...new Set(docs.map(d=>date(d.poDate)))];
-      const poDate=dates.length===1?dates[0]:null,first=group[0],data=docs[0];
-      const amount=data.sourceAwardedAmountMinor??first.proposed_value_minor;
-      const currency=String(first.currency||'').trim().toUpperCase();
+      const poDate=dates.length===1?dates[0]:null,first=group[0];
+      const pending=pendingReference(first.customer_po);
+      // Several line items can share one PO: add them up, keeping only the
+      // latest revision of each quotation so revisions are not double counted.
+      const latest=new Map();
+      group.forEach((row,i)=>{const q=quoteIdentity(docs[i].quoteNo||row.id),k=q.base||row.id,cur=latest.get(k);if(!cur||q.rev>cur.rev)latest.set(k,{rev:q.rev,row,doc:docs[i]});});
+      const lines=[...latest.values()],superseded=group.length-lines.length;
       const flags=[];
       const combined=/[,;&+\n]/.test(String(first.customer_po));
-      if(combined)flags.push('Combined PO references; value excluded until individually allocated.');
-      if(group.length>1)flags.push('Repeated PO reference; recorded value excluded until its observations are reviewed.');
       if(!poDate)flags.push('Missing or conflicting PO dates.');
-      if(currency!=='MYR')flags.push('No comparable MYR amount.');
-      if(!Number.isSafeInteger(amount)||amount<0)flags.push('Missing or invalid recorded award amount.');
-      if(data.sourceAwardedAmountMinor!=null&&first.proposed_value_minor!=null&&data.sourceAwardedAmountMinor!==first.proposed_value_minor)flags.push('Recorded award amounts conflict.');
-      const valueAvailable=!combined&&group.length===1&&currency==='MYR'&&Number.isSafeInteger(amount)&&amount>=0&&!flags.some(f=>f==='Recorded award amounts conflict.');
-      return {id,entity:first.entity,customerPo:String(first.customer_po).trim(),client:common('client','Unspecified customers','Multiple customers'),pic:common('pic','Unassigned PICs','Multiple PICs'),category:common('category','Unspecified categories','Multiple categories'),poDate,
-        amountMinor:valueAvailable?amount:null,valueAvailable,needsReview:flags.length>0,flags,observations:group.length,
+      let valid=true,sum=0;
+      for(const {row,doc} of lines){
+        const amount=doc.sourceAwardedAmountMinor??row.proposed_value_minor,currency=String(row.currency||'').trim().toUpperCase();
+        if(currency!=='MYR'){valid=false;if(!flags.includes('No comparable MYR amount.'))flags.push('No comparable MYR amount.');}
+        if(!Number.isSafeInteger(amount)||amount<0){valid=false;if(!flags.includes('Missing or invalid recorded award amount.'))flags.push('Missing or invalid recorded award amount.');}
+        else sum+=amount;
+        if(doc.sourceAwardedAmountMinor!=null&&row.proposed_value_minor!=null&&doc.sourceAwardedAmountMinor!==row.proposed_value_minor){valid=false;if(!flags.includes('Recorded award amounts conflict.'))flags.push('Recorded award amounts conflict.');}
+      }
+      const valueAvailable=valid&&Number.isSafeInteger(sum);
+      return {id,entity:first.entity,customerPo:String(first.customer_po).trim(),pendingPo:pending,combined,client:common('client','Unspecified customers','Multiple customers'),pic:common('pic','Unassigned PICs','Multiple PICs'),category:common('category','Unspecified categories','Multiple categories'),poDate,
+        amountMinor:valueAvailable?sum:null,valueAvailable,needsReview:flags.length>0,flags,observations:group.length,lineCount:lines.length,superseded,
         quoteNos:[...new Set(docs.map(d=>d.quoteNo).filter(Boolean))],jobNos:[...new Set(docs.map(d=>d.jobNo).filter(Boolean))],
-        valueStatus:valueAvailable?'Recorded · provisional':combined?'Combined references':group.length>1?'Multiple observations':'Value unavailable'};
+        valueStatus:!valueAvailable?'Value unavailable':pending?'PO number pending':combined?'Combined POs · counted once':lines.length>1?lines.length+' line items':'Recorded'};
     });
     return {records:result,missing,observationCount:observations.length};
   }
@@ -70,7 +83,7 @@
       const due=open.map(p=>p.expectedDate).filter(Boolean).sort();
       const delivered=active.map(p=>p.actualDeliveryDate).filter(Boolean).sort();
       const deliveredLate=status==='Delivered'&&active.some(p=>p.lateDelivery);
-      const note=!supplierPos.length?'No supplier PO recorded for this Customer PO yet.':!active.length?(untracked?'Supplier PO not yet in delivery tracking.':'All supplier POs cancelled.'):untracked?untracked+' supplier PO'+(untracked>1?'s':'')+' not yet in delivery tracking.':'';
+      const note=record.pendingPo?'Customer PO number not issued yet.':!supplierPos.length?'No supplier PO recorded for this Customer PO yet.':!active.length?(untracked?'Supplier PO not yet in delivery tracking.':'All supplier POs cancelled.'):untracked?untracked+' supplier PO'+(untracked>1?'s':'')+' not yet in delivery tracking.':'';
       return {...record,deliveryStatus:status,deliveredLate,supplierPos,nextDueDate:due[0]||null,lastDeliveryDate:delivered.at(-1)||null,deliveryNote:note,
         overdueDays:status==='Late'?Math.max(...active.filter(p=>p.overdue&&p.expectedDate).map(p=>Math.round((Date.parse(today)-Date.parse(p.expectedDate))/864e5)),0):0};
     });
