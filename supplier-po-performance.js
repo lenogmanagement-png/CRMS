@@ -6,6 +6,8 @@ const fields=[['Supplier PO No.','supplierPo'],['Supplier','supplier'],['Custome
 const validReference=v=>!!model.norm(v)&&!/^(?:N\/?A|NULL|UNDEFINED|-)$/i.test(String(v).trim())&&!/[\x00-\x1f]/.test(String(v))&&(typeof v!=='number'||Number.isSafeInteger(v)&&v>0);
 // LSB and LSK exports share one layout; their PO numbering tells them apart.
 const entityFromPo=v=>{const po=model.norm(v);return /^SKPO-\d{4}_/.test(po)?'lsk':/^PO-\d{4}_/.test(po)?'lsb':null;};
+// "-R1", "-R2" … mark a revision of the same PO; the highest revision replaces earlier ones.
+const revisionOf=v=>{const po=model.norm(v),m=po.match(/^(.+?)[-_ ]R(\d+)$/);return m?{base:m[1],rev:Number(m[2])}:{base:po,rev:0};};
 const delivered=new Set(['Fully Delivered','Delivered']);
 function combineLines(d,lines,b,p,errors){
   const col=key=>lines.map(c=>c[b.mapping[key]]??'');
@@ -191,6 +193,12 @@ module.exports=function(app,db,admin){
         if(!String(cells[b.mapping.supplierPo]??'').trim()){awaitingSupplierPo++;return;}
         const k=model.key(entityFor(cells),cells[b.mapping.supplierPo]);if(!lineGroups.has(k))lineGroups.set(k,[]);lineGroups.get(k).push({cells,index});
       });
+      // Only the latest revision of a PO in the workbook is imported.
+      const family=(entity,po)=>JSON.stringify([entity,revisionOf(po).base]),latestInFile=new Map();let supersededInFile=0;
+      for(const [k,lines]of lineGroups){const c=lines[0].cells,f=family(entityFor(c),c[b.mapping.supplierPo]),rev=revisionOf(c[b.mapping.supplierPo]).rev,cur=latestInFile.get(f);if(!cur||rev>cur.rev)latestInFile.set(f,{rev,k});}
+      for(const [k,lines]of [...lineGroups]){const c=lines[0].cells;if(latestInFile.get(family(entityFor(c),c[b.mapping.supplierPo]))?.k!==k){lineGroups.delete(k);supersededInFile++;}}
+      const families=new Map();for(const r of all){const f=family(r.entity,r.data.supplierPo);if(!families.has(f))families.set(f,[]);families.get(f).push(r);}
+      const claimed=new Set(),superseded=new Map();
       const plan=[...lineGroups.values()].map(lines=>{
         const {cells,index}=lines[0],combined=lines.length>1;
         const entity=entityFor(cells),d=Object.fromEntries(fields.map(([,key])=>[key,cells[b.mapping[key]]??''])),errors=[],k=model.key(entity,d.supplierPo),matches=groups.get(k)||[];
@@ -200,14 +208,25 @@ module.exports=function(app,db,admin){
         const owner=entityFromPo(d.supplierPo);
         if(owner&&['lsb','lsk'].includes(entity)&&owner!==entity)errors.push('This PO number belongs to '+owner.toUpperCase()+', not '+String(entity).toUpperCase()+'. Upload it under '+owner.toUpperCase()+'.');
         if(matches.length>1)errors.push('Multiple monitoring records match this PO. Resolve the monitoring identity before importing.');
-        const target=matches.length===1?matches[0]:null;
+        // A new revision takes over the record of the latest earlier revision, carrying its
+        // remarks, follow-up and delivery updates; any other earlier revisions are archived.
+        const rev=revisionOf(d.supplierPo).rev,relatives=(families.get(family(entity,d.supplierPo))||[]).filter(r=>!matches.includes(r));
+        const later=relatives.filter(r=>!r.data.archived&&revisionOf(r.data.supplierPo).rev>rev);
+        if(later.length)errors.push('A later revision ('+later.map(r=>r.data.supplierPo).join(', ')+') is already saved; this older revision was not imported.');
+        const earlier=relatives.filter(r=>revisionOf(r.data.supplierPo).rev<rev).sort((x,y)=>revisionOf(y.data.supplierPo).rev-revisionOf(x.data.supplierPo).rev||String(y.updated_at).localeCompare(String(x.updated_at)));
+        const predecessor=!matches.length&&!later.length?earlier[0]||null:null;
+        const target=matches.length===1?matches[0]:predecessor;
+        if(target)claimed.add(target.id);
+        if(!errors.length)for(const r of earlier)if(r!==target&&!r.data.archived)superseded.set(r.id,{id:r.id,entity,supplierPo:r.data.supplierPo,reason:'Replaced by revision '+String(d.supplierPo).trim()+'.'});
         const previous=target?.data.monitoring,reviewFlags=[];
+        // Revised POs may carry new dates and parties, so saved values are not protected against them.
+        const prior=predecessor?null:previous,priorParty=predecessor?null:target;
         const flag=(code,field,message)=>reviewFlags.push({code,field,message});
         const names={};
         for(const key of ['supplier','customer']){
           names[key]=String(d[key]).trim()||target?.data[key]||'';
           if(!model.norm(d[key]))flag('missing_'+key,key,key+' is missing; review required.');
-          else if(!combined&&target&&model.norm(target.data[key])&&model.norm(target.data[key])!==model.norm(d[key]))errors.push(key+' conflicts with the saved monitoring masterlist.');
+          else if(!combined&&priorParty&&model.norm(priorParty.data[key])&&model.norm(priorParty.data[key])!==model.norm(d[key]))errors.push(key+' conflicts with the saved monitoring masterlist.');
         }
         const pic=String(d.pic).trim()||'Unassigned';
         if(!String(d.pic).trim())flag('missing_pic','pic','Procurement PIC is missing; assigned to Unassigned.');
@@ -216,8 +235,8 @@ module.exports=function(app,db,admin){
         for(const field of ['poDate','expectedDate']){
           const dateLabel=field==='poDate'?'PO Date':'Expected Delivery Date';
           const raw=String(d[field]).trim(),parsed=model.date(d[field],b.dateFormat,p.date1904);
-          const old=model.date(previous?.[field]),verified=!!old&&previous?.verified===true&&previous?.[field+'Verified']!==false;
-          if(!raw)for(const pendingFlag of previous?.reviewFlags||[])if(pendingFlag.field===field&&/^(conflicting|invalid)_/.test(pendingFlag.code)){reviewFlags.push(pendingFlag);dateReviewRequired=true;}
+          const old=model.date(prior?.[field]),verified=!!old&&prior?.verified===true&&prior?.[field+'Verified']!==false;
+          if(!raw)for(const pendingFlag of prior?.reviewFlags||[])if(pendingFlag.field===field&&/^(conflicting|invalid)_/.test(pendingFlag.code)){reviewFlags.push(pendingFlag);dateReviewRequired=true;}
           if(raw&&!parsed){flag('invalid_'+field,field,dateLabel+' is invalid or its format is unverified (uploaded: '+raw+'); saved date retained where available.');dateReviewRequired=true;}
           if(parsed&&verified&&parsed!==old){flag('conflicting_'+field,field,dateLabel+' conflicts with a verified saved date; verified date retained.');dateReviewRequired=true;}
           monitoring[field]=verified?old:parsed||old||null;
@@ -236,20 +255,20 @@ module.exports=function(app,db,admin){
         if(combined)monitoring.combinedLines=lines.length;
         monitoring.dateReviewRequired=dateReviewRequired;monitoring.reviewFlags=reviewFlags;
         const comparable=value=>JSON.stringify(Object.fromEntries(Object.keys(monitoring).map(k=>[k,value?.[k]??null])));
-        return {rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':target.data.archived||comparable(previous)!==comparable(monitoring)?'update':'unchanged',sourceCells:cells,...(combined?{lineCells:lines.map(l=>l.cells),lineRows:lines.map(l=>b.headerRow+l.index+1)}:{})};
+        return {rowNumber:b.headerRow+index+1,entity,supplierPo:String(d.supplierPo),id:target?.id,monitoring,previous:previous||null,errors,action:errors.length?'blocked':!target?'add':predecessor||target.data.archived||comparable(previous)!==comparable(monitoring)?'update':'unchanged',...(predecessor&&!errors.length?{revisedFrom:predecessor.data.supplierPo}:{}),sourceCells:cells,...(combined?{lineCells:lines.map(l=>l.cells),lineRows:lines.map(l=>b.headerRow+l.index+1)}:{})};
       });
       if(!plan.length)throw new Error('No data rows found.');
       // Each upload is the current list for its entity: active POs missing from it are
       // archived (kept, hidden from counts) and restored if they reappear. A workbook that
       // would archive more than a quarter of an entity's POs is treated as partial instead.
-      const present=new Set(plan.map(r=>model.key(r.entity,r.supplierPo))),archive=[],archiveSkipped=[];
+      const present=new Set(plan.map(r=>model.key(r.entity,r.supplierPo))),archive=[...superseded.values()],archiveSkipped=[];
       for(const entity of new Set(plan.map(r=>r.entity).filter(e=>['lsb','lsk','sp'].includes(e)))){
-        const active=all.filter(r=>r.entity===entity&&!r.data.archived),missing=active.filter(r=>!present.has(model.key(r.entity,r.data.supplierPo)));
+        const active=all.filter(r=>r.entity===entity&&!r.data.archived&&!superseded.has(r.id)),missing=active.filter(r=>!claimed.has(r.id)&&!present.has(model.key(r.entity,r.data.supplierPo)));
         if(!missing.length)continue;
-        if(missing.length>active.length*0.25)archiveSkipped.push({entity,count:missing.length});else archive.push(...missing.map(r=>({id:r.id,entity,supplierPo:r.data.supplierPo})));
+        if(missing.length>active.length*0.25)archiveSkipped.push({entity,count:missing.length});else archive.push(...missing.map(r=>({id:r.id,entity,supplierPo:r.data.supplierPo,reason:'Not in the latest monitoring upload for this entity.'})));
       }
       p.plan=plan;p.archive=archive;p.archiveSkipped=archiveSkipped;p.awaitingSupplierPo=awaitingSupplierPo;p.revision=revision();p.config={entity:columnEntity?null:b.entity,entityColumn:columnEntity?b.entityColumn:null,entityMapping:columnEntity?b.entityMapping:null,headerRow:b.headerRow,mapping:b.mapping,dateFormat:b.dateFormat,statusMapping:b.statusMapping,expectedDatesVerified:b.expectedDatesVerified!==false,evidence:b.evidence.trim()};
-      return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length,...(archive.length?{archives:archive.length}:{}),...(awaitingSupplierPo?{awaitingSupplierPo}:{})},archive,archiveSkipped};
+      return {token:b.token,rows:plan,summary:{adds:plan.filter(r=>r.action==='add').length,updates:plan.filter(r=>r.action==='update').length,unchanged:plan.filter(r=>r.action==='unchanged').length,blocked:plan.filter(r=>r.action==='blocked').length,...(archive.length?{archives:archive.length}:{}),...(awaitingSupplierPo?{awaitingSupplierPo}:{}),...(plan.some(r=>r.revisedFrom)?{revised:plan.filter(r=>r.revisedFrom).length}:{}),...(supersededInFile?{olderRevisionsInFile:supersededInFile}:{})},archive,archiveSkipped};
   }
   app.post('/api/supplier-po-performance/preview',admin.requirePerm('supplier_po_performance'),(req,res)=>{
     try{const b=req.body||{};res.json(buildPlan(owned(req,b.token),b));}catch(e){fail(res,e);}
@@ -283,6 +302,7 @@ module.exports=function(app,db,admin){
           const source={batchId,filename:p.filename,sheetName:'PO Monitoring Report',rowNumber:row.rowNumber,cells:row.sourceCells,...(row.lineCells?{lineCells:row.lineCells,lineRows:row.lineRows}:{}),mapping:p.config.mapping,dateFormat:p.config.dateFormat,statusMapping:p.config.statusMapping,formatId:p.formatId||null,entityRule:{entity:p.config.entity,column:p.config.entityColumn,values:p.config.entityMapping}};
           const existing=row.id?JSON.parse(db.prepare('SELECT data_json FROM po_monitoring_records WHERE id=?').get(row.id).data_json):{};
           const data={...existing,supplierPo:row.supplierPo,supplier:monitoring.supplier,customer:monitoring.customer,monitoring:{...existing.monitoring,...monitoring}};delete data.archived;
+          if(row.revisedFrom)data.revisions=[...(existing.revisions||[]),{from:row.revisedFrom,to:row.supplierPo,at:ts,batchId}];
           if(!row.lineCells)delete data.monitoring.combinedLines;
           if(row.action==='add'){
             db.prepare('INSERT INTO po_monitoring_records (id,entity,po_key,data_json,source_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
@@ -290,14 +310,14 @@ module.exports=function(app,db,admin){
           }else{
             const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(row.id);
             db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
-            db.prepare('UPDATE po_monitoring_records SET data_json=?,source_json=?,revision=revision+1,updated_at=? WHERE id=?')
-              .run(JSON.stringify(data),JSON.stringify(source),ts,old.id);updated++;
+            db.prepare('UPDATE po_monitoring_records SET po_key=?,data_json=?,source_json=?,revision=revision+1,updated_at=? WHERE id=?')
+              .run(model.norm(row.supplierPo),JSON.stringify(data),JSON.stringify(source),ts,old.id);updated++;
           }
         }
         let archived=0;
         for(const item of archive){
           const old=db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(item.id);if(!old)continue;
-          const data=JSON.parse(old.data_json);data.archived={at:ts,batchId,filename:p.filename,reason:'Not in the latest monitoring upload for this entity.'};
+          const data=JSON.parse(old.data_json);data.archived={at:ts,batchId,filename:p.filename,reason:item.reason||'Not in the latest monitoring upload for this entity.'};
           db.prepare('INSERT INTO po_monitoring_revisions VALUES (?,?,?,?,?)').run(old.id,old.revision,old.data_json,old.source_json,ts);
           db.prepare('UPDATE po_monitoring_records SET data_json=?,revision=revision+1,updated_at=? WHERE id=?').run(JSON.stringify(data),ts,old.id);archived++;
         }

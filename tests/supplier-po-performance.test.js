@@ -415,3 +415,22 @@ test('line-item exports combine repeated POs, archive POs missing from a full up
  const wrong=await f.preview([row('SKPO-2601_0001','Awaiting')]);assert.equal(wrong.summary.blocked,1);assert.match(wrong.rows[0].errors.join(' '),/belongs to LSK/);
  const auto=await f.uploadFor([row('SKPO-2601_0002','Awaiting')],'lsb',standardHeaders);assert.equal(auto.data.outcome,'imported',JSON.stringify(auto.data));assert.equal(auto.data.uploadEntity,'lsk');
 });
+
+test('PO revisions replace earlier versions and carry remarks and follow-ups forward',async t=>{
+ const f=await fixture(t,undefined,true);
+ const base=Array.from({length:8},(_,i)=>row('PO-2602_'+String(i+1).padStart(4,'0'),'Awaiting'));
+ assert.equal((await f.save(await f.preview([...base,row('PO-2601_0100','Awaiting','2026-01-20','Bea'),row('PO-2601_0200','Awaiting')]))).status,200);
+ let original=(await f.req()).data.records.find(r=>r.supplierPo==='PO-2601_0100');
+ const note=await f.req('/records/'+original.id+'/notes',{note:'Chased supplier',requestId:'11111111-1111-4111-8111-111111111111'});assert.equal(note.status,200,JSON.stringify(note.data));
+ original=note.data.records.find(r=>r.id===original.id);
+ assert.equal((await f.req('/records/'+original.id+'/follow-up',{revision:original.revision,nextFollowUpDate:'2026-12-01'},undefined,'PATCH')).status,200);
+ const p=await f.preview([...base,row('PO-2601_0100-R1','Awaiting','2026-03-01','Bea'),row('PO-2601_0200','Awaiting'),row('PO-2601_0200-R1','Awaiting'),row('PO-2601_0200-R2','Done')]);
+ assert.equal(p.summary.blocked,0);assert.equal(p.summary.revised,2);assert.equal(p.summary.olderRevisionsInFile,2);assert.equal(p.summary.archives,undefined);
+ const r1=p.rows.find(r=>r.supplierPo==='PO-2601_0100-R1');assert.equal(r1.id,original.id);assert.equal(r1.monitoring.expectedDate,'2026-03-01');
+ const saved=await f.save(p);assert.equal(saved.status,200,JSON.stringify(saved.data));
+ const records=(await f.req()).data.records;assert.equal(records.length,10);
+ const revised=records.find(r=>r.supplierPo==='PO-2601_0100-R1');assert.equal(revised.id,original.id);assert.equal(revised.nextFollowUpDate,'2026-12-01');
+ assert.ok(!records.some(r=>r.supplierPo==='PO-2601_0100'||r.supplierPo==='PO-2601_0200'));assert.equal(records.find(r=>r.supplierPo==='PO-2601_0200-R2').deliveryState,'Fully Delivered');
+ const notes=JSON.parse(f.db.prepare('SELECT data_json FROM po_monitoring_records WHERE id=?').get(original.id).data_json).managementNotes;assert.equal(notes[0].note,'Chased supplier');
+ const stale=await f.preview([...base,row('PO-2601_0100','Awaiting'),row('PO-2601_0200-R2','Done')]);assert.match(stale.rows.find(r=>r.supplierPo==='PO-2601_0100').errors.join(' '),/later revision/);
+});
