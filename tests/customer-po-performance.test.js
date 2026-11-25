@@ -42,3 +42,21 @@ test('Customer PO analytics API is read-only, separate from Supplier data and gu
   assert.deepEqual(db.prepare('SELECT * FROM sqlite_master').all(),schema);assert.deepEqual(db.prepare('SELECT * FROM customer_po_records ORDER BY id').all(),rows);assert.deepEqual(db.prepare('SELECT * FROM supplier_po_records').all(),[{id:'SUPPLIER-ONLY',amount:999999999}]);
   db.exec('DROP TABLE customer_po_records');const unavailable=await (await fetch(url,{headers:{'X-User-Email':'viewer@test'}})).json();assert.equal(unavailable.sourceAvailable,false);assert.deepEqual(unavailable.records,[]);
 });
+test('delivery status links Customer POs to supplier POs and their delivery tracking',()=>{
+  const recs=m.records([row('A'),row('B'),row('C'),row('D'),row('E'),row('F','lsb','F1 & F2'),row('G')]).records;
+  const links=[['A','S1'],['B','S2'],['B','S3'],['C','S4'],['D','S5'],['E','S6'],['F2','S7'],['G','S8']].map(([customerPo,supplierPo])=>({entity:'lsb',customerPo,supplierPo}));
+  links.push({entity:'lsk',customerPo:'A',supplierPo:'S9'});
+  const t=(supplierPo,deliveryState,expectedDate,extra={})=>({entity:'lsb',supplierPo,supplier:'Sup',deliveryState,expectedDate,actualDeliveryDate:null,overdue:false,...extra});
+  const tracked=[t('S1','Fully Delivered','2026-01-10',{actualDeliveryDate:'2026-01-09'}),t('S2','Fully Delivered','2026-01-10'),t('S3','Outstanding','2026-03-01'),
+    t('S4','Outstanding','2026-01-01',{overdue:true}),t('S5','Outstanding','2026-12-01'),t('S6-R1','Fully Delivered','2026-01-01',{lateDelivery:true}),t('S7','Outstanding','2026-12-01'),t('S9','Outstanding','2026-01-01',{overdue:true})];
+  const out=Object.fromEntries(m.delivery(recs,links,tracked,'2026-02-01').map(r=>[r.customerPo,r]));
+  assert.equal(out.A.deliveryStatus,'Delivered');assert.equal(out.A.lastDeliveryDate,'2026-01-09');
+  assert.equal(out.B.deliveryStatus,'Partially Delivered');assert.equal(out.B.nextDueDate,'2026-03-01');
+  assert.equal(out.C.deliveryStatus,'Late');assert.equal(out.C.overdueDays,31);
+  assert.equal(out.D.deliveryStatus,'Pending Delivery');
+  assert.equal(out.E.deliveryStatus,'Delivered');assert.equal(out.E.deliveredLate,true);
+  assert.equal(out['F1 & F2'].deliveryStatus,'Pending Delivery');
+  assert.equal(out.G.deliveryStatus,'Not Linked');assert.match(out.G.deliveryNote,/not yet in delivery tracking/);
+  const s=m.deliverySummary(Object.values(out));assert.equal(s.Delivered,2);assert.equal(s['Delivered Late'],1);assert.equal(s.Late,1);
+  assert.equal(m.filter(Object.values(out),{delivery:'Late'}).length,1);assert.equal(m.filter(Object.values(out),{search:'S7'}).length,1);
+});

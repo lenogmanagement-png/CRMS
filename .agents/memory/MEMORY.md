@@ -5,3 +5,4 @@
 - [Supplier accountability](supplier-accountability.md) — UTC delivery windows overlap; follow-up dates remain separate from Excel updates.
 - [PO monitoring import rules](po-monitoring-import-rules.md) — latest upload is authoritative per entity, line items combine per PO, SKPO prefix means LSK.
 - [Publish drops snapshot tables](production-publish-db-drop.md) — dev Postgres must keep empty crm_snapshot/receipt tables or publishing drops production data.
+- [Customer PO delivery status](customer-po-delivery-status.md) — derived via Supplier PO listing to delivery tracker; "not linked" means missing customer PO on supplier side.

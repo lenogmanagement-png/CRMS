@@ -4,7 +4,16 @@
   const entities=[['lsb','LSB','#03715a'],['lsk','LSK','#03b08c'],['sp','SP','#6dc6b0']];
   const money=v=>v==null?'—':'RM '+(v/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   const kpis=[['total','Customer PO References','Distinct reference groups per entity'],['totalMinor','Recorded PO Value','MYR award amounts · provisional'],['averageMinor','Average Recorded PO Value','POs with a usable recorded value'],['customers','Customers','Distinct clients in selection'],['review','POs Requiring Review','Repeated references or missing details']];
-  const filters=['year','entity','pic','client','category','state','from','to','search'];
+  const filters=['year','entity','pic','client','category','state','delivery','from','to','search'];
+  const deliveryChips=[['Delivered','Delivered','delivered'],['Delivered Late','Delivered late','late-done'],['Partially Delivered','Partially delivered','partial'],['Pending Delivery','Pending delivery','pending'],['Late','Late (overdue)','late'],['Not Linked','Not linked yet','unlinked']];
+  const deliveryCls=r=>r.deliveryStatus==='Late'?'late':r.deliveryStatus==='Delivered'?(r.deliveredLate?'late-done':'delivered'):r.deliveryStatus==='Partially Delivered'?'partial':r.deliveryStatus==='Pending Delivery'?'pending':'unlinked';
+  function deliveryCell(r){
+    if(!r.deliveryStatus)return '—';
+    const label=r.deliveryStatus==='Late'?'Late · '+r.overdueDays+' day'+(r.overdueDays===1?'':'s')+' overdue':r.deliveredLate?'Delivered late':r.deliveryStatus==='Not Linked'?'Not linked yet':r.deliveryStatus;
+    const extra=r.deliveryStatus==='Delivered'&&r.lastDeliveryDate?'Last delivery '+r.lastDeliveryDate:r.nextDueDate&&r.deliveryStatus!=='Late'?'Next due '+r.nextDueDate:'';
+    const lines=(r.supplierPos||[]).map(p=>esc(p.supplierPo)+(p.tracked?' · '+esc(p.state)+(p.expectedDate?' · due '+esc(p.expectedDate):'')+(p.overdue?' · <b class="cpp-overdue">overdue</b>':''):' · not tracked'));
+    return '<span class="cpp-dlv '+deliveryCls(r)+'">'+esc(label)+'</span>'+(extra?'<br><small>'+esc(extra)+'</small>':'')+(r.deliveryNote?'<br><small>'+esc(r.deliveryNote)+'</small>':'')+(lines.length?'<details class="cpp-spo"><summary>'+lines.length+' supplier PO'+(lines.length>1?'s':'')+'</summary><small>'+lines.join('<br>')+'</small></details>':'');
+  }
   let data=null,page=0,generation=0,selectedKpi=null;
   function options(){
     const year=el('year').value,years=m.years(data.records);el('year').innerHTML='<option value="all">All Years</option>'+years.map(y=>'<option>'+y+'</option>').join('');el('year').value=years.includes(year)?year:'all';
@@ -21,6 +30,9 @@
     const f=Object.fromEntries(filters.map(key=>[key,el(key).value])),invalid=f.from&&f.to&&f.from>f.to,rows=invalid?[]:m.filter(data?.records||[],f),s=m.summarize(rows);
     el('kpis').innerHTML=kpis.map(([key,label,sub])=>'<button type="button" class="panel spp-kpi'+(selectedKpi===key?' selected':'')+'" data-cpp-kpi="'+key+'" aria-pressed="'+(selectedKpi===key)+'" aria-controls="cpp-records-panel"'+(!data?' disabled':'')+'><span>'+label+'</span><strong>'+(data?key==='totalMinor'||key==='averageMinor'?money(s[key]):s[key].toLocaleString():'—')+'</strong><span>'+sub+'</span></button>').join('');
     if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct PO reference groups in this selection · '+s.valueCount+' with usable recorded MYR values · '+s.review+' require review. Recorded award amounts are provisional; repeated or combined PO references and unavailable or non-MYR values are excluded from value totals. '+data.missing+' source records with missing or placeholder PO references are excluded. Combined references count as one group. Year and date filters use PO Date; undated POs are excluded when these filters are set.'+(s.overflow?' This selection exceeds the supported amount range.':'');
+    const dSummary=m.deliverySummary(rows);
+    el('delivery-chips').innerHTML=data&&data.deliveryAvailable===false?'<p class="spp-sub">Supplier PO delivery data is unavailable.</p>':deliveryChips.map(([key,label,cls])=>'<button type="button" class="cpp-chip '+cls+(el('delivery').value===key?' selected':'')+'" data-cpp-delivery="'+esc(key)+'" aria-pressed="'+(el('delivery').value===key)+'"'+(!data?' disabled':'')+'><b>'+(data?dSummary[key]:'—')+'</b><span>'+esc(label)+'</span></button>').join('');
+    if(data?.asOf)el('delivery-sub').textContent='Based on linked supplier POs in Supplier PO Performance · as of '+data.asOf+' · current selection. "Late" means a supplier PO is past its due date and not fully delivered. "Not linked yet" means no supplier PO in the Supplier PO listing carries this Customer PO number.';
     const counts=entities.map(([entity])=>rows.filter(r=>r.entity===entity).length);let offset=0;
     const stops=counts.map((n,index)=>{const start=offset;offset+=s.total?n/s.total*100:0;return entities[index][2]+' '+start+'% '+offset+'%';});
     el('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf1ef';el('donut-total').textContent=data?s.total:'—';el('donut').setAttribute('aria-label','Customer POs by entity: '+entities.map(([,label],i)=>label+' '+counts[i]).join(', '));
@@ -33,7 +45,7 @@
     const active=kpis.find(([key])=>key===selectedKpi);el('drilldown').hidden=!active;el('active-filter').textContent=active?'Active KPI filter: '+active[1]+' · '+tableRows.length+' records within current filters':'';
     page=Math.min(page,Math.max(0,Math.ceil(tableRows.length/50)-1));const visible=tableRows.slice(page*50,page*50+50);
     el('count').textContent='('+tableRows.length+')';
-    el('records').innerHTML=visible.map(r=>'<tr><td><b>'+esc(r.customerPo)+'</b><br>'+(['lsb','lsk','sp'].includes(r.entity)?pill(r.entity):esc(r.entity))+(r.needsReview?'<br><span class="spp-badge partial">Review required</span><br><small>'+r.flags.map(esc).join('<br>')+'</small>':'')+'</td><td>'+esc(r.client)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.poDate||'Unknown')+'</td><td>'+money(r.amountMinor)+'</td><td><span class="spp-badge">'+esc(r.valueStatus)+'</span></td><td>'+r.observations+'<br><small>'+esc(r.quoteNos.join(', '))+'</small></td></tr>').join('')||'<tr><td colspan="8">'+(!data?'Data unavailable. Use Refresh data to retry.':data.records.length?'No Customer POs match the selected filters.':'No Customer PO records found. Import records through the existing Customer PO masterlist to see performance.')+'</td></tr>';
+    el('records').innerHTML=visible.map(r=>'<tr><td><b>'+esc(r.customerPo)+'</b><br>'+(['lsb','lsk','sp'].includes(r.entity)?pill(r.entity):esc(r.entity))+(r.needsReview?'<br><span class="spp-badge partial">Review required</span><br><small>'+r.flags.map(esc).join('<br>')+'</small>':'')+'</td><td>'+esc(r.client)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.poDate||'Unknown')+'</td><td>'+money(r.amountMinor)+'</td><td><span class="spp-badge">'+esc(r.valueStatus)+'</span></td><td>'+deliveryCell(r)+'</td><td>'+r.observations+'<br><small>'+esc(r.quoteNos.join(', '))+'</small></td></tr>').join('')||'<tr><td colspan="9">'+(!data?'Data unavailable. Use Refresh data to retry.':data.records.length?'No Customer POs match the selected filters.':'No Customer PO records found. Import records through the existing Customer PO masterlist to see performance.')+'</td></tr>';
     el('page-label').textContent=tableRows.length?(page*50+1)+'–'+(page*50+visible.length)+' of '+tableRows.length:'0 records';el('prev').disabled=page===0;el('next').disabled=(page+1)*50>=tableRows.length;
   }
   async function load(){
@@ -44,6 +56,7 @@
   filters.filter(key=>key!=='search').forEach(key=>el(key).addEventListener('change',()=>{page=0;render();}));el('search').oninput=()=>{page=0;render();};
   el('reset').onclick=()=>{for(const key of filters)el(key).value=['year','entity'].includes(key)?'all':'';selectedKpi=null;page=0;render();};
   el('kpis').onclick=event=>{const button=event.target.closest('[data-cpp-kpi]');if(!button||button.disabled)return;selectedKpi=button.dataset.cppKpi;page=0;render();el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});};
+  el('delivery-chips').onclick=event=>{const button=event.target.closest('[data-cpp-delivery]');if(!button||button.disabled)return;el('delivery').value=el('delivery').value===button.dataset.cppDelivery?'':button.dataset.cppDelivery;page=0;render();};
   el('clear-drilldown').onclick=()=>{selectedKpi=null;page=0;render();};el('prev').onclick=()=>{page--;render();};el('next').onclick=()=>{page++;render();};el('refresh').onclick=load;
   for(const [view,title]of [['customer-po-performance','Customer PO Performance'],['sourcing-quotation-performance','Sourcing vs Quotation Performance']]){TITLES[view]=title;SHARED.push(view);}
   RENDERERS['customer-po-performance']=load;

@@ -36,7 +36,7 @@
     return {records:result,missing,observationCount:observations.length};
   }
   function filter(rows,f={}){
-    return rows.filter(r=>(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.year||f.year==='all'||r.poDate?.slice(0,4)===String(f.year))&&(!f.pic||r.pic===f.pic)&&(!f.client||r.client===f.client)&&(!f.category||r.category===f.category)&&(!f.state||f.state==='available'&&r.valueAvailable||f.state==='review'&&r.needsReview)&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.customerPo,r.client,r.pic,r.category,r.entity,...r.quoteNos,...r.jobNos].join(' ')).includes(norm(f.search))));
+    return rows.filter(r=>(!f.entity||f.entity==='all'||r.entity===f.entity)&&(!f.year||f.year==='all'||r.poDate?.slice(0,4)===String(f.year))&&(!f.pic||r.pic===f.pic)&&(!f.client||r.client===f.client)&&(!f.category||r.category===f.category)&&(!f.state||f.state==='available'&&r.valueAvailable||f.state==='review'&&r.needsReview)&&(!f.delivery||(f.delivery==='Delivered Late'?r.deliveredLate:r.deliveryStatus===f.delivery))&&(!f.from||r.poDate&&r.poDate>=f.from)&&(!f.to||r.poDate&&r.poDate<=f.to)&&(!f.search||norm([r.customerPo,r.client,r.pic,r.category,r.entity,r.deliveryStatus||'',...r.quoteNos,...r.jobNos,...(r.supplierPos||[]).flatMap(p=>[p.supplierPo,p.supplier||''])].join(' ')).includes(norm(f.search))));
   }
   function summarize(rows){
     const valued=rows.filter(r=>r.valueAvailable),sum=valued.reduce((total,r)=>total+BigInt(r.amountMinor),0n),overflow=sum>BigInt(Number.MAX_SAFE_INTEGER);
@@ -44,6 +44,38 @@
       customers:new Set(rows.map(r=>r.client).filter(v=>!v.startsWith('Multiple ')&&v!=='Unspecified customers')).size,
       review:rows.filter(r=>r.needsReview).length,overflow};
   }
+  // Delivery status is derived read-only: Customer PO -> Supplier PO listing
+  // (which records the Customer PO number) -> Supplier PO delivery tracking.
+  const refs=value=>[...new Set(String(value??'').split(/\s*(?:[&,;]|\bAND\b)\s*/i).map(v=>norm(v).replace(/^PO\s+/,'')).filter(validReference))];
+  const basePo=value=>norm(value).replace(/-R\d+$/,'');
+  const deliveryStates=['Delivered','Partially Delivered','Pending Delivery','Late','Not Linked'];
+  function delivery(records,links=[],tracked=[],today=new Date().toISOString().slice(0,10)){
+    const byRef=new Map(),byPo=new Map();
+    for(const link of links){
+      const po=basePo(link.supplierPo);if(!po)continue;
+      for(const ref of refs(link.customerPo)){const k=link.entity+'|'+ref;if(!byRef.has(k))byRef.set(k,new Set());byRef.get(k).add(po);}
+    }
+    for(const t of tracked){const k=t.entity+'|'+basePo(t.supplierPo);const prev=byPo.get(k);if(!prev||norm(t.supplierPo)>norm(prev.supplierPo))byPo.set(k,t);}
+    return records.map(record=>{
+      const pos=new Set();for(const ref of refs(record.customerPo))for(const po of byRef.get(record.entity+'|'+ref)||[])pos.add(po);
+      const supplierPos=[...pos].sort().map(po=>{const t=byPo.get(record.entity+'|'+po);return t?{supplierPo:t.supplierPo,supplier:t.supplier,state:t.deliveryState,expectedDate:t.expectedDate,actualDeliveryDate:t.actualDeliveryDate,overdue:t.overdue===true,lateDelivery:t.lateDelivery===true,lateDays:t.lateDays||0,tracked:true}:{supplierPo:po,tracked:false};});
+      const active=supplierPos.filter(p=>p.tracked&&p.state!=='Cancelled'),untracked=supplierPos.filter(p=>!p.tracked).length;
+      const open=active.filter(p=>!shared.delivered(p.state));
+      let status;
+      if(!active.length)status='Not Linked';
+      else if(active.some(p=>p.overdue))status='Late';
+      else if(!open.length)status='Delivered';
+      else if(active.some(p=>shared.delivered(p.state)||p.state==='Partially Delivered'))status='Partially Delivered';
+      else status='Pending Delivery';
+      const due=open.map(p=>p.expectedDate).filter(Boolean).sort();
+      const delivered=active.map(p=>p.actualDeliveryDate).filter(Boolean).sort();
+      const deliveredLate=status==='Delivered'&&active.some(p=>p.lateDelivery);
+      const note=!supplierPos.length?'No supplier PO recorded for this Customer PO yet.':!active.length?(untracked?'Supplier PO not yet in delivery tracking.':'All supplier POs cancelled.'):untracked?untracked+' supplier PO'+(untracked>1?'s':'')+' not yet in delivery tracking.':'';
+      return {...record,deliveryStatus:status,deliveredLate,supplierPos,nextDueDate:due[0]||null,lastDeliveryDate:delivered.at(-1)||null,deliveryNote:note,
+        overdueDays:status==='Late'?Math.max(...active.filter(p=>p.overdue&&p.expectedDate).map(p=>Math.round((Date.parse(today)-Date.parse(p.expectedDate))/864e5)),0):0};
+    });
+  }
+  function deliverySummary(rows){return Object.fromEntries([...deliveryStates.map(s=>[s,rows.filter(r=>r.deliveryStatus===s).length]),['Delivered Late',rows.filter(r=>r.deliveredLate).length]]);}
   function buckets(rows,key){return [...new Set(rows.map(r=>r[key]).filter(Boolean))].map(label=>({label,rows:rows.filter(r=>r[key]===label)}));}
-  return {norm,date,years,validReference,records,filter,summarize,buckets};
+  return {norm,date,years,validReference,records,filter,summarize,buckets,refs,delivery,deliveryStates,deliverySummary};
 });
