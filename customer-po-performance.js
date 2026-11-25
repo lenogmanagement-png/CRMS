@@ -1,11 +1,13 @@
 'use strict';
 const model=require('./public/customer-po-performance-model');
 const supplierModel=require('./public/supplier-po-performance-model');
+const tradingModel=require('./public/trading-performance-model');
 module.exports=function install(app,db,admin){
-  // Analytics reads the existing Customer PO masterlist. No schema or data writes.
+  // Analytics reads Trading Performance's confirmed won deals. No data writes.
+  const trading=require('./trading-analytics')(db);
   app.get('/api/customer-po-performance',admin.requirePerm('customer_po_performance','view'),(req,res)=>{
-    const available=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_po_records'").get();
-    const rows=available?db.prepare('SELECT id,entity,customer_po,data_json,proposed_value_minor,currency FROM customer_po_records ORDER BY entity,customer_po,id').all():[];
+    let rows,available=true;
+    try{rows=model.fromTrading(trading.records(),tradingModel);}catch{rows=[];available=false;}
     const result=model.records(rows),asOf=new Date().toISOString().slice(0,10);
     // Delivery comes from the Supplier PO listing (Customer PO -> Supplier PO) and
     // Supplier PO delivery tracking. Only status/date fields are exposed, never amounts.

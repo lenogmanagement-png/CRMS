@@ -28,7 +28,7 @@ module.exports=function installReports(app,db,admin){
     trading:()=>({records:analytics.records(),margin:analytics.margin()}),
     tender:()=>({records:require('./tender-import').readState(db).records}),
     supplierPO:()=>{const m=require('./public/supplier-po-performance-model'),asOf=new Date().toISOString().slice(0,10),observations=db.prepare('SELECT * FROM po_monitoring_records ORDER BY entity,po_key').all().map(r=>({...r,data:JSON.parse(r.data_json)}));return {...m.records(observations,asOf),asOf};},
-    customerPO:()=>{const m=require('./public/customer-po-performance-model');return m.records(db.prepare('SELECT id,entity,customer_po,data_json,proposed_value_minor,currency FROM customer_po_records ORDER BY entity,customer_po,id').all());},
+    customerPO:()=>{const m=require('./public/customer-po-performance-model');return m.records(m.fromTrading(analytics.records(),require('./public/trading-performance-model')));},
     sourcingQuotation:()=>({records:require('./sourcing-quotation').read(db).records,asOf:require('./public/sourcing-quotation-model').today()})
   });}
   function remarks(input={}){const result={};for(const key of ['highlights','concerns','opportunities','actions']){if(input[key]!=null&&typeof input[key]!=='string')throw Error('Remarks must be text.');result[key]=input[key]||'';if(result[key].length>20000)throw Error('Each remarks section is limited to 20,000 characters.');}return result;}
