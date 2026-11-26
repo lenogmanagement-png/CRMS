@@ -14,8 +14,8 @@
   }
   async function api(method,path,body){
     const res=await fetch(path,{method,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error(data.error||'Customer PO request failed ('+res.status+').');
+    const text=await res.text().catch(()=>'');let data={};try{data=JSON.parse(text);}catch{}
+    if(!res.ok)throw new Error(data.error||'Customer PO request failed ('+res.status+' · '+method+' '+path+(text&&!text.trim().startsWith('<')?' · '+text.trim().slice(0,120):'')+').');
     return data;
   }
   function discardPreview(){

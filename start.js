@@ -60,6 +60,9 @@ if (isMainThread) {
     // Do not log emails, record identifiers, query strings, or request bodies.
     const category = pathname.startsWith('/api/auth/') ? 'auth' : pathname.startsWith('/api/') ? 'api' : 'page';
     res.on('finish', () => {
+      // Unknown API routes are logged with an id-free path so missing routes
+      // can be diagnosed in production. No query strings, bodies or emails.
+      if (res.statusCode === 404 && category === 'api') console.error('crm:', JSON.stringify({ event: 'http-not-found', method: req.method, path: pathname.replace(/\/[^/]*\d[^/]*/g, '/:id').slice(0, 120) }));
       if (res.statusCode < 500) return;
       if (Date.now() - errorWindow >= 60000) { errorWindow = Date.now(); errorCount = 0; }
       errorCount++;
