@@ -10,7 +10,7 @@ async function fixture(t,existingDb,monitoringOnly=false){
  if(!existingDb)db.exec(fs.readFileSync(require.resolve('../server'),'utf8').match(/db\.exec\(`([\s\S]*?)`\);/)[1]);
  const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;try{admin=require('../admin')(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
  if(!existingDb)for(const [email,view,edit]of [['editor@e.com',true,true],['second@e.com',true,true],['viewer@e.com',true,false],['denied@e.com',false,false]])db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view,edit},admin:{view:false,edit:false}}),1,'before','before');
- if(!monitoringOnly){require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);}require('../supplier-po-performance')(app,db,admin);
+ if(!monitoringOnly){require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);}require('../supplier-po-performance')(app,db,admin);
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));if(!existingDb)db.close();});const base='http://127.0.0.1:'+server.address().port;
  async function req(suffix='',body,email='editor@e.com',method=body?'POST':'GET',prefix='/api/supplier-po-performance',extraHeaders={}){
   const binary=Buffer.isBuffer(body),r=await fetch(base+prefix+suffix,{method,headers:{'X-User-Email':email,'Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'Monitoring.xlsx',...extraHeaders},body:binary?body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};
@@ -62,7 +62,7 @@ test('counts distinct POs and computes overdue from Expected Date and open deliv
 });
 test('preview writes nothing; audited updates persist without changing financial observations, reviews or margin output',async t=>{
  const f=await fixture(t);await f.seed();await f.seed('PO-2');
- const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','trading_po_margin_review_history','tenders','trading_deals','kv_store','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','trading_po_margin_reviews','trading_po_margin_review_history','tenders','trading_deals','kv_store','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
  const baseline=protectedData(),margin=await f.req('',undefined,undefined,undefined,'/api/trading-po-margin'),imports=f.db.prepare('SELECT count(*) n FROM supplier_po_imports').get().n;
  assert.equal((await f.req()).data.records.length,0);const p=await f.preview([row(),row('PO-2','Done')]);assert.deepEqual(p.summary,{adds:2,updates:0,unchanged:0,blocked:0});assert.deepEqual(protectedData(),baseline);assert.equal(f.db.prepare('SELECT count(*) n FROM supplier_po_imports').get().n,imports);
  const saved=await f.save(p);assert.equal(saved.status,200);assert.equal(saved.data.records[0].deliveryState,'Outstanding');assert.equal(saved.data.records[0].overdue,true);assert.equal(saved.data.records[1].overdue,false);assert.deepEqual(protectedData(),baseline);
@@ -147,7 +147,7 @@ test('date retention detects conflicts and a failed audit rolls back monitoring 
 });
 test('one-time format review enables automatic imports, updates, duplicate detection and original evidence',async t=>{
  const f=await fixture(t);await f.seed();
- const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','trading_po_margin_review_history','tenders','trading_deals','kv_store','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','trading_po_margin_reviews','trading_po_margin_review_history','tenders','trading_deals','kv_store','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
  const baseline=protectedData(),margin=(await f.req('',undefined,undefined,undefined,'/api/trading-po-margin')).data;
  const first=await f.upload([row()]);assert.equal(first.data.outcome,'review');assert.equal(first.data.config.entity,'');assert.deepEqual(first.data.config.mapping,mapping);
  assert.equal(f.db.prepare('SELECT count(*) n FROM po_monitoring_formats').get().n,0);assert.equal((await f.req()).data.records.length,0);
@@ -340,7 +340,7 @@ test('PO years use valid dates and combine with every existing dashboard filter'
 
 test('delivery edits enforce permissions, validation, audit, concurrency and persistence without financial changes',async t=>{
  const f=await fixture(t);await f.seed();await f.save(await f.preview([row()]));
- const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
  const baseline=protectedData(),initial=(await f.req()).data.records[0],url='/records/'+initial.id+'/delivery';
  const read=async()=>(await f.req()).data.records[0];
  const patch=(body,email)=>f.req(url,body,email,'PATCH');
@@ -374,7 +374,7 @@ test('delivery assessment handles due dates, cancellations, missing dates, compl
 test('management notes append independently, enforce existing permissions, survive imports and database reopening',async t=>{
  const {randomUUID}=require('node:crypto'),f=await fixture(t);await f.seed();await f.save(await f.preview([row()]));
  const initial=(await f.req()).data.records[0],url='/records/'+initial.id+'/notes';
- const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','customer_po_records','customer_po_imports','customer_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
+ const protectedData=()=>['supplier_po_records','supplier_po_imports','supplier_po_revisions','trading_po_margin_reviews','app_users'].map(n=>[n,f.db.prepare('SELECT * FROM '+n).all()]);
  const baseline=protectedData(),original=f.db.prepare('SELECT * FROM po_monitoring_records WHERE id=?').get(initial.id);
  const read=async()=>(await f.req()).data.records[0];
  const add=(note,email='editor@e.com',requestId=randomUUID())=>f.req(url,{note,requestId},email);

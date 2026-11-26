@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const express=require('express'),Database=require('better-sqlite3');
-const cModel=require('../public/customer-po-model'),sModel=require('../public/supplier-po-model'),marginModel=require('../trading-po-margin-model');
+const sModel=require('../public/supplier-po-model'),marginModel=require('../trading-po-margin-model');
 async function fixture(t,savedDb){
   const db=savedDb||new Database(':memory:'),app=express();app.use(express.json({limit:'25mb'}));
   if(!savedDb)db.exec(fs.readFileSync(require.resolve('../server'),'utf8').match(/db\.exec\(`([\s\S]*?)`\);/)[1]);
@@ -12,17 +12,24 @@ async function fixture(t,savedDb){
     db.prepare('INSERT INTO tenders (bbRef,eid,itbName) VALUES (?,?,?)').run('Original','lsb','Original tender');
     db.prepare('INSERT INTO trading_deals (month,client,entity,status,value) VALUES (?,?,?,?,?)').run('Oct','Original','lsb','Won',12);
   }
-  require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
+  require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));if(!savedDb)db.close();});
   async function request(path,body,email='editor@example.com'){
     const response=await fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(email?{'X-User-Email':email}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};
   }
   const read=async()=>{const r=await request('/api/trading-po-margin');assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+  // Sales now come from Trading Performance won quotations (RFQ Awarded uploads).
+  let tradingSeq=0;
   const importCustomer=async(list,entity='lsb')=>{
-    const rows=list.map(extra=>cModel.headers.map(h=>({'Customer PO':'CPO-1',Client:'Customer A','Job No.':'JOB-1','Quote No.':'Q-1','Awarded Amount':'1000',...extra})[h]??''));
-    const p=await request('/api/customer-pos/preview',{rows,mapping:cModel.defaultMapping(cModel.headers),entity,firstRow:2,filename:'customer.xlsx',sheetName:'Customer PO Masterlist'});assert.equal(p.status,200,JSON.stringify(p.data));
-    const r=await request('/api/customer-pos/import',{token:p.data.token,confirmUnverifiedAmounts:true,choices:p.data.rows.filter(row=>row.kind==='new').map(row=>({rowNumber:row.rowNumber,action:'new'}))});assert.equal(r.status,200,JSON.stringify(r.data));return r.data;
+    const row=db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get(),deals=row?JSON.parse(row.value):[];
+    const added=list.map(extra=>{
+      const v={'Customer PO':'CPO-1',Client:'Customer A','Job No.':'JOB-1','Quote No.':'Q-1','Awarded Amount':'1000',...extra};
+      return {id:'trading-'+(++tradingSeq),entity,status:'Won',no:v['Quote No.'],jobNo:v['Job No.'],customerPo:v['Customer PO'],client:v.Client,
+        awardedAmount:Number(v['Awarded Amount']),poDate:v['Customer PO Date']||v['Created Date']||'2026-10-14',createdDate:v['Created Date']||'2026-10-01'};
+    });
+    db.prepare("INSERT INTO kv_store VALUES ('lenog_crm_trading',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify([...deals,...added]),'test');
+    return {records:added.map(d=>({id:d.id,entity:d.entity}))};
   };
   const importSupplier=async(list,entity='lsb',actions)=>{
     const rows=list.map((extra,i)=>sModel.headers.map(h=>({'#':i+1,Supplier:'Supplier A',Customer:'Customer A','RFx No.':'Q-1','Customer PO No.':'CPO-1','PO No.':'SPO-'+(i+1),Amount:'MYR 100.00','Approval Date':'14/10/2026 01:00 PM',...extra})[h]??''));
@@ -45,7 +52,7 @@ async function fixture(t,savedDb){
     return saveBody(await bodyFor('supplier',id,{links:[{customerId,customerSourceTag:c.sourceTag,basis:'po_quote'}],...extra}));
   };
   const exclude=async(type,id,decision)=>{const state=await read(),r=(type==='customer'?state.customerRecords:state.supplierRecords).find(row=>row.id===id);return saveBody({type,id,sourceTag:r.sourceTag,decision,details:{evidence:'Verified '+decision+' using supporting documents'}});};
-  const snapshot=()=>['kv_store','tenders','trading_deals','app_users','customer_po_records','customer_po_imports','customer_po_revisions','supplier_po_records','supplier_po_imports','supplier_po_revisions'].map(name=>[name,db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()]);
+  const snapshot=()=>['kv_store','tenders','trading_deals','app_users','supplier_po_records','supplier_po_imports','supplier_po_revisions'].map(name=>[name,db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()]);
   return {db,request,read,importCustomer,importSupplier,bodyFor,previewReview,saveBody,verifyCustomer,verifySupplier,exclude,snapshot};
 }
 async function basic(f,suppliers=[{Amount:'MYR 100.00'},{Amount:'MYR 200.00'}]){
@@ -59,21 +66,19 @@ test('entity and period scope agree with trading reconciliation and retain unmat
     {entity:'lsk',date:'2026-02-10',sales:2000,cost:750},
     {entity:'sp',date:'2025-01-10',sales:500,cost:125}
   ];
-  const register=entries.map(({entity,date,sales})=>({entity,createdDate:date,status:'Won',client:'Customer A',no:'Q-1',jobNo:'JOB-1',customerPo:'CPO-1',awardedAmount:sales}));
+  const register=entries.map(({entity,date,sales})=>({id:'reg-'+entity,entity,createdDate:date,poDate:date,status:'Won',client:'Customer A',no:'Q-1',jobNo:'JOB-1',customerPo:'CPO-1',awardedAmount:sales}));
   register.push(
     {entity:'lsk',month:'Feb',status:'Won',client:'Legacy',value:.0001},
-    {entity:'lsk',createdDate:'2026-02-11',status:'Won',client:'Missing award',no:'RFx-MISSING',quotationAmount:400},
-    {entity:'lsk',createdDate:'2026-02-12',status:'Won',client:'Conflicting reference',no:'Q-2',customerPo:'CPO-CONFLICT',awardedAmount:25}
+    {entity:'lsk',createdDate:'2026-02-11',poDate:'2026-02-11',status:'Won',client:'Missing award',no:'RFx-MISSING',quotationAmount:400},
+    {id:'reg-conflict',entity:'lsk',createdDate:'2026-02-12',poDate:'2026-02-12',status:'Won',client:'Conflicting reference',no:'Q-2',customerPo:'CPO-CONFLICT',awardedAmount:25}
   );
   f.db.prepare("UPDATE kv_store SET value=? WHERE key='lenog_crm_trading'").run(JSON.stringify(register));
   const reviews=[];
   for(const {entity,date,sales,cost} of entries){
-    const c=await f.importCustomer([{'Created Date':date,'Awarded Amount':String(sales)}],entity);
     const s=await f.importSupplier([{Amount:'MYR '+cost}],entity);
-    reviews.push([c.records.find(r=>r.entity===entity).id,s.records.find(r=>r.entity===entity).id]);
+    reviews.push(['reg-'+entity,s.records.find(r=>r.entity===entity).id]);
   }
   await f.importCustomer([
-    {'Customer PO':'CPO-2','Quote No.':'Q-2','Job No.':'J-2','Created Date':'2026-02-13','Awarded Amount':'80'},
     {'Customer PO':'CPO-3','Quote No.':'Q-3','Job No.':'J-3','Created Date':'2026-03-13','Awarded Amount':'50'}
   ],'lsk');
   await f.importSupplier([
@@ -101,8 +106,11 @@ test('entity and period scope agree with trading reconciliation and retain unmat
       assert.deepEqual(entityOnly.estimated.supplierRecords.map(r=>r.supplierPo).sort(),['MARCH','ORPHAN','SPO-1']);
       assert.equal(report.kpis.value,2025);
       assert.deepEqual(report.reconciliation.award,{count:3,minor:202500});
-      assert.deepEqual(report.reconciliation.withoutUniqueLink,{count:2,minor:2500});
-      assert.deepEqual(report.reconciliation.unmatched,{count:1,minor:8000,missing:0});
+      // Won register records are the sales observations, so only the record
+      // without an award lacks a link; the unmatched one has no supplier cost.
+      assert.deepEqual(report.reconciliation.withoutUniqueLink,{count:1,minor:null});
+      assert.deepEqual(report.reconciliation.customerStored,{count:2,missing:0,minor:202500});
+      assert.deepEqual(report.reconciliation.unmatched,{count:1,minor:2500,missing:0});
       assert.equal(report.reconciliation.missingAwards,1);
       assert.equal(report.reconciliation.differenceMinor,2500);
     }else{
@@ -155,13 +163,13 @@ test('currencies and tax are never assumed; documented FX and identified SST pro
 });
 
 test('duplicate/superseded customer revisions and supplier observations require explicit resolution',async t=>{
-  const f=await fixture(t);const c=await f.importCustomer([{}, {'Quote No.':'Q-1_R2'}]);const customers=(await f.read()).customerRecords;const active=customers.find(r=>r.quoteNo==='Q-1'),old=customers.find(r=>r.quoteNo==='Q-1_R2');
+  const f=await fixture(t);const c=await f.importCustomer([{}, {'Quote No.':'Q-9'}]);const customers=(await f.read()).customerRecords;const active=customers.find(r=>r.quoteNo==='Q-1'),old=customers.find(r=>r.quoteNo==='Q-9');
   const s=await f.importSupplier([{}, {Amount:'MYR 120','PO No.':'SPO-1'}]);const costs=(await f.read()).supplierRecords;const cost=costs.find(r=>r.sourceAmountDecimal==='100'),other=costs.find(r=>r.sourceAmountDecimal==='120');
   await f.verifyCustomer(active.id);await f.verifySupplier(cost.id,active.id);assert.equal((await f.read()).summary.salesMinor,null);
   await f.exclude('customer',old.id,'superseded');assert.equal((await f.read()).summary.salesMinor,null);
   const state=await f.exclude('supplier',other.id,'duplicate');assert.equal(state.summary.costMinor,10000);assert.equal(state.summary.salesMinor,100000);
   assert.ok(state.excludedCustomerRecords.some(r=>r.reasons.some(reason=>reason.includes('superseded'))));assert.ok(state.excludedSupplierRecords.some(r=>r.reasons.some(reason=>reason.includes('duplicate'))));
-  assert.equal(f.db.prepare('SELECT count(*) n FROM customer_po_records').get().n,2);assert.equal(f.db.prepare('SELECT count(*) n FROM supplier_po_records').get().n,2);
+  assert.equal(JSON.parse(f.db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get().value).length,3);assert.equal(f.db.prepare('SELECT count(*) n FROM supplier_po_records').get().n,2);
 });
 
 test('whole sales totals are counted once and distinct verified allocations can share a PO without double-counting',async t=>{
@@ -254,7 +262,7 @@ test('oversized aggregate totals are excluded without unsafe arithmetic or break
 });
 
 test('potential customer-name aliases or conflicting PO names cannot silently duplicate sales or omit related costs',async t=>{
-  const f=await fixture(t);await f.importCustomer([{}, {Client:'Customer A alternate name'}]);const supplier=await f.importSupplier([{}]);
+  const f=await fixture(t);await f.importCustomer([{}, {Client:'Customer A alternate name','Quote No.':'Q-ALIAS'}]);const supplier=await f.importSupplier([{}]);
   const state=await f.read(),primary=state.customerRecords.find(c=>c.customer==='Customer A'),alias=state.customerRecords.find(c=>c.customer==='Customer A alternate name');
   await f.verifyCustomer(primary.id);await f.verifySupplier(supplier.records[0].id,primary.id);assert.equal((await f.read()).summary.salesMinor,null);
   await f.exclude('customer',alias.id,'duplicate');assert.equal((await f.read()).summary.salesMinor,100000);
@@ -265,11 +273,11 @@ test('changed confirmed matching references invalidate manual cost bindings with
   const f=await fixture(t),ids=await basic(f,[{}]);await f.verifyCustomer(ids.c);const before=await f.read(),customer=before.customerRecords.find(c=>c.id===ids.c);
   await f.verifySupplier(ids.s[0],ids.c,{links:[{customerId:customer.id,customerSourceTag:customer.sourceTag,basis:'manual',reference:'Verified PO/job documents'}]});assert.equal((await f.read()).summary.salesMinor,100000);
   await f.verifyCustomer(ids.c,{verifiedPoReferences:['CORRECTED-CPO']});const state=await f.read();assert.equal(state.summary.salesMinor,null);assert.ok(state.supplierRecords[0].reasons.some(r=>r.includes('references or allocation scope changed')));
-  assert.equal(f.db.prepare('SELECT customer_po FROM customer_po_records').get().customer_po,'CPO-1');
+  assert.equal(JSON.parse(f.db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get().value).find(d=>d.id===ids.c).customerPo,'CPO-1');
 });
 
 test('costs bound to an excluded duplicate sales observation are not silently omitted from the active comparison',async t=>{
-  const f=await fixture(t);await f.importCustomer([{}, {'Quote No.':'Q-1_R2'}]);await f.importSupplier([{}, {'PO No.':'SPO-2','RFx No.':'Q-1_R2',Amount:'MYR 200'}]);const state=await f.read(),active=state.customerRecords.find(c=>c.quoteNo==='Q-1'),old=state.customerRecords.find(c=>c.quoteNo==='Q-1_R2'),a=state.supplierRecords.find(s=>s.supplierPo==='SPO-1'),b=state.supplierRecords.find(s=>s.supplierPo==='SPO-2');
+  const f=await fixture(t);await f.importCustomer([{}, {'Quote No.':'Q-9'}]);await f.importSupplier([{}, {'PO No.':'SPO-2','RFx No.':'Q-9',Amount:'MYR 200'}]);const state=await f.read(),active=state.customerRecords.find(c=>c.quoteNo==='Q-1'),old=state.customerRecords.find(c=>c.quoteNo==='Q-9'),a=state.supplierRecords.find(s=>s.supplierPo==='SPO-1'),b=state.supplierRecords.find(s=>s.supplierPo==='SPO-2');
   await f.verifyCustomer(active.id);await f.verifyCustomer(old.id);await f.verifySupplier(a.id,active.id);await f.verifySupplier(b.id,old.id);
   await f.exclude('customer',old.id,'duplicate');assert.equal((await f.read()).summary.salesMinor,null);assert.ok((await f.read()).supplierRecords.find(s=>s.id===b.id).reasons.some(r=>r.includes('excluded overlapping')));
   const current=(await f.read()).customerRecords.find(c=>c.id===active.id);const result=await f.verifySupplier(b.id,active.id,{links:[{customerId:active.id,customerSourceTag:current.sourceTag,basis:'po'}]});assert.equal(result.summary.costMinor,30000);assert.equal(result.summary.marginMinor,70000);

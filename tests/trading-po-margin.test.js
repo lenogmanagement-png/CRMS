@@ -28,17 +28,24 @@ test('missing masterlists produce unavailable values rather than invented zero m
   assert.equal((await f.read('unauthorized@example.com')).status,403);
 });
 
-test('stored PO observations are retrieved unchanged and unverified amounts excluded',async t=>{
+test('Trading won quotations are the sales source; unverified amounts are excluded and Trading is unchanged',async t=>{
   const f=await fixture(t);
-  f.db.exec(`CREATE TABLE customer_po_records(id TEXT,entity TEXT,customer_po TEXT,job_no TEXT,quote_no TEXT,data_json TEXT,proposed_value_minor INTEGER,currency TEXT,amount_status TEXT,amount_scope TEXT)`);
-  f.db.prepare('INSERT INTO customer_po_records VALUES (?,?,?,?,?,?,?,?,?,?)').run('record-1','lsb','PO-1','JOB-1','Q-1','{"client":"Customer A"}',123456,'MYR','unconfirmed','unconfirmed');
-  const before=f.db.prepare('SELECT * FROM customer_po_records').all();
+  f.db.exec('CREATE TABLE kv_store (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
+  const deals=[
+    {id:'won-1',no:'Q-1',jobNo:'JOB-1',customerPo:'PO-1',client:'Customer A',entity:'lsb',status:'Won',awardedAmount:1234.56,poDate:'2026-10-01'},
+    {id:'won-1-r1',no:'Q-1_R1',jobNo:'JOB-1',customerPo:'PO-1',client:'Customer A',entity:'lsb',status:'Won',awardedAmount:1500,poDate:'2026-10-01'},
+    {id:'lost-1',no:'Q-2',client:'Customer B',entity:'lsb',status:'Lost',awardedAmount:99},
+    {month:'Oct',client:'Legacy register',entity:'lsb',status:'Won',value:1}
+  ];
+  f.db.prepare('INSERT INTO kv_store VALUES (?,?,?)').run('lenog_crm_trading',JSON.stringify(deals),'before');
+  const before=f.db.prepare('SELECT * FROM kv_store').all();
   const r=await f.read();assert.equal(r.data.sources.customer,'available');
-  assert.equal(r.data.excludedCustomerRecords[0].proposedValueMinor,123456);
-  assert.equal(r.data.excludedCustomerRecords[0].customer,'Customer A');
-  assert.ok(r.data.excludedCustomerRecords[0].reasons.includes('PO total versus quote allocation is unconfirmed.'));
+  assert.deepEqual(r.data.customerRecords.map(c=>c.id),['won-1-r1'],'only the latest revision of a won quotation counts');
+  const c=r.data.excludedCustomerRecords[0];
+  assert.equal(c.proposedValueMinor,150000);assert.equal(c.customer,'Customer A');assert.equal(c.customerPo,'PO-1');assert.equal(c.quoteNo,'Q-1_R1');
+  assert.ok(c.reasons.includes('PO total versus quote allocation is unconfirmed.'));
   assert.equal(r.data.summary.salesMinor,null);
-  assert.deepEqual(f.db.prepare('SELECT * FROM customer_po_records').all(),before);
+  assert.deepEqual(f.db.prepare('SELECT * FROM kv_store').all(),before);
 });
 
 test('a potential supplier source is flagged for mapping rather than guessed',async t=>{

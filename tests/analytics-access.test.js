@@ -5,7 +5,7 @@ const period={type:'monthly',year:2026,month:11,entity:'all'};
 async function fixture(t){
  const db=new Database(':memory:'),app=express();app.use(express.json());db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');
  const admin=require('../admin')(app,db);
- require('../customer-po')(app,db,admin);require('../customer-po-performance')(app,db,admin);require('../supplier-po')(app,db,admin);require('../supplier-po-performance')(app,db,admin);require('../sourcing-quotation')(app,db,admin);require('../trading-po-margin')(app,db,admin);require('../reports')(app,db,admin);
+ require('../customer-po-performance')(app,db,admin);require('../supplier-po')(app,db,admin);require('../supplier-po-performance')(app,db,admin);require('../sourcing-quotation')(app,db,admin);require('../trading-po-margin')(app,db,admin);require('../reports')(app,db,admin);
  app.get('/api/trading-analytics',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:require('../trading-analytics')(db).records()}));
  app.get('/api/tender-performance',admin.requirePerm('tender_performance','view'),(req,res)=>res.json({records:require('../tender-import').readState(db).records}));
  for(const key of ['lenog_crm_trading','lenog_crm_tenders'])db.prepare('INSERT INTO kv_store VALUES(?,?,?)').run(key,'[]','before');
@@ -38,12 +38,11 @@ test('independent Analytics reads and writes are guarded even when legacy Tender
  const f=await fixture(t);
  assert.equal((await f.request('/api/trading-analytics')).status,200);
  assert.equal((await f.request('/api/trading-po-margin')).status,200);
- assert.equal((await f.request('/api/customer-pos')).status,200);
  for(const path of ['/api/tender-performance','/api/supplier-po-performance','/api/customer-po-performance','/api/sourcing-quotation','/api/sourcing-quotation/export.xlsx','/api/supplier-po-performance/imports'])assert.equal((await f.request(path)).status,403,path);
- for(const path of ['/api/trading-po-margin/review','/api/customer-pos/import','/api/supplier-pos/import','/api/sourcing-quotation/import','/api/supplier-po-performance/review'])assert.equal((await f.request(path,{})).status,403,path);
+ for(const path of ['/api/trading-po-margin/review','/api/supplier-pos/import','/api/sourcing-quotation/import','/api/supplier-po-performance/review'])assert.equal((await f.request(path,{})).status,403,path);
  assert.equal((await f.request('/api/store/lenog_crm_trading',{value:'[]'},'mixed','PUT')).status,403);
  const p=JSON.parse(f.db.prepare('SELECT perms FROM app_users WHERE email=?').get('mixed@test.local').perms);p.tenders={view:true,edit:true};p.trading_performance=false;f.set('mixed',p);
- assert.equal((await f.request('/api/trading-analytics')).status,403);assert.equal((await f.request('/api/customer-pos/import',{})).status,403);
+ assert.equal((await f.request('/api/trading-analytics')).status,403);assert.equal((await f.request('/api/supplier-pos/import',{})).status,403);
  assert.equal((await f.request('/api/store')).data.data.lenog_crm_trading,undefined);
  p.customer_po_performance={view:true,edit:false};f.set('mixed',p);assert.equal((await f.request('/api/customer-po-performance')).status,200);
 });

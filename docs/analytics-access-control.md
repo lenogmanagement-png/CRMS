@@ -40,10 +40,10 @@ Report snapshots, business records, authentication/SSO code and existing account
 | `server.js` | Trading API permission and dedicated Tender Performance read endpoint. |
 | `reports.js` | Report action and section authorization across reads, history, writes, previews, receipt reuse and exports. |
 | `customer-po-performance.js`, `supplier-po-performance.js`, `sourcing-quotation.js` | Independent performance-module API guards. |
-| `customer-po.js`, `supplier-po.js`, `trading-po-margin.js` | Trading Performance guards for embedded PO sources, imports and review operations. |
+| `supplier-po.js`, `trading-po-margin.js` | Trading Performance guards for embedded PO sources, imports and review operations. |
 | `public/index.html` | Per-user Analytics section, independent sidebar/navigation and upload guards, dedicated Tender data loading, legacy report protection and Trading cache ownership. |
 | `public/customer-po-performance-ui.js`, `public/supplier-po-performance-ui.js`, `public/sourcing-quotation-ui.js` | Individual module View/Edit checks. |
-| `public/customer-po-ui.js`, `public/supplier-po-ui.js`, `public/trading-po-margin-ui.js` | Trading Performance checks for embedded tools. |
+| `public/supplier-po-ui.js`, `public/trading-po-margin-ui.js` | Trading Performance checks for embedded tools. |
 | `public/reports-ui.js` | Reports Edit/action checks, authorized section choices and restricted availability handling. |
 | `tests/analytics-access.test.js` | Migration/preservation, independent API guards, report section security and revocation regression tests. |
 | `tests/customer-po-performance.test.js`, `tests/demo-cleanup.test.js` | Update expected permission and browser fixture for independent Analytics access. |

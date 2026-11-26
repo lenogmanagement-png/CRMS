@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const express = require('express');
 const Database = require('better-sqlite3');
-const cModel = require('../public/customer-po-model');
 const sModel = require('../public/supplier-po-model');
 
 async function fixture(t) {
@@ -22,7 +21,6 @@ async function fixture(t) {
     },
     log() {}
   };
-  require('../customer-po')(app, db, admin);
   require('../supplier-po')(app, db, admin);
   require('../trading-record-remarks')(app, db, admin);
   const server = app.listen(0, '127.0.0.1');
@@ -65,9 +63,9 @@ test('remarks survive trading reimports and revisions; separate entities and new
   assert.equal(remarks.find(r => r.recordId === 'new-quote').text, '');
 });
 
-for (const type of ['customer', 'supplier']) {
+for (const type of ['supplier']) {
   test(`${type} PO remarks survive actual import updates and duplicate uploads`, async t => {
-    const f = await fixture(t), model = type === 'customer' ? cModel : sModel;
+    const f = await fixture(t), model = sModel;
     const values = type === 'customer'
       ? { 'Customer PO': 'PO-10', Client: 'Example customer', 'Quote No.': 'QT-10', 'Awarded Amount': '100' }
       : { 'PO No.': 'SPO-10', Supplier: 'Example supplier', Customer: 'Example customer', Amount: 'MYR 100' };

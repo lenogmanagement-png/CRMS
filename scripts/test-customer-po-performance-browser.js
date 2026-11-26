@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;
   try{admin=require('../admin')(app,db);}finally{if(prior===undefined)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   for(const [name,view,edit]of [['viewer',true,false],['denied',false,false]])db.prepare('INSERT INTO app_users VALUES(?,?,?,?,?,?)').run(name+'@cpp.test',name,JSON.stringify({tenders:{view,edit},admin:{view:false,edit:false}}),1,'before','before');
-  require('../customer-po')(app,db,admin);require('../supplier-po-performance')(app,db,admin);require('../customer-po-performance')(app,db,admin);require('../sourcing-quotation')(app,db,admin);
+  require('../supplier-po-performance')(app,db,admin);require('../customer-po-performance')(app,db,admin);require('../sourcing-quotation')(app,db,admin);
   function add(id,entity='lsb',data={}){
     const record={customerPo:id,client:'Customer A',pic:'Alex',category:'Valves',poDate:'2026-01-10',sourceAwardedAmountMinor:10000,quoteNo:'Q-'+id,...data};
     db.prepare('INSERT INTO customer_po_records(id,entity,customer_po,data_json,fingerprint,proposed_value_minor,source_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id,entity,record.customerPo,JSON.stringify(record),id,record.sourceAwardedAmountMinor,'{}','before','before');

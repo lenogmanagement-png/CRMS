@@ -1,8 +1,8 @@
 ---
 name: Customer PO vs Trading value
-description: Customer PO Performance is sourced from Trading won deals (user approved 2026-11-25), plus the value rules the user confirmed.
+description: Customer PO Performance and PO Margin sales both come from Trading won deals; the Customer PO masterlist upload is retired (user approved 2026-11-26).
 ---
-Customer PO Performance and its report section read Trading Performance's confirmed won deals (the RFQ Awarded uploads). They no longer read the separate Customer PO list. That list is still kept, because PO Margin Analysis and remarks depend on it.
+Customer PO Performance and its report section read Trading Performance's confirmed won deals (the RFQ Awarded uploads). On 2026-11-26 the user approved retiring the Customer PO masterlist upload entirely: PO Margin Analysis sales also come from Trading won deals (latest revision per quote, keyed by Trading record id). The Supplier PO masterlist remains the only cost source. Old customer_po_* tables are left in the database untouched; do not drop them.
 
 **Why:** The user wants the two pages to always tally after one RFQ Awarded upload.
 

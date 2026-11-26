@@ -1,9 +1,35 @@
 'use strict';
 const model=require('./trading-po-margin-model');
+const trading=require('./public/trading-performance-model');
 module.exports=function(db){
   const exists=name=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+  // The sales side is Trading Performance's confirmed won quotations (RFQ
+  // Awarded uploads). Only the latest revision of each quotation counts, and
+  // the old monthly register (no quote or PO references) is not a PO source.
+  // Trading record IDs survive re-uploads, so reviews stay attached to them.
+  function tradingWon(){
+    if(!exists('kv_store'))return null;
+    const row=db.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get();
+    if(!row)return null;
+    let data;try{data=JSON.parse(row.value);}catch{return null;}
+    if(!Array.isArray(data))return null;
+    const won=trading.reportingRecords(data).filter(d=>d&&d.id&&!trading.isLegacyRecord(d)&&trading.isConfirmedWon(d));
+    const latest=new Map();
+    for(const d of won){
+      const q=trading.quoteIdentity(d.no||d.quoteNo);if(!q.base){latest.set('id|'+d.id,{d,revision:0});continue;}
+      const key=d.entity+'|'+q.base,prev=latest.get(key);
+      if(!prev||q.revision>prev.revision)latest.set(key,{d,revision:q.revision});
+    }
+    return [...latest.values()].map(({d})=>{
+      const minor=Math.round(trading.awardValue(d)*1e8);
+      const data={client:d.client||'',poDate:d.poDate||null,
+        quoteNo:d.no||d.quoteNo||'',jobNo:d.jobNo||'',customerPo:d.customerPo==null?'':String(d.customerPo),sourceAwardedAmountMinor:minor};
+      return {id:String(d.id),entity:d.entity,customer_po:data.customerPo,quote_no:data.quoteNo,job_no:data.jobNo,
+        data_json:JSON.stringify(data),proposed_value_minor:minor,currency:'MYR',revision:1};
+    }).sort((a,b)=>a.id.localeCompare(b.id));
+  }
   function read(){
-    const customerAvailable=exists('customer_po_records'),supplierAvailable=exists('supplier_po_records');
+    const supplierAvailable=exists('supplier_po_records');
     const otherSupplier=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND lower(name) LIKE '%supplier%' AND (lower(name) LIKE '%po%' OR lower(name) LIKE '%purchase%')").all().length>0;
     const supplierKeys=exists('kv_store')?db.prepare("SELECT key FROM kv_store WHERE lower(key) LIKE '%supplier%'").all().length>0:false;
     const reviews=new Map((exists('trading_po_margin_reviews')?db.prepare('SELECT * FROM trading_po_margin_reviews').all():[]).map(r=>[r.record_type+'|'+r.record_id,r]));
@@ -28,16 +54,17 @@ module.exports=function(db){
         currency:type==='customer'?null:data.currency??row.currency??null,
         amountStatus:row.amount_status??'unconfirmed',amountScope:row.amount_scope??'unconfirmed'};
     };
-    const customers=customerAvailable?db.prepare('SELECT * FROM customer_po_records ORDER BY id').all().map(r=>attach(r,'customer')):[];
+    const won=tradingWon();
+    const customers=won?won.map(r=>attach(r,'customer')):[];
     const suppliers=supplierAvailable?db.prepare('SELECT * FROM supplier_po_records ORDER BY id').all().map(r=>attach(r,'supplier')):[];
-    const sources={customer:customerAvailable?'available':'missing',supplier:supplierAvailable?'available':otherSupplier||supplierKeys?'mapping_required':'missing'};
+    const sources={customer:won?'available':'missing',supplier:supplierAvailable?'available':otherSupplier||supplierKeys?'mapping_required':'missing'};
     return {customers,suppliers,sources};
   }
   function state(){const current=read(),result=model.evaluate(current.customers,current.suppliers,current.sources);result.provisional=model.evaluateProvisional(current.customers,current.suppliers);result.estimated=model.evaluateEstimated(current.customers,current.suppliers);
     const verifiedIds=new Set(result.comparison.map(g=>g.customerId));
     for(const group of result.estimated.matchedGroups)group.verification=verifiedIds.has(group.customerId)?'Verified':'Provisional';
     result.duplicateImports=[];result.importWarnings=[];
-    for(const [type,table]of [['customer','customer_po_imports'],['supplier','supplier_po_imports']])if(exists(table)){
+    for(const [type,table]of [['supplier','supplier_po_imports']])if(exists(table)){
       for(const row of db.prepare('SELECT id,filename,summary_json FROM '+table+' ORDER BY rowid DESC').all()){
         const summary=JSON.parse(row.summary_json),count=summary.duplicates||0;if(count)result.duplicateImports.push({type,importId:row.id,filename:row.filename,count});
         if(summary.invalid)result.importWarnings.push({type,importId:row.id,filename:row.filename,invalid:summary.invalid});

@@ -70,7 +70,7 @@ const register=customers.map(c=>({entity:c.entity,status:'Won',client:c.customer
   for(const [email,edit]of [['details-editor@example.com',true],['details-reader@example.com',false]]){
     db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit},admin:{view:false,edit:false}}),1,'before','before');
   }
-  require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);
+  require('../supplier-po')(app,db,admin);
   let failNext=false,holdNext=false,release;
   app.get('/api/trading-po-margin',admin.requirePerm('trading_performance','view'),async(req,res)=>{
     if(holdNext){holdNext=false;await new Promise(resolve=>{release=resolve;});}

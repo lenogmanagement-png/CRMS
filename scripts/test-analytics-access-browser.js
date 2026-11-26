@@ -3,7 +3,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),express=require('express'),Database=require('better-sqlite3'),path=require('node:path'),fs=require('node:fs');
 (async()=>{
  const db=new Database(':memory:'),app=express();app.use(express.json());db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');const admin=require('../admin')(app,db);
- require('../customer-po')(app,db,admin);require('../customer-po-performance')(app,db,admin);require('../supplier-po')(app,db,admin);require('../supplier-po-performance')(app,db,admin);require('../trading-po-margin')(app,db,admin);require('../sourcing-quotation')(app,db,admin);require('../reports')(app,db,admin);
+ require('../customer-po-performance')(app,db,admin);require('../supplier-po')(app,db,admin);require('../supplier-po-performance')(app,db,admin);require('../trading-po-margin')(app,db,admin);require('../sourcing-quotation')(app,db,admin);require('../reports')(app,db,admin);
  app.get('/api/trading-analytics',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:[]}));app.get('/api/tender-performance',admin.requirePerm('tender_performance','view'),(req,res)=>res.json({records:[]}));
  const permissions=['trading_performance','tender_performance','supplier_po_performance','customer_po_performance','sourcing_quotation_performance','reports'];
  const none=Object.fromEntries(permissions.map(k=>[k,{view:false,edit:false}]));

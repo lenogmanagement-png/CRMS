@@ -16,7 +16,7 @@ async function fixture(t,savedDb){
     db.prepare('INSERT INTO kv_store VALUES (?,?,?)').run('lenog_crm_trading','[{"id":"existing","no":"QT-1","awardedAmount":42}]','before');
     db.prepare('INSERT INTO tenders (bbRef,eid,itbName) VALUES (?,?,?)').run('Existing','lsb','Existing tender');
   }
-  require('../customer-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);require('../supplier-po')(app,db,admin);
+  require('../trading-po-margin')(app,db,admin);require('../supplier-po')(app,db,admin);
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));if(!savedDb)db.close();});
   const base='http://127.0.0.1:'+server.address().port;
@@ -26,7 +26,7 @@ async function fixture(t,savedDb){
   }
   const preview=async(rows,entity='lsb')=>{const result=await request('/preview',payload(rows,entity));assert.equal(result.status,200,JSON.stringify(result.data));return result.data;};
   const commit=(p,choices=p.rows.filter(r=>r.kind==='new').map(r=>({rowNumber:r.rowNumber,action:'new'})))=>request('/import',{token:p.token,choices,confirmUnverifiedRecords:true});
-  const protectedData=()=>['kv_store','tenders','trading_deals','customer_po_records','customer_po_imports','customer_po_revisions','app_users'].map(name=>[name,db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()]);
+  const protectedData=()=>['kv_store','tenders','trading_deals','app_users'].map(name=>[name,db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()]);
   return {db,request,preview,commit,protectedData,base};
 }
 

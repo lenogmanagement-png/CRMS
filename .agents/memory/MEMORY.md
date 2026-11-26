@@ -6,4 +6,4 @@
 - [PO monitoring import rules](po-monitoring-import-rules.md) — latest upload is authoritative per entity, line items combine per PO, SKPO prefix means LSK.
 - [Publish drops snapshot tables](production-publish-db-drop.md) — dev Postgres must keep empty crm_snapshot/receipt tables or publishing drops production data.
 - [Customer PO delivery status](customer-po-delivery-status.md) — derived via Supplier PO listing to delivery tracker; "not linked" means missing customer PO on supplier side.
-- [Customer PO vs Trading value](customer-po-vs-trading-value.md) — Customer PO Performance now reads Trading won deals; TBC/In Progress/blank POs counted as pending.
+- [Customer PO vs Trading value](customer-po-vs-trading-value.md) — Customer PO and margin sales both read Trading won deals; Customer PO masterlist upload retired.

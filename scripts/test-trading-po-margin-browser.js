@@ -10,7 +10,7 @@ const root=path.resolve(__dirname,'..');
   const app=express();app.use(express.json({limit:'25mb'}));const prior=process.env.ADMIN_EMAILS;process.env.ADMIN_EMAILS='';let admin;
   try{admin=require('../admin')(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   for(const [email,edit]of [['editor@example.com',true],['viewer@example.com',false]])db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit},admin:{view:false,edit:false}}),1,'before','before');
-  require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
+  require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
   const register=[
     {entity:'lsb',createdDate:'2026-01-12',status:'Won',client:'Estimate client',no:'Q1',customerPo:'SEARCH-PO-1',awardedAmount:1000},
     {entity:'lsk',createdDate:'2026-02-12',status:'Won',client:'LSK test client',no:'Q1',customerPo:'SEARCH-PO-1',awardedAmount:2100},

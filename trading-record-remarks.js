@@ -29,6 +29,9 @@ module.exports = function installRecordRemarks(app, db, admin) {
   const unavailable = () => Object.assign(new Error('Record remarks are not available yet. A database update is required.'), { status: 503 });
   const write = { run: (...args) => { const s = prepared(); if (!s) throw unavailable(); return s.write.run(...args); } };
   function records(type) {
+    // Customer PO masterlist records are retired; their saved remarks remain
+    // readable only while the old table exists.
+    if (type === 'customer' && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_po_records'").get()) return [];
     if (type === 'customer' || type === 'supplier') {
       return db.prepare(`SELECT id FROM ${type}_po_records`).all().map(row => ({ id: row.id, key: row.id }));
     }

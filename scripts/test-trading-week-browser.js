@@ -31,7 +31,7 @@ const sum=values=>values.reduce((total,value)=>total+value,0);
   try{admin=require('../admin')(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   const email='weekly-reader@example.com';
   db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit:false},admin:{view:false,edit:false}}),1,'before','before');
-  require('../customer-po')(app,db,admin);require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
+  require('../supplier-po')(app,db,admin);require('../trading-po-margin')(app,db,admin);
   app.get('/api/trading-analytics',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:register}));
   app.get('/api/store',(req,res)=>res.json({data:{}}));
   app.use(express.static(path.join(root,'public')));
