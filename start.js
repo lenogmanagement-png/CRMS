@@ -18,6 +18,22 @@ if (isMainThread) {
   const configuredTimeout = Number(process.env.CRM_PROXY_IDLE_TIMEOUT_MS);
   const proxyIdleTimeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 100 ? configuredTimeout : 60000;
   let errorWindow = Date.now(), errorCount = 0;
+  // A fenced process (lost writer lease) or one blocked by a still-held lease can
+  // never recover in place. Exit after a grace period so the platform replaces it
+  // with a fresh instance that restores from PostgreSQL and re-acquires the lease.
+  // Unacknowledged mutations are never lost: success is only sent after a durable push.
+  const RESTARTABLE = new Set(['CRM_PRODUCTION_LEASE_LOST', 'CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE']);
+  const configuredRestart = Number(process.env.CRM_FENCED_RESTART_MS);
+  const restartDelay = Number.isFinite(configuredRestart) && configuredRestart >= 1000 ? configuredRestart : 30000;
+  let restartTimer;
+  function scheduleRestart(code) {
+    if (restartTimer || stopping || !RESTARTABLE.has(code)) return;
+    console.error('crm:', JSON.stringify({ event: 'restart-scheduled', code, delayMs: restartDelay }));
+    restartTimer = setTimeout(() => {
+      console.error('crm:', JSON.stringify({ event: 'restarting', code }));
+      process.exit(1);
+    }, restartDelay);
+  }
 
   function available() {
     return ready && !stopping && database.healthy && Date.now() - workerCheckedAt < 12000 && (!persistence.required || (persistence.healthy && Date.now() - persistenceCheckedAt < 12000));
@@ -137,8 +153,10 @@ if (isMainThread) {
       } else if (message.type === 'persistence') {
         persistence = message.status;
         persistenceCheckedAt = Date.now();
+        if (persistence?.status === 'fenced') scheduleRestart(persistence.code);
       } else if (message.type === 'persistence-blocked') {
         startupBlocked = true;
+        scheduleRestart(message.error?.code);
         console.error('CRM startup blocked: required persistence unavailable', JSON.stringify(message.error));
       } else if (message.type === 'startup-error') fail(message.error);
     });

@@ -44,7 +44,9 @@ function getPool() {
   if (!pool) {
     console.log('persist:', JSON.stringify({ event: 'connecting', provider: config.provider, host: config.host, source: config.source }));
     const { Pool } = require('pg');
-    pool = new Pool({ connectionString: config.connectionString, max: 5, connectionTimeoutMillis: 5000, statement_timeout: 5000, query_timeout: 6000, options: '-c lock_timeout=4000' });
+    // TCP keepalive stops idle network paths (Neon proxy, NAT) from silently
+    // dropping the long-lived writer session that holds the production lease.
+    pool = new Pool({ connectionString: config.connectionString, max: 5, keepAlive: true, keepAliveInitialDelayMillis: 10000, connectionTimeoutMillis: 5000, statement_timeout: 5000, query_timeout: 6000, options: '-c lock_timeout=4000' });
     pool.on('error', error => update(false, 'connection-error', error));
   }
   return pool;
