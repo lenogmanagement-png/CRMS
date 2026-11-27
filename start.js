@@ -26,8 +26,15 @@ if (isMainThread) {
   const configuredRestart = Number(process.env.CRM_FENCED_RESTART_MS);
   const restartDelay = Number.isFinite(configuredRestart) && configuredRestart >= 1000 ? configuredRestart : 30000;
   let restartTimer;
-  function scheduleRestart(code) {
-    if (restartTimer || stopping || !RESTARTABLE.has(code)) return;
+  // A startup blocked by a dropped or slow database connection (no code, a
+  // PostgreSQL/network code such as 57P01 or EPIPE, or an unverifiable session)
+  // is transient: retry with a fresh process instead of staying unavailable
+  // until someone republishes. Integrity and configuration failures (schema,
+  // checksum, identity, missing snapshot) stay blocked for manual repair.
+  const TRANSIENT_STARTUP = new Set(['CRM_PERSISTENCE_ERROR', 'CRM_PRODUCTION_DATABASE_UNVERIFIED']);
+  const transientStartup = code => RESTARTABLE.has(code) || TRANSIENT_STARTUP.has(code) || (typeof code === 'string' && !code.startsWith('CRM_'));
+  function scheduleRestart(code, retryable = RESTARTABLE.has(code)) {
+    if (restartTimer || stopping || !retryable) return;
     console.error('crm:', JSON.stringify({ event: 'restart-scheduled', code, delayMs: restartDelay }));
     restartTimer = setTimeout(() => {
       console.error('crm:', JSON.stringify({ event: 'restarting', code }));
@@ -159,7 +166,7 @@ if (isMainThread) {
         if (persistence?.status === 'fenced') scheduleRestart(persistence.code);
       } else if (message.type === 'persistence-blocked') {
         startupBlocked = true;
-        scheduleRestart(message.error?.code);
+        scheduleRestart(message.error?.code, transientStartup(message.error?.code));
         console.error('CRM startup blocked: required persistence unavailable', JSON.stringify(message.error));
       } else if (message.type === 'startup-error') fail(message.error);
     });

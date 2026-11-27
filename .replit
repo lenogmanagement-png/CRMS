@@ -10,6 +10,10 @@ ADMIN_EMAILS = "faiq@lenog.com.my"
 localPort = 5000
 externalPort = 80
 
+[[ports]]
+localPort = 5911
+externalPort = 3000
+
 [workflows]
 runButton = "Start CRM"
 
