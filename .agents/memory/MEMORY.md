@@ -7,3 +7,4 @@
 - [Publish drops snapshot tables](production-publish-db-drop.md) — keep empty crm_snapshot/receipt tables in dev; Autoscale causes outages, prefer Reserved VM.
 - [Customer PO delivery status](customer-po-delivery-status.md) — derived via Supplier PO listing to delivery tracker; "not linked" means missing customer PO on supplier side.
 - [Customer PO vs Trading value](customer-po-vs-trading-value.md) — Customer PO and margin sales both read Trading won deals; Customer PO masterlist upload retired.
+- [Reading production CRM data](reading-production-data.md) — live data is readable via the production snapshot; dev crm.db is stale.
