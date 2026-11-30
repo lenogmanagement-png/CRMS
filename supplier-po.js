@@ -118,6 +118,27 @@ module.exports=function installSupplierPO(app,db,admin){
     const row=db.prepare('SELECT source_json FROM supplier_po_imports WHERE id=?').get(req.params.id);
     if(!row)return res.status(404).json({error:'Import not found.'});res.json({source:JSON.parse(row.source_json)});
   });
+  // Removes one stored Supplier PO (e.g. cancelled after an earlier upload). Uploads only
+  // add or update, so this is the way to drop a PO that left the source listing. The full
+  // record is copied into the activity log so the removal can be traced and re-entered.
+  app.delete('/api/supplier-pos/:id',admin.requirePerm('trading_performance'),(req,res)=>{
+    try{
+      const removed=db.transaction(()=>{
+        const row=db.prepare('SELECT * FROM supplier_po_records WHERE id=?').get(req.params.id);
+        if(!row)return null;
+        db.prepare('DELETE FROM supplier_po_revisions WHERE record_id=?').run(row.id);
+        db.prepare('DELETE FROM supplier_po_records WHERE id=?').run(row.id);
+        if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trading_record_remarks'").get())
+          db.prepare("DELETE FROM trading_record_remarks WHERE record_type='supplier' AND record_key=?").run(row.id);
+        const data=JSON.parse(row.data_json);
+        admin.log(req.user,'tenders','delete',`Supplier PO removed: ${row.entity.toUpperCase()} ${data.supplierPo??'(no PO number)'} ${data.sourceAmount??''}`.trim(),
+          {id:row.id,entity:row.entity,data,source:JSON.parse(row.source_json),createdAt:row.created_at});
+        return row;
+      })();
+      if(!removed)return res.status(404).json({error:'Supplier PO record not found. Refresh and try again.'});
+      res.json({ok:true,records:records()});
+    }catch(error){res.status(500).json({error:error.message});}
+  });
   app.get('/api/supplier-pos/:id/history',admin.requirePerm('trading_performance','view'),(req,res)=>{
     const row=db.prepare('SELECT * FROM supplier_po_records WHERE id=?').get(req.params.id);
     if(!row)return res.status(404).json({error:'Supplier PO observation not found.'});

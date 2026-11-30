@@ -101,7 +101,7 @@
     const entity=el('list-entity').value,query=model.norm(el('search').value);
     const visible=records.filter(row=>(entity==='all'||row.entity===entity)&&(!query||model.norm([row.entity,...model.fields.map(([,key])=>row.data[key]??''),row.currency,...row.reviewReasons].join(' ')).includes(query)));
     el('count').textContent=visible.length+' of '+records.length+' stored observations · status and amounts unverified';
-    el('records').innerHTML=visible.length?visible.map((row,index)=>{const d=row.data;return '<tr><td>'+(index+1)+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(d.supplierPo??'—')+'</td><td>'+esc(d.supplier??'—')+'</td><td>'+esc(d.customer??'—')+'</td><td>'+esc(d.customerPo??'—')+'<br>'+esc(d.quoteNo??'—')+'</td><td>'+esc(d.sourceAmount??'—')+'<br><small>'+esc(row.currency||'Currency unspecified')+'</small></td><td>'+esc(d.sourceApprovalDate??'—')+'</td><td>Unverified<details><summary>'+row.reviewReasons.length+' review flags</summary>'+row.reviewReasons.map(reason=>'<div class="cpo-note">'+esc(reason)+'</div>').join('')+'</details></td><td><button class="ten-act-btn" data-spo-history="'+esc(row.id)+'">View history</button></td></tr>';}).join(''):'<tr><td colspan="11">'+(query?'No Supplier PO records match the selected filters.':'No Supplier PO records for this entity.')+'</td></tr>';
+    el('records').innerHTML=visible.length?visible.map((row,index)=>{const d=row.data;return '<tr><td>'+(index+1)+'</td><td>'+esc(row.entity.toUpperCase())+'</td><td>'+esc(d.supplierPo??'—')+'</td><td>'+esc(d.supplier??'—')+'</td><td>'+esc(d.customer??'—')+'</td><td>'+esc(d.customerPo??'—')+'<br>'+esc(d.quoteNo??'—')+'</td><td>'+esc(d.sourceAmount??'—')+'<br><small>'+esc(row.currency||'Currency unspecified')+'</small></td><td>'+esc(d.sourceApprovalDate??'—')+'</td><td>Unverified<details><summary>'+row.reviewReasons.length+' review flags</summary>'+row.reviewReasons.map(reason=>'<div class="cpo-note">'+esc(reason)+'</div>').join('')+'</details></td><td><button class="ten-act-btn" data-spo-history="'+esc(row.id)+'">View history</button>'+(canEdit()?' <button class="ten-act-btn" data-spo-remove="'+esc(row.id)+'" title="Remove this PO, e.g. if it was cancelled">Remove</button>':'')+'</td></tr>';}).join(''):'<tr><td colspan="11">'+(query?'No Supplier PO records match the selected filters.':'No Supplier PO records for this entity.')+'</td></tr>';
     window.mountRemarks('t-spo-records','supplier',visible);
     window.paginateRecordTable('t-spo-records','Supplier PO records');
   }
@@ -127,7 +127,17 @@
   el('review-confirm').addEventListener('change',renderPreview);el('confirm').addEventListener('click',confirm);
   el('cancel').addEventListener('click',()=>{if(!importing&&!reading){discard();status('Preview cancelled. No Supplier PO records were saved.');}});
   el('search').addEventListener('input',renderRecords);el('list-entity').addEventListener('change',renderRecords);el('refresh').addEventListener('click',load);
-  el('records').addEventListener('click',event=>{const button=event.target.closest('[data-spo-history]');if(button)history(button.dataset.spoHistory);});
+  async function remove(id){
+    const row=records.find(r=>r.id===id);if(!row||importing||!canEdit())return;
+    const label=row.entity.toUpperCase()+' '+(row.data.supplierPo??'(no PO number)')+' · '+(row.data.supplier??'')+' · '+(row.data.sourceAmount??'');
+    if(!window.confirm('Remove this Supplier PO from the CRM?\n\n'+label+'\n\nIt will no longer count in totals. A copy is kept in the activity log.'))return;
+    loadGeneration++;
+    try{const result=await api('/'+encodeURIComponent(id),{method:'DELETE'});records=result.records;renderRecords();
+      window.dispatchEvent(new CustomEvent('crm-po-imported',{detail:{source:'supplier'}}));status('Removed '+label+'.');}
+    catch(error){status(error.message,true);}
+  }
+  el('records').addEventListener('click',event=>{const button=event.target.closest('[data-spo-history]');if(button)history(button.dataset.spoHistory);
+    const rm=event.target.closest('[data-spo-remove]');if(rm)remove(rm.dataset.spoRemove);});
   el('history-close').addEventListener('click',()=>el('history').close());el('history').addEventListener('close',()=>{historyGeneration++;});
   el('template').addEventListener('click',()=>{
     if(typeof XLSX==='undefined'){status('Excel library is unavailable.',true);return;}

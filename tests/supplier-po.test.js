@@ -114,3 +114,17 @@ test('retrieval and original source values survive closing and reopening a physi
   const next=await fixture(t,copy);assert.deepEqual((await next.request()).data.records,initial.data.records);assert.equal((await next.request('/imports')).data.imports.length,1);
   t.after(()=>{copy.close();fs.rmSync(folder,{recursive:true,force:true});});
 });
+
+test('editors can remove a stored Supplier PO; viewers cannot; removal is logged with the full record',async t=>{
+  const f=await fixture(t);
+  const p=await f.preview([row(),row({'PO No.':'SPO-2',Amount:'USD 187.00'})]);assert.equal((await f.commit(p)).status,200);
+  const target=(await f.request('')).data.records.find(r=>r.data.supplierPo==='SPO-2');
+  assert.equal((await f.request('/'+target.id,undefined,'viewer@example.com','DELETE')).status,403);
+  const removed=await f.request('/'+target.id,undefined,'editor@example.com','DELETE');
+  assert.equal(removed.status,200);assert.deepEqual(removed.data.records.map(r=>r.data.supplierPo),['SPO-1']);
+  assert.equal((await f.request('/'+target.id,undefined,'editor@example.com','DELETE')).status,404);
+  const log=f.db.prepare("SELECT * FROM activity_log WHERE action='delete' ORDER BY rowid DESC").get();
+  assert.match(log.summary,/SPO-2/);assert.equal(JSON.parse(log.details).data.sourceAmount,'USD 187.00');
+  // A re-upload containing the PO adds it back as new.
+  const again=await f.preview([row({'PO No.':'SPO-2',Amount:'USD 187.00'})]);assert.equal(again.rows[0].kind,'new');
+});
