@@ -32,3 +32,7 @@ Serve workspace HTML and its JavaScript from the same revision. Do not cache the
 **Why:** Trading Performance crashed when a new script expected reconciliation markup missing from the old homepage, even though the server was ready.
 
 **How to apply:** When a browser error references a missing element that exists on disk, compare the served HTML and JavaScript with the workspace files before editing the UI.
+
+Sign-in cannot complete inside the embedded preview panel. The CRM and LENOG Portal cookies are SameSite=Lax, and the browser drops them in a cross-site frame, so the Portal shows "redirected you too many times".
+**Why:** reported by the user on 30 Nov 2026 while the server was healthy (local and public URLs both returned 200).
+**How to apply:** tell the user to open the preview in a new browser tab. Don't loosen cookies to SameSite=None to make the frame work; that weakens CSRF protection.
