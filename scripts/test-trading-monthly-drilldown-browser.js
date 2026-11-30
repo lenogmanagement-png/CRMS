@@ -47,7 +47,7 @@ const novIds=november.map(row=>row.no).sort();
   try{admin=require(path.join(root,'admin'))(app,db);}finally{if(prior==null)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=prior;}
   const email='monthly-drilldown-reader@example.com';
   db.prepare('INSERT INTO app_users VALUES (?,?,?,?,?,?)').run(email,email,JSON.stringify({tenders:{view:true,edit:false},admin:{view:false,edit:false}}),1,'before','before');
-  require(path.join(root,'customer-po'))(app,db,admin);
+  
   require(path.join(root,'supplier-po'))(app,db,admin);
   require(path.join(root,'trading-po-margin'))(app,db,admin);
   app.get('/api/trading-analytics',admin.requirePerm('trading_performance','view'),(req,res)=>res.json({records:register}));
@@ -84,7 +84,7 @@ const novIds=november.map(row=>row.no).sort();
     const storedBefore=await page.evaluate(()=>localStorage.getItem(LS_TRADING)),baseline=writes.length;
     const won=month=>page.locator('[data-won-month="'+month+'"]');
     const lost=month=>page.locator('[data-lost-month="'+month+'"]');
-    const ids=()=>page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===12).map(row=>row.cells[0].textContent.trim()).sort());
+    const ids=()=>page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===14).map(row=>row.cells[1].textContent.trim()).sort());
     const expectIds=async(expected,message)=>assert.deepEqual(await ids(),[...expected].sort(),message);
     const expectReset=async message=>{
       assert.equal(await page.evaluate(()=>tradingQuoteDrilldown),null,message);
@@ -97,7 +97,7 @@ const novIds=november.map(row=>row.no).sort();
       assert.equal(await active.getAttribute('data-'+type+'-month'),month);
     };
     const expectBlankPO=async()=>{
-      assert.deepEqual(await page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===12).map(row=>[row.cells[7].textContent,row.cells[8].textContent])),(await ids()).map(()=>['','']),'Lost PO cells are truly empty, not dashes or stale imported values');
+      assert.deepEqual(await page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===14).map(row=>[row.cells[8].textContent,row.cells[9].textContent])),(await ids()).map(()=>['','']),'Lost PO cells are truly empty, not dashes or stale imported values');
     };
     const regularIds=await ids(),dashboardBefore=await page.locator('#t-kpis').innerText();
     assert.equal(await won('Nov').innerText(),'13','November LSB has 13 confirmed won quotations, including an explicit zero award');
@@ -200,7 +200,7 @@ const novIds=november.map(row=>row.no).sort();
     }
     await won('Nov').click();await expectIds(novIds,'Won replaces lost, rather than intersecting');
     await expectPressed('won','Nov');
-    assert.deepEqual(await page.locator('#t-quotes-body tr').first().evaluate(row=>[row.cells[7].textContent,row.cells[8].textContent]),['PO-NOV-01','01/11/2026'],'Won PO values remain visible');
+    assert.deepEqual(await page.locator('#t-quotes-body tr').first().evaluate(row=>[row.cells[8].textContent,row.cells[9].textContent]),['PO-NOV-01','01/11/2026'],'Won PO values remain visible');
     await lost('Dec').click();await expectIds(['DEC-LOST'],'Different lost month replaces previous selection');
     await expectPressed('lost','Dec');await expectBlankPO();
     await page.locator('#t-quotes-clear').click();await expectIds(lostBase,'Clear lost restores unchanged dashboard base');
@@ -226,7 +226,7 @@ const novIds=november.map(row=>row.no).sort();
     for(const direction of ['asc','desc']){
       await page.locator('#t-quote-filter-poDate').click();
       await page.locator('[data-action='+direction+']').click();
-      const dates=await page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===12).map(row=>row.cells[8].textContent));
+      const dates=await page.locator('#t-quotes-body tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===14).map(row=>row.cells[9].textContent));
       assert.deepEqual(dates.slice(-2),['',''],'Lost dates sort as blanks, not as stale January dates');
     }
     await lost('Jan').focus();await page.keyboard.press('Space');

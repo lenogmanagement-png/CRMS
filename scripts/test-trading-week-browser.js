@@ -87,7 +87,7 @@ const sum=values=>values.reduce((total,value)=>total+value,0);
       await button.focus();await page.keyboard.press('Enter');
       assert.equal(await button.getAttribute('aria-pressed'),'true');
       assert.equal(await page.locator('#t-week-pills [aria-pressed=true]').count(),1);
-      const rendered=await page.locator('#t-quotes-body tr td:first-child').allTextContents();
+      const rendered=await page.locator('#t-quotes-body tr td:nth-child(2)').allTextContents();
       assert.deepEqual(rendered.sort(),expected,'Won uses PO Date, Lost uses Created Date; fixed bucket '+week);
       const margin=await page.evaluate(()=>window.__weekMarginCall);
       assert.equal(margin.scope.week,String(week),'PO margin receives active week');
