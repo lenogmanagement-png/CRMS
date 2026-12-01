@@ -24,7 +24,7 @@ const headers=['Supplier Code','Entity','Service','MOO','Application Status','Va
     }
     const context=await contextFor('editor'),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('[data-v="swec-code"]').click();await page.waitForFunction(()=>document.getElementById('swec-count').textContent.startsWith('228 of'));
-    assert.deepEqual(await page.locator('#v-swec-code > section > h3').allTextContents(),['SWEC Code Status','SWEC Code Register','Import SWEC Code Data']);
+    assert.deepEqual(await page.locator('#v-swec-code > section > h3').allTextContents(),['SWEC Masterlist migration – review','SWEC Code Status','SWEC Code Register','Import SWEC Code Data']);
     assert.equal(await page.locator('#v-swec-code > .ph button').count(),1);
     assert.ok(await page.evaluate(()=>document.getElementById('swec-import-card').getBoundingClientRect().top>document.getElementById('swec-next').getBoundingClientRect().bottom));
     const templateDownload=page.waitForEvent('download');await page.locator('#swec-import-template').click();const template=await templateDownload;

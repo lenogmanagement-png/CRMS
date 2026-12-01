@@ -5,7 +5,7 @@ const model=require('./public/swec-code-model');
 const columns=[['Supplier Code','supplierCode'],['Entity','entity'],['Service','service'],['MOO','moo'],['Application Status','applicationStatus'],['Valid Until','validUntil'],['Remarks','applicationRemarks']];
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const norm=value=>String(value??'').replace(/^\uFEFF/,'').trim().toLowerCase().replace(/[\s_-]+/g,'');
-const identity=r=>String(r.supplierCode||'').trim().toUpperCase();
+const legacyIdentity=r=>String(r.supplierCode||'').trim().toUpperCase();
 const hash=records=>createHash('sha256').update(JSON.stringify(records)).digest('hex');
 
 function importDate(value,date1904){
@@ -23,7 +23,10 @@ function importDate(value,date1904){
   return date;
 }
 
-function plan(body,current){
+// Legacy register: Supplier Code. New SWEC data: Entity + Code + MOO (a blank MOO matches the single entry for that Entity + Code).
+const registryKey=r=>(r.entity||'')+'|'+String(r.supplierCode||'').trim().toUpperCase()+'|'+String(r.moo||'').trim().toLowerCase().replace(/[\s_-]+/g,'');
+function plan(body,current,registryMode=false){
+  const identity=registryMode?registryKey:legacyIdentity;
   if(!body||!Array.isArray(body.rows)||!body.rows.length||body.rows.length>5020)throw fail('Upload a file with up to 5,000 data rows.');
   if(typeof body.filename!=='string'||body.filename.length>250||! /\.(xlsx|xls|csv)$/i.test(body.filename))throw fail('Choose an .xlsx, .xls or .csv file.');
   if(body.rows.some(row=>!Array.isArray(row)||row.length>40||row.some(cell=>cell!==null&&!['string','number','boolean'].includes(typeof cell))))throw fail('The file contains unsupported cell values or too many columns.');
@@ -48,12 +51,14 @@ function plan(body,current){
     if(!model.entities.some(([entity])=>entity===input.entity))errors.push('Entity must be LSB, LSK or SP.');
     if(!input.service)errors.push('Service is required.');
     if('validUntil'in mapping)try{input.validUntil=importDate(cells[mapping.validUntil],body.date1904===true);}catch(e){errors.push(e.message);}
-    const candidates=existing.get(identity(input))||[],target=candidates[0];
-    if(candidates.length>1)errors.push('Multiple saved records have this Supplier Code. Resolve them before importing.');
+    let candidates=existing.get(identity(input))||[];
+    if(registryMode&&!candidates.length&&!input.moo)candidates=current.filter(r=>r.entity===input.entity&&r.supplierCode===input.supplierCode);
+    const target=candidates[0];
+    if(candidates.length>1)errors.push(registryMode?'Several saved entries match this Entity + Supplier Code. Add the MOO column to choose one.':'Multiple saved records have this Supplier Code. Resolve them before importing.');
     let kind='new',message='Ready to create.';
     if(errors.length){kind='invalid';message=errors.join(' ');}
-    else if(seen.has(identity(input))){kind='duplicate';message='Repeated Supplier Code in this file; row '+seen.get(identity(input))+' takes precedence. This row will be skipped.';}
-    else {seen.set(identity(input),rowNumber);if(target){kind='existing';message='Supplier Code already exists'+(target.entity?' for '+target.entity.toUpperCase():' (Unassigned)')+'. Skip Existing is the default.';}}
+    else if(seen.has(identity(input))){kind='duplicate';message='Repeated '+(registryMode?'Entity + Supplier Code + MOO':'Supplier Code')+' in this file; row '+seen.get(identity(input))+' takes precedence. This row will be skipped.';}
+    else {seen.set(identity(input),rowNumber);if(target){kind='existing';message=(registryMode?'Entry already exists for '+target.entity.toUpperCase()+(target.moo?' ('+target.moo+')':''):'Supplier Code already exists'+(target.entity?' for '+target.entity.toUpperCase():' (Unassigned)'))+'. Skip Existing is the default.';}}
     rows.push({rowNumber,input,kind,message,targetId:kind==='existing'?target.id:null});
   });
   if(!rows.length)throw fail('No data rows found.');
@@ -61,9 +66,9 @@ function plan(body,current){
   return rows;
 }
 
-module.exports=function install(app,db,admin,{readRecords,writeRecord}){
+module.exports=function install(app,db,admin,{readRecords,writeRecord,useRegistry=()=>false}){
   // Durable previews and receipts support restart, multiple instances and safe retries.
-  // SWEC registrations continue to live only in swec_code_records.
+  // Rows are saved through writeRecord, which targets the legacy list or the new SWEC data.
   db.exec(`CREATE TABLE IF NOT EXISTS swec_code_imports(
     id TEXT PRIMARY KEY,user_email TEXT NOT NULL,filename TEXT NOT NULL,
     expires_at INTEGER NOT NULL,snapshot TEXT NOT NULL,rows_json TEXT NOT NULL,
@@ -87,7 +92,7 @@ module.exports=function install(app,db,admin,{readRecords,writeRecord}){
   app.post(base+'/preview',edit,(req,res)=>{
     try{
       const preview=db.transaction(()=>{
-        const current=readRecords(),rows=plan(req.body,current),token=randomUUID();
+        const current=readRecords(),rows=plan(req.body,current,useRegistry()),token=randomUUID();
         db.prepare('DELETE FROM swec_code_imports WHERE expires_at < ? AND result_json IS NULL').run(Date.now());
         if(db.prepare('SELECT count(*) n FROM swec_code_imports WHERE result_json IS NULL AND cancelled=0').get().n>=50)throw fail('Too many pending imports. Cancel a preview or try again later.',429);
         db.prepare('INSERT INTO swec_code_imports(id,user_email,filename,expires_at,snapshot,rows_json) VALUES(?,?,?,?,?,?)').run(token,req.user.email,req.body.filename,Date.now()+30*60*1000,hash(current),JSON.stringify(rows));

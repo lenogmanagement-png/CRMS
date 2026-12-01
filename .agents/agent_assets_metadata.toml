@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "1WokYVuUyyVS_x6osoEne"
+uri = "file://generated-artifacts/SWEC-Migration-Review.xlsx"
+type = "table"
+title = "SWEC Migration Review (live data)"
+description = "Dry-run report of Task #3 against the live CRM data: summary, every CRM entry's outcome, new and skipped rows. Nothing has been saved."
+logical_id = "95be1734-7320-4ac8-8f8c-93c51f425e84"
+content_hash = "sha256:2eba097faaca591d8c4de67675e5111be93f45977963b80917038b73950aeff5"
+size = 24119
+mtime_ms = 1796116223718
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/95be1734-7320-4ac8-8f8c-93c51f425e84/26124cc8-33ca-494c-8d94-16a1d52deffc"
+storage_version_token = "1796116453437897"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

@@ -995,9 +995,33 @@ codes and five entries without a code. The second worksheet repeats the same
 services without MOO values and is not imported again. Formula dates use their
 saved Excel results. Blank formatted rows are excluded; notes in the extra
 unlabelled column are preserved. `swec-reference/records.json` is the extracted
-reference, checked against the workbook by the tests. On first server startup,
-these entries seed the new `swec_code_records` table once; later startups retain
-saved records. Users with Database Management Edit permission can use **+ Create SWEC Code**
+reference, checked against the workbook by the tests. It is used only as a test
+fixture; startup does not seed `swec_code_records`.
+
+### Multi-entity SWEC data (PLMS Masterlist migration)
+
+`swec-reference/SWEC-Masterlist-LSB-LSK-SP.xlsx` is the user's SWEC Masterlist
+workbook. `swec-registry.js` reads the **Full PLMS List** tab (1,136 codes, 1,880
+Code + MOO rows) and the **LSB / LSK / SP** tabs (approved Code + MOO per company,
+licence expiry in D3). The **All Entities** tab is a formula view and is not imported.
+The data is stored in `swec_master` (Code), `swec_moo` (Code + MOO),
+`swec_licences` (one expiry per company) and `swec_registrations`
+(unique Company + Code + MOO; status Active / Not Active / Pending / Rejected).
+
+Agreed merge rules for the existing 228 CRM entries (all LSB): entries on the LSB
+tab become Active and keep their CRM details; the workbook's MOO wins (21121100P is
+Dealer); entries not on the LSB tab become Not Active; entries without a code stay
+as Needs Review; LSB tab rows without a MOO are skipped and listed.
+
+Editors see **SWEC Masterlist migration – review** on the SWEC Code page
+(`GET /api/swec-code/migration`, Excel at `/migration/report.xlsx`). Nothing is
+saved until they tick the approval and press **Load into CRM**
+(`POST /migration/apply` with the report hash). Loading is one transaction,
+`INSERT OR IGNORE` only, so a reload changes nothing. `swec_code_records` is never
+modified; **Switch back to the original SWEC list** (`POST /migration/source`)
+is the rollback. After loading, the page, Create/Update and the Excel import use
+the new tables, and duplicates are checked on Entity + Code + MOO.
+Tests: `node --test tests/swec-registry.test.js`. Users with Database Management Edit permission can use **+ Create SWEC Code**
 or the **Update SWEC Code** button in each row. The form saves the main fields
 and expanded application details; Supplier Code, Entity, and Service are required for new
 entries. Existing reference entries without a supplier code can still be updated.

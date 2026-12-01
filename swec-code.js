@@ -1,5 +1,6 @@
 'use strict';
 const model=require('./public/swec-code-model');
+const registry=require('./swec-registry');
 const {randomUUID}=require('node:crypto');
 module.exports=function install(app,db,admin){
   db.exec(`CREATE TABLE IF NOT EXISTS swec_code_records(id TEXT PRIMARY KEY,data_json TEXT NOT NULL);
@@ -9,12 +10,17 @@ module.exports=function install(app,db,admin){
     if(!db.prepare('PRAGMA table_info(swec_code_records)').all().some(c=>c.name==='entity'))
       db.exec("ALTER TABLE swec_code_records ADD COLUMN entity TEXT CHECK(entity IN ('lsb','lsk','sp'))");
   })();
+  registry.install(db);
+  // The page reads the legacy flat list until the new SWEC data is loaded; switching back is the rollback path.
+  const useRegistry=()=>registry.state(db).source==='registry';
+  const readLegacy=()=>db.prepare('SELECT data_json,entity FROM swec_code_records ORDER BY rowid').all().map(r=>({...JSON.parse(r.data_json),entity:r.entity}));
+  const readRecords=()=>useRegistry()?registry.readRegistry(db):readLegacy();
   app.get('/api/swec-code',admin.requirePerm('swec_code','view'),(req,res)=>{
-    const records=db.prepare('SELECT data_json,entity FROM swec_code_records ORDER BY rowid').all().map(r=>({...JSON.parse(r.data_json),entity:r.entity}));
-    res.set('Cache-Control','no-store').json({records,source:db.prepare('SELECT filename,worksheet FROM swec_code_sources WHERE id=?').get('initial-reference'),asOf:model.today()});
+    const on=useRegistry();
+    const source=on?{filename:'SWEC Masterlist - LSB, LSK, SP',worksheet:'Full PLMS List + LSB / LSK / SP'}:db.prepare('SELECT filename,worksheet FROM swec_code_sources WHERE id=?').get('initial-reference')||{filename:'SWEC Code register',worksheet:''};
+    res.set('Cache-Control','no-store').json({records:readRecords(),source,dataSource:on?'registry':'legacy',asOf:model.today()});
   });
   const fail=(message,status=400)=>Object.assign(new Error(message),{status});
-  const readRecords=()=>db.prepare('SELECT data_json,entity FROM swec_code_records ORDER BY rowid').all().map(r=>({...JSON.parse(r.data_json),entity:r.entity}));
   function writeRecord(old,input,user){
     if(old&&model.fields.every(([field])=>(old[field]||'')===(input[field]||'')))return {record:old,changed:false};
     const now=new Date().toISOString(),record={...old,...input,id:old?.id||randomUUID(),version:(old?.version||(old?1:0))+1,createdAt:old?.createdAt||now,updatedAt:now,updatedBy:user.email};
@@ -22,25 +28,30 @@ module.exports=function install(app,db,admin){
       record.latestRenewalDate=model.today();
       record.renewals=[...(old.renewals||[]),{date:record.latestRenewalDate,changedAt:now,changedBy:user.email,previousValidUntil:old.validUntil||'',validUntil:input.validUntil}];
     }
-    const {entity,...document}=record;
-    db.prepare('INSERT INTO swec_code_records(id,data_json,entity) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,entity=excluded.entity').run(record.id,JSON.stringify(document),entity);
+    if(useRegistry())registry.saveRegistry(db,record);
+    else{
+      const {entity,...document}=record;
+      db.prepare('INSERT INTO swec_code_records(id,data_json,entity) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,entity=excluded.entity').run(record.id,JSON.stringify(document),entity);
+    }
     admin.log(user,'equipment',old?'edit':'add',(old?'Updated':'Created')+' SWEC Code '+(record.supplierCode||record.service),{id:record.id,before:old,after:record});
     return {record,changed:true};
   }
   function save(req,res,update){
     try{
       const result=db.transaction(()=>{
-        const saved=update?db.prepare('SELECT data_json,entity FROM swec_code_records WHERE id=?').get(req.params.id):null;
-        if(update&&!saved)throw fail('SWEC code not found.',404);
-        const old=saved?{...JSON.parse(saved.data_json),entity:saved.entity}:null;
+        const old=update?readRecords().find(r=>r.id===req.params.id)||null:null;
+        if(update&&!old)throw fail('SWEC code not found.',404);
         if(old&&req.body?.version!==(old.version||1))throw fail('This SWEC code changed. Close the form, refresh and review the latest details.',409);
         const input=model.record(req.body,!!old&&!old.supplierCode,!!old&&!old.entity);
-        if(input.supplierCode&&db.prepare('SELECT data_json FROM swec_code_records').all().some(row=>{const r=JSON.parse(row.data_json);return r.id!==old?.id&&r.supplierCode?.trim().toUpperCase()===input.supplierCode;}))throw fail('This Supplier Code already exists. Update the existing SWEC code.',409);
+        if(useRegistry()){
+          if(registry.findRegistryConflict(db,old?.id,input))throw fail('This Entity + SWEC Code + MOO already exists. Update the existing entry.',409);
+        }else if(input.supplierCode&&readLegacy().some(r=>r.id!==old?.id&&r.supplierCode?.trim().toUpperCase()===input.supplierCode))throw fail('This Supplier Code already exists. Update the existing SWEC code.',409);
         return writeRecord(old,input,req.user);
       })();res.status(update?200:201).json(result);
     }catch(e){res.status(e.status||400).json({error:e.message});}
   }
   app.post('/api/swec-code/records',admin.requirePerm('swec_code'),(req,res)=>save(req,res,false));
   app.put('/api/swec-code/records/:id',admin.requirePerm('swec_code'),(req,res)=>save(req,res,true));
-  require('./swec-code-import')(app,db,admin,{readRecords,writeRecord});
+  require('./swec-code-import')(app,db,admin,{readRecords,writeRecord,useRegistry});
+  require('./swec-migration')(app,db,admin,{readLegacy});
 };

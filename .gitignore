@@ -16,3 +16,4 @@
 
 # Private development backup before the explicit sourcing reference import.
 /backups/sourcing-quotation-*/
+/generated-artifacts/

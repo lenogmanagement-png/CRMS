@@ -47,3 +47,12 @@
 @media(max-width:550px){#swec-editor .swec-form-fields{grid-template-columns:1fr}#swec-editor{padding:16px}}
 @media(max-width:900px){#v-swec-code .swec-chart{grid-template-columns:repeat(2,minmax(0,1fr))}#v-swec-code dl{grid-template-columns:1fr 1fr}}
 @media(max-width:550px){#v-swec-code .swec-toolbar label{width:100%}#v-swec-code dl{grid-template-columns:1fr}#v-swec-code .swec-chart{gap:9px}#v-swec-code .swec-chart button{padding:12px}}
+#swec-migration[hidden]{display:none}
+#v-swec-code .swec-mig-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+#v-swec-code .swec-mig-cards div{border:1px solid var(--border,#dce2ea);border-radius:10px;padding:12px}
+#v-swec-code .swec-mig-cards strong{display:block;font-size:22px;margin:4px 0;color:#03715a}
+#v-swec-code .swec-mig-cards small{display:block;opacity:.75}
+#v-swec-code #swec-migration details{margin:8px 0}
+#v-swec-code #swec-migration summary{cursor:pointer;font-weight:600}
+#v-swec-code .swec-mig-done{color:#16845b;font-weight:600}
+#swec-migration [hidden]{display:none!important}
