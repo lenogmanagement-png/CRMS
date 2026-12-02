@@ -2,7 +2,7 @@
 'use strict';
 const colors={dark:'#063F32',green:'#007D65',teal:'#00B59C',background:'#F5F7F7',white:'#FFFFFF',light:'#EAF5F1',amber:'#E5A12B',red:'#D64D50',text:'#172C27',muted:'#64746F',border:'#DCE7E2'};
 const modules={
- trading:{label:'Trading Performance',short:'Trading',icon:'chart-line',description:'Awarded value, win rate and client contribution.',context:'Created Date · Awarded quote records',headlines:['value','winrate'],table:'Top Customers by PO Value',columns:[1,2,3,4]},
+ trading:{label:'Trading Performance',short:'Trading',icon:'chart-line',description:'Awarded value, win rate and client contribution.',context:'Customer PO Date · Awarded quote records',headlines:['value','winrate'],table:'Top Customers by PO Value',columns:[1,2,3,4]},
  tender:{label:'Tender Performance',short:'Tenders',icon:'file-certificate',description:'Tender preparation, submissions and awards.',context:'Closing Date · Current register status',headlines:['total','winrate'],table:'Tender Performance by Entity',columns:[0,1,2,3,5,4]},
  supplierPO:{label:'Supplier PO Performance',short:'Supplier POs',icon:'truck-delivery',description:'Delivery progress, procurement workload and overdue POs.',context:'PO Date · Current delivery status',headlines:['outstanding','overdue'],table:'Procurement PIC Performance',columns:[0,1,2,3,4,5]},
  customerPO:{label:'Customer PO Performance',short:'Customer POs',icon:'receipt',description:'Recorded MYR value, customers and review flags.',context:'PO Date · Recorded values are provisional',headlines:['total','totalMinor'],table:'Top Customers by Recorded PO Value',columns:[0,1,2,3]},

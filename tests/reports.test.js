@@ -2,13 +2,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Database=require('better-sqlite3'),express=require('express'),model=require('../reports-model'),trading=require('../public/trading-performance-model');
 const records=[
- {id:'a',entity:'lsb',client:'Alpha',status:'Won',createdDate:'2026-10-01',poDate:'2026-12-01',month:'Oct',awardedAmount:1234.56,quotationAmount:9999},
- {id:'b',entity:'lsk',client:'Beta',status:'Won',createdDate:'2026-10-15',month:'Oct',awardedAmount:500},
- {id:'c',entity:'sp',client:'Gamma',status:'Won',createdDate:'2026-10-16',month:'Oct',awardedAmount:200},
- {id:'d',entity:'lsb',client:'Alpha',status:'Won',createdDate:'2026-10-31',month:'Oct',awardedAmount:300},
+ {id:'a',entity:'lsb',client:'Alpha',status:'Won',createdDate:'2026-12-01',poDate:'2026-10-01',month:'Oct',awardedAmount:1234.56,quotationAmount:9999},
+ {id:'b',entity:'lsk',client:'Beta',status:'Won',createdDate:'2026-10-15',poDate:'2026-10-15',month:'Oct',awardedAmount:500},
+ {id:'c',entity:'sp',client:'Gamma',status:'Won',createdDate:'2026-10-16',poDate:'2026-10-16',month:'Oct',awardedAmount:200},
+ {id:'d',entity:'lsb',client:'Alpha',status:'Won',createdDate:'2026-10-31',poDate:'2026-10-31',month:'Oct',awardedAmount:300},
  {id:'lost',entity:'lsb',client:'Alpha',status:'Lost',createdDate:'2026-10-05',month:'Oct',awardedAmount:99999},
- {id:'no-value',entity:'lsb',client:'Delta',status:'Won',createdDate:'2026-10-20',month:'Oct',value:4},
- {id:'prior',entity:'sp',client:'Gamma',status:'Won',createdDate:'2026-09-30',month:'Sep',awardedAmount:50},
+ {id:'no-value',entity:'lsb',client:'Delta',status:'Won',createdDate:'2026-10-20',poDate:'2026-10-20',month:'Oct',value:4},
+ {id:'prior',entity:'sp',client:'Gamma',status:'Won',createdDate:'2026-09-30',poDate:'2026-09-30',month:'Sep',awardedAmount:50},
  {id:'legacy',entity:'lsk',client:'Legacy',status:'Won',month:'Oct',awardedAmount:12.34},
 ];
 const input={type:'biweekly',year:2026,month:10,half:2,entity:'all'};
@@ -27,7 +27,7 @@ test('all entities and each entity match dashboard totals and rankings, with no 
   assert.deepEqual(report.customers.map(c=>c.customer),trading.computeClients(rows).slice(0,5).map(c=>c.client));assert.equal(report.entities.length,entity==='all'?3:1);
  }
  const first=model.build(records,{...input,half:1});assert.equal(first.kpis.value,1734.56);assert.equal(first.kpis.count,2);
- const second=model.build(records,input);assert.equal(second.kpis.value,500);assert.equal(second.kpis.count,3);assert.equal(second.comparison[0].previous,1734.56);assert.equal(second.comparison[0].variance,-1234.56);assert.equal(second.trend.length,6);
+ const second=model.build(records,input);assert.equal(second.kpis.value,500);assert.equal(second.kpis.count,2);assert.equal(second.comparison[0].previous,1734.56);assert.equal(second.comparison[0].variance,-1234.56);assert.equal(second.trend.length,6);
  assert.equal(model.build(records,{...input,type:'monthly'}).kpis.value,2246.9);
  const empty=model.build(records,{...input,year:2025});assert.equal(empty.kpis.value,0);assert.equal(empty.customers.length,0);assert.equal(empty.comparison[0].variancePct,null);assert.doesNotMatch(empty.summary,/LSB contributed|LSK contributed|SP contributed/);
  const many=Array.from({length:8},(_,i)=>({...records[0],id:String(i),client:'Customer '+i,awardedAmount:i+1}));assert.equal(model.build(many,{...input,half:1}).customers.length,5);
