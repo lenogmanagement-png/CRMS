@@ -8,7 +8,8 @@
     "test": "node --test tests/*.test.js",
     "start": "ADMIN_EMAILS=${ADMIN_EMAILS:-faiq@lenog.com.my} node start.js",
     "check:production": "node scripts/check-production-config.js",
-    "check:published": "node scripts/verify-published-crm.js"
+    "check:published": "node scripts/verify-published-crm.js",
+    "update": "node scripts/update-from-github.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
