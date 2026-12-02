@@ -93,3 +93,18 @@ test('review, load, idempotent reload, compatibility API and rollback',{timeout:
   assert.equal((await call('/api/swec-code/migration/source',{source:'registry'})).status,200);
   assert.equal((await call('/api/swec-code',null,'viewer')).body.records.length,474);
 });
+
+test('production startup with the snapshot opened query_only never writes, with or without the registry tables', () => {
+ const Database = require('better-sqlite3');
+ const withTables = new Database(':memory:'); registry.install(withTables); withTables.pragma('query_only = ON');
+ assert.doesNotThrow(() => registry.install(withTables));
+ assert.equal(registry.state(withTables).source, 'legacy'); assert.equal(registry.state(withTables).unavailable, undefined);
+ const pinned = new Database(':memory:'); pinned.pragma('query_only = ON');
+ assert.doesNotThrow(() => registry.install(pinned));
+ assert.equal(pinned.prepare("SELECT count(*) n FROM sqlite_master").get().n, 0);
+ assert.deepEqual([registry.state(pinned).source, registry.state(pinned).unavailable], ['legacy', true]);
+ pinned.pragma('query_only = OFF');
+ assert.throws(() => registry.apply(pinned, { blockers: [] }, { email: 'a@b.c' }), e => e.status === 503 && /database update/.test(e.message));
+ assert.throws(() => registry.setSource(pinned, 'registry'), e => e.status === 503);
+ registry.install(pinned); assert.equal(registry.state(pinned).unavailable, undefined);
+});

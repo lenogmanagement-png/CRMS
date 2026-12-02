@@ -51,7 +51,7 @@ module.exports=function install(app,db,admin,{readLegacy}){
   const send=(res,fn)=>fn().then(r=>res.set('Cache-Control','no-store').json(r)).catch(e=>res.status(e.status||500).json({error:e.message}));
   app.get(base,edit,(req,res)=>send(res,async()=>{
     const p=await plan(),s=registry.state(db);
-    return {state:{source:s.source,appliedAt:s.applied_at,appliedBy:s.applied_by,receipt:s.receipt_json?JSON.parse(s.receipt_json):null},
+    return {state:{source:s.source,available:!s.unavailable,appliedAt:s.applied_at,appliedBy:s.applied_by,receipt:s.receipt_json?JSON.parse(s.receipt_json):null},
       hash:p.hash,summary:p.summary,outcomes:p.outcomes,added:p.added,skipped:p.skipped,blockers:p.blockers};
   }));
   app.get(base+'/report.xlsx',edit,async(req,res)=>{

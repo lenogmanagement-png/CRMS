@@ -157,7 +157,16 @@ function buildPlan(parsed,legacy){
 }
 
 // ---------- Database ----------
+const REGISTRY_TABLES=['swec_master','swec_moo','swec_licences','swec_registrations','swec_registry_state'];
+const ready=db=>{const have=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>r.name));return REGISTRY_TABLES.every(t=>have.has(t));};
 function install(db){
+  // Production opens the verified snapshot query_only during startup and pins its
+  // schema, where even a no-op INSERT OR IGNORE fails and startup would loop.
+  // Like trading record remarks, missing tables are left for a planned snapshot
+  // migration: until then the page keeps the original SWEC list and loading the
+  // new data reports that a database update is required.
+  if(ready(db)&&db.prepare('SELECT 1 FROM swec_registry_state WHERE id=1').get())return;
+  if(db.pragma('query_only',{simple:true}))return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS swec_master(code TEXT PRIMARY KEY,name TEXT NOT NULL,category1 TEXT,category2 TEXT,category3 TEXT,description TEXT,kind TEXT,plms_status TEXT NOT NULL DEFAULT 'current',updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS swec_moo(code TEXT NOT NULL REFERENCES swec_master(code),moo_key TEXT NOT NULL,moo TEXT NOT NULL,plms_status TEXT NOT NULL DEFAULT 'current',updated_at TEXT NOT NULL,PRIMARY KEY(code,moo_key));
@@ -166,8 +175,11 @@ function install(db){
     CREATE TABLE IF NOT EXISTS swec_registry_state(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT NOT NULL DEFAULT 'legacy' CHECK(source IN ('legacy','registry')),applied_at TEXT,applied_by TEXT,report_hash TEXT,receipt_json TEXT);
     INSERT OR IGNORE INTO swec_registry_state(id,source) VALUES(1,'legacy');`);
 }
-const state=db=>db.prepare('SELECT * FROM swec_registry_state WHERE id=1').get();
+const NOT_INSTALLED={id:1,source:'legacy',applied_at:null,applied_by:null,report_hash:null,receipt_json:null,unavailable:true};
+const state=db=>ready(db)?db.prepare('SELECT * FROM swec_registry_state WHERE id=1').get():NOT_INSTALLED;
+const requireReady=db=>{if(!ready(db))throw Object.assign(new Error('The new SWEC data needs a database update before it can be loaded. The original SWEC list is still in use.'),{status:503});};
 function apply(db,plan,user,now=new Date().toISOString()){
+  requireReady(db);
   if(plan.blockers.length)throw Object.assign(new Error('Resolve the '+plan.blockers.length+' blocked entries before loading.'),{status:409});
   return db.transaction(()=>{
     const inserted={masters:0,moos:0,licences:0,registrations:0};
@@ -189,6 +201,7 @@ function apply(db,plan,user,now=new Date().toISOString()){
   })();
 }
 function setSource(db,source){
+  requireReady(db);
   if(!['legacy','registry'].includes(source))throw Object.assign(new Error('Choose legacy or registry.'),{status:400});
   if(source==='registry'&&!state(db).applied_at)throw Object.assign(new Error('Load the new SWEC data before switching to it.'),{status:409});
   db.prepare('UPDATE swec_registry_state SET source=? WHERE id=1').run(source);
