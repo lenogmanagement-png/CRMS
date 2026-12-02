@@ -5,7 +5,7 @@ const p={type:'monthly',year:2026,month:10,entity:'all'};
 const tenders=['lsb','lsk','sp'].flatMap((eid,i)=>[{eid,client:'Client '+i,closeDate:'2026-10-15',submissionStatus:'Submitted',itbStatus:'Awarded'},{eid,client:'Client '+i,closeDate:'2026-10-16',submissionStatus:'In preparation',itbStatus:'Active'},{eid,closeDate:'2026-09-30',submissionStatus:'Submitted',itbStatus:'Evaluation'},{eid,closeDate:'invalid',submissionStatus:'Submitted',itbStatus:'Closed'}]);
 const observations=['lsb','lsk','sp'].flatMap((entity,i)=>[1,2].map(n=>({id:entity+n,entity,data:{supplierPo:entity+n,supplier:'Supplier '+i,monitoring:{poDate:n===1?'2026-10-15':'2026-10-16',expectedDate:'2026-10-20',deliveryState:n===1?'Fully Delivered':'Outstanding',verified:true}}})));
 const records=supplier.records(observations,'2026-11-06').records;
-const trading=[{entity:'lsb',status:'Won',createdDate:'2026-10-15',awardedAmount:1000,client:'Client'}];
+const trading=[{entity:'lsb',status:'Won',createdDate:'2026-10-15',poDate:'2026-10-15',awardedAmount:1000,client:'Client'}];
 const loaders={trading:()=>({records:trading}),tender:()=>({records:tenders}),supplierPO:()=>({records,asOf:'2026-11-06'})};
 test('section combinations, both report types, both halves and every entity match shared analytics calculations',()=>{
  for(const sections of [['trading'],['tender'],['supplierPO'],['trading','tender','supplierPO']])for(const entity of ['all','lsb','lsk','sp'])for(const type of ['monthly','biweekly'])for(const half of [1,2]){

@@ -21,7 +21,7 @@ test('full CRM process restart preserves rate revisions, unrelated data and perm
     const exited = once(processHandle, 'exit'); processHandle.kill('SIGTERM'); await exited;
   };
   t.after(async () => {await stop(); fs.rmSync(folder, {recursive: true, force: true});});
-  for (const name of ['demo-record-policy.js','runtime-errors.js','start.js','persistence-config.js','snapshot-validation.js','trading-analytics.js','trading-po-margin-source.js','reports.js','reports-model.js','reports-export.js','swec-code.js','swec-code-import.js','tender-import.js','sourcing-quotation.js','bapteec-inquiry.js','bapteec-bom.js','server.js', 'persist.js', 'admin.js', 'portal-sso.js', 'equipment.js', 'equipment-rates.js', 'equipment-rate-workbook.js', 'customer-po.js','customer-po-performance.js', 'supplier-po.js', 'supplier-po-performance.js', 'trading-po-margin.js', 'trading-po-margin-model.js']) fs.copyFileSync(path.join(root, name), path.join(folder, name));
+  for (const name of fs.readdirSync(root).filter(n => n.endsWith('.js'))) fs.copyFileSync(path.join(root, name), path.join(folder, name));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(folder, 'node_modules'), 'dir');
   fs.symlinkSync(path.join(root, 'public'), path.join(folder, 'public'), 'dir');
   fs.cpSync(path.join(root,'swec-reference'),path.join(folder,'swec-reference'),{recursive:true});

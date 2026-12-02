@@ -20,8 +20,12 @@ test('comparison filters use sourcing cohort and explicitly selected date basis'
  assert.equal(m.comparison(sourcing,submission,{status:'Not Completed'}).completed,0);
  assert.equal(m.comparison(sourcing,submission,{search:'Q2'}).notSubmitted,1);
 });
-test('uploaded November reports reconcile to 70 completed, 68 submitted and 2 outstanding',async()=>{
- const folder=path.join(__dirname,'../attached_assets');
+// The source workbooks live in the Replit workspace's attached_assets/ folder,
+// which is not committed, so this check only runs where they exist.
+const novemberFolder=path.join(__dirname,'../attached_assets');
+const novemberWorkbooks=['Executive_Dashboard_RFx_Sourcing_All_2026-11-18_152158_1795073808088.xlsx','Executive_Dashboard_Total_RFx_Submission_2026-11-18_152205_1795073899666.xlsx'];
+test('uploaded November reports reconcile to 70 completed, 68 submitted and 2 outstanding',{skip:novemberWorkbooks.some(name=>!fs.existsSync(path.join(novemberFolder,name)))&&'November RFx workbooks are not in attached_assets/'},async()=>{
+ const folder=novemberFolder;
  const sourcing=await service.parse(fs.readFileSync(path.join(folder,'Executive_Dashboard_RFx_Sourcing_All_2026-11-18_152158_1795073808088.xlsx')),'sourcing');
  const submission=await service.parse(fs.readFileSync(path.join(folder,'Executive_Dashboard_Total_RFx_Submission_2026-11-18_152205_1795073899666.xlsx')),'submission');
  assert.deepEqual(sourcing.errors,[]);assert.deepEqual(submission.errors,[]);

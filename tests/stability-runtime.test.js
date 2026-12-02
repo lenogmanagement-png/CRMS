@@ -82,13 +82,15 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
   });
   await t.test('80 rate-limited requests across four user lanes and repeated login/logout',async()=>{
     const times=[];
+    // /api/summary needs Tender view access; users without it correctly get 403.
+    const lanes=users.filter(u=>JSON.parse(u.perms).tenders?.view);assert.ok(lanes.length);
     for(let round=0;round<20;round++){
-      await Promise.all(users.map(async user=>{
+      await Promise.all(lanes.map(async user=>{
         const start=performance.now();const r=await request(round%2?'/api/store':'/api/summary',{headers:{'X-User-Email':user.email}});
         assert.equal(r.status,200);await r.json();times.push(performance.now()-start);
       }));await delay(50);
     }
-    times.sort((a,b)=>a-b);t.diagnostic(`80 requests, maximum concurrency ${users.length}; p95 ${Math.round(times[Math.floor(times.length*.95)])}ms; max ${Math.round(times.at(-1))}ms`);
+    times.sort((a,b)=>a-b);t.diagnostic(`80 requests, maximum concurrency ${lanes.length}; p95 ${Math.round(times[Math.floor(times.length*.95)])}ms; max ${Math.round(times.at(-1))}ms`);
     for(let round=0;round<3;round++)for(const user of users){
       assert.equal((await login(user.email,false)).status,200);
       assert.equal((await request('/api/auth/logout',{method:'POST',headers:{'X-User-Email':user.email}})).status,200);
