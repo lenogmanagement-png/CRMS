@@ -122,9 +122,9 @@ const sectionBuilders={
  sourcingQuotation:sourcingSection
 };
 function buildMulti(input,loaders){
- const p=period(input),selectedSections=sectionSelection(input.sections),sections={},asOf=new Date().toISOString().slice(0,10);
+ const p=period(input),selectedSections=sectionSelection(input.sections),sections={},sources={},asOf=new Date().toISOString().slice(0,10);
  for(const key of selectedSections){
-  try{const source=key==='sourcingQuotation'&&p.entity!=='all'?{}:loaders[key]();sections[key]=sectionBuilders[key](source,p,asOf);}
+  try{const source=key==='sourcingQuotation'&&p.entity!=='all'?{}:loaders[key]();sources[key]=source;sections[key]=sectionBuilders[key](source,p,asOf);}
   catch(error){sections[key]={source:key,sourceLabel:sectionLabels[key],period:p,unavailable:true,empty:true,recordCount:0,message:sectionLabels[key]+' is currently unavailable. Refresh the draft or generate again when its source is available.',notes:[],kpiCards:[],tables:[],charts:[]};}
  }
  for(const s of Object.values(sections))if(s.empty&&!s.message)s.message=`No ${s.sourceLabel} records were found for ${p.label} for ${p.entity==='all'?'All Entities':p.entity.toUpperCase()}.`;
@@ -141,6 +141,7 @@ function buildMulti(input,loaders){
  }
  const headlines={trading:['value','count','winrate'],tender:['total','submitted','winrate'],supplierPO:['total','fully','overdue'],customerPO:['total','totalMinor','review'],sourcingQuotation:['total','rate','overdue']};
  const executiveCards=selectedSections.flatMap(key=>sections[key].empty?[]:sections[key].kpiCards.filter(c=>headlines[key].includes(c.key)).map(c=>({...c,source:key,sourceLabel:sectionLabels[key]})));
- return {...tradingData,schemaVersion:4,source:'multi',title:`LENOG ${p.type==='monthly'?'Monthly':'Biweekly'} Management Report — ${p.label}`,period:p,selectedSections,sections,summary,highlights,executiveCards,empty:Object.values(sections).every(s=>s.empty)};
+ let executive=null;try{executive=require('./reports-executive-model')(p,sections,sources,{previous,selected});}catch(error){console.error('Executive summary could not be built:',error.message);}
+ return {...tradingData,schemaVersion:5,executive,source:'multi',title:`LENOG ${p.type==='monthly'?'Monthly':'Biweekly'} Management Report — ${p.label}`,period:p,selectedSections,sections,summary,highlights,executiveCards,empty:Object.values(sections).every(s=>s.empty)};
 }
 Object.assign(module.exports,{sectionLabels,sectionSelection,buildMulti});

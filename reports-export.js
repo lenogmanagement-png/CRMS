@@ -47,10 +47,21 @@ module.exports=async function exportReport(r,format,res,options={}){
 };
 module.exports.tables=tables;
 
+// CEO/CCO answers, follow-ups, new customers and per-person workload.
+function executiveRows(e){
+ if(!e)return [];const rows=[[],['Executive answers'],['Question','Verdict','Answer','Detail']];
+ for(const [key,q]of [['sales','Is sales improving?'],['newCustomers','Are we winning new customers?'],['workload','Do we have enough people for the workload?']])if(e[key])rows.push([q,e[key].label,e[key].headline,e[key].detail]);
+ if(e.tender)rows.push(['Tenders','',e.tender.text,'']);
+ if(e.sales)rows.push([],['Sales trend'],['Period','Sales (RM)'],...e.sales.spark.map(t=>[t.label,t.value]),['6-period average (before this period)',e.sales.average]);
+ if(e.newCustomers)rows.push([],['New customers (first-ever win)'],['Customer','Company','First won','Sales (RM)','Won quotes'],...e.newCustomers.customers.map(c=>[c.name,c.entities,c.firstWon,c.value,c.count]),[],['First-time quote requests'],['Customer','RFx'],...e.newCustomers.rfxCustomers.map(c=>[c.name,c.count]));
+ if(e.workload)rows.push([],['Workload by person'],['Person','RFx','Share %','Submitted','Past due','Last period RFx','Last period past due','Flags'],...e.workload.persons.map(p=>[p.name,p.total,p.share,p.submitted,p.overdue,p.previousTotal,p.previousOverdue,p.flags.join('; ')]));
+ rows.push([],['Decisions and follow-ups'],...e.followUps.map(f=>['Follow-up',f]),[],['Definitions'],...e.notes.map(n=>['Note',n]));
+ return rows;
+}
 function multiTables(r){
  const s=r.snapshot;
  return [['Report Summary',[
-  [s.title||'LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Sections',s.selectedSections.map(key=>s.sections[key].sourceLabel).join(', ')],['Report Type',s.period.type],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||r.createdBy||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary],...(s.highlights||[]).map(h=>['Executive Highlight',h]),[],['Analytics Section','Executive KPI','Value'],...(s.executiveCards||[]).map(c=>[c.sourceLabel,c.label,c.value])]],
+  [s.title||'LENOG Commercial Performance Report'],['Report ID',r.id||'Unsaved preview'],['Sections',s.selectedSections.map(key=>s.sections[key].sourceLabel).join(', ')],['Report Type',s.period.type],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],['Status',r.status],['Created by',r.createdByName||r.createdBy||''],['Generated date',r.createdAt],['Finalized by',r.finalizedBy||''],['Finalized date',r.finalizedAt||''],['Last synced',r.syncedAt],['Executive Summary',s.summary],...(s.highlights||[]).map(h=>['Executive Highlight',h]),[],['Analytics Section','Executive KPI','Value'],...(s.executiveCards||[]).map(c=>[c.sourceLabel,c.label,c.value]),...executiveRows(s.executive)]],
   ...s.selectedSections.map(key=>{const data=s.sections[key];return [data.sourceLabel,[
    [data.sourceLabel],['Reporting Period',s.period.label],['Entity',entity(s.period.entity)],...(data.asOf?[[data.asOfTimezone?'Status assessed as of (Malaysia)':'Status assessed as of (UTC)',data.asOf]]:[]),...(data.empty?[[data.message]]:[]),[],['KPI','Value'],...(data.empty?[]:data.kpiCards.map(c=>[c.label,c.value])),
    ...(data.empty?[]:data.tables).flatMap(t=>[[],[t.title],...(t.title==='Period Comparison'?[['Current Period',s.period.label],['Previous Period',data.previousPeriod.label]]:[]),t.headers,...t.rows]),

@@ -2,6 +2,8 @@
 const PDF=require('pdfkit'),fs=require('node:fs'),path=require('node:path'),p=require('./public/reports-presentation');
 const C=p.colors,M=36,G=12,logo=path.join(__dirname,'public/lenog-logo.png');
 module.exports=async function executivePDF(report,res,options={}){
+ // Reports generated with executive answers use the CEO/CCO layout; older saved snapshots keep this layout.
+ if(report.snapshot.executive)return require('./reports-ceo-pdf')(report,res,options);
  const snapshot=report.snapshot,keys=snapshot.selectedSections,available=keys.filter(k=>!snapshot.sections[k].empty),empty=keys.filter(k=>snapshot.sections[k].empty),ins=p.insights(snapshot);
  const doc=new PDF({autoFirstPage:false,size:'A4',margins:{top:M,right:M,bottom:M,left:M},bufferPages:true,info:{Title:'LENOG '+(snapshot.period.type==='monthly'?'Monthly':'Biweekly')+' Management Report — '+snapshot.period.label,Author:'LENOG Group'}}),chunks=[],audit=[];
  const done=new Promise((resolve,reject)=>{doc.on('data',c=>chunks.push(c));doc.on('end',resolve);doc.on('error',reject);});
