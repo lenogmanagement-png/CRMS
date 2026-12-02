@@ -1,6 +1,6 @@
 {
   "checks": [
     { "name": "Deployment check", "cmd": "npm run build" },
-    { "name": "Test suite", "cmd": "npm test", "optional": true }
+    { "name": "Test suite", "cmd": "npm test" }
   ]
 }
