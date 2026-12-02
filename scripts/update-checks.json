@@ -1,4 +1,5 @@
 {
+  "localOnlyFiles": ["crm.db", "crm.db-shm", "crm.db-wal"],
   "checks": [
     { "name": "Deployment check", "cmd": "npm run build" },
     { "name": "Test suite", "cmd": "npm test" }
