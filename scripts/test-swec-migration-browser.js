@@ -20,6 +20,7 @@ const source=require('../swec-reference/records.json');
     await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('[data-v="swec-code"]').click();
     await page.waitForFunction(()=>document.getElementById('swec-migration-cards').children.length>0,null,{timeout:20000});
     assert.match(await page.locator('#swec-migration-intro').textContent(),/nothing has been saved/);
+    assert.match(await page.locator('#swec-migration-lists').textContent(),/Not Active \(22\)/);
     assert.ok(await page.locator('#swec-migration-apply').isDisabled());
     if(process.env.SHOT)await page.locator('#swec-migration').screenshot({path:process.env.SHOT});
     await page.locator('#swec-migration-approve').check();await page.locator('#swec-migration-apply').click();

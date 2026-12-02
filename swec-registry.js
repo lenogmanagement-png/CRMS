@@ -81,7 +81,8 @@ async function parseWorkbook(input=WORKBOOK){
 }
 
 // ---------- Migration plan (pure, no writes) ----------
-const LEGACY_FIELDS_DROP=['entity'];
+// Agreed remarks so the original 228 entries can be tracked in the new records.
+const REMARKS={active:'Active SWEC – on LSB tab',notActive:'Not Active – not on LSB tab',added:'New – from LSB tab'};
 function buildPlan(parsed,legacy){
   const masters=new Map(),moos=new Map();
   for(const r of parsed.plms){
@@ -103,18 +104,19 @@ function buildPlan(parsed,legacy){
   const outcomes=[];
   for(const rec of legacy){
     const entity=rec.entity||'lsb',code=normCode(rec.supplierCode),{entity:_drop,...doc}=rec;
+    const migratedFrom={legacyId:rec.id,moo:rec.moo||'',applicationStatus:rec.applicationStatus||'',entity:rec.entity};
     const base={legacyId:rec.id,code,service:rec.service||'',originalMoo:rec.moo||'',entity:entity.toUpperCase(),entityAssumed:!rec.entity,originalStatus:rec.applicationStatus||''};
     if(!code){
-      add({id:rec.id,entity,code:null,moo:'',mooKey:'',status:'not_active',source:'crm',legacyId:rec.id,data:{...doc,migratedFrom:{legacyId:rec.id,moo:rec.moo||'',applicationStatus:rec.applicationStatus||'',entity:rec.entity}}});
-      outcomes.push({...base,outcome:'needs_review',newMoo:'',newStatus:'Not Active',note:'No SWEC code – kept on the Needs Review list'});continue;
+      add({id:rec.id,entity,code:null,moo:'',mooKey:'',status:'not_active',source:'crm',legacyId:rec.id,data:{...doc,migrationRemark:REMARKS.notActive,migratedFrom}});
+      outcomes.push({...base,outcome:'not_active',newMoo:'',newStatus:'Not Active',remark:REMARKS.notActive,note:'Not on the '+entity.toUpperCase()+' tab – no SWEC code in the CRM'});continue;
     }
     const candidates=byEntityCode.get(entity+'|'+code)||[];
     const target=candidates.find(r=>r.mooKey===mooKey(rec.moo)&&!r.legacyId)||(candidates.length===1&&!candidates[0].legacyId?candidates[0]:null);
     if(target){
       const corrected=target.mooKey!==mooKey(rec.moo);
       target.id=rec.id;target.legacyId=rec.id;target.source='workbook+crm';
-      target.data={...doc,migratedFrom:{legacyId:rec.id,moo:rec.moo||'',applicationStatus:rec.applicationStatus||'',entity:rec.entity}};
-      outcomes.push({...base,outcome:corrected?'moo_corrected':'matched',newMoo:target.moo,newStatus:'Active',note:corrected?'MOO corrected from '+(rec.moo||'blank')+' to '+target.moo+' (workbook)':'Matched '+target.sourceRow});
+      target.data={...doc,migrationRemark:REMARKS.active,migratedFrom};
+      outcomes.push({...base,outcome:corrected?'moo_corrected':'matched',newMoo:target.moo,newStatus:'Active',remark:REMARKS.active,note:corrected?'MOO corrected from '+(rec.moo||'blank')+' to '+target.moo+' (workbook)':'Matched '+target.sourceRow});
       continue;
     }
     const plmsMoos=[...moos.values()].filter(m=>m.code===code);
@@ -124,10 +126,12 @@ function buildPlan(parsed,legacy){
       blockers.push({legacyId:rec.id,code,message:'Another entry already uses '+entity.toUpperCase()+' + '+code+' + '+(rec.moo||'blank MOO')+'.'});
       outcomes.push({...base,outcome:'blocked',newMoo:'',newStatus:'',note:'Duplicate key – must be resolved before loading'});continue;
     }
-    add({id:rec.id,entity,code,moo:moo?moo.moo:(rec.moo||''),mooKey:mooKey(rec.moo),status:'not_active',source:'crm',legacyId:rec.id,data:{...doc,migratedFrom:{legacyId:rec.id,moo:rec.moo||'',applicationStatus:rec.applicationStatus||'',entity:rec.entity}}});
-    outcomes.push({...base,outcome:'not_active',newMoo:moo?moo.moo:(rec.moo||''),newStatus:'Not Active',note:'Not on the '+entity.toUpperCase()+' tab – no application made yet'+(plmsMoos.length?'':' (code not in PLMS list)')});
+    add({id:rec.id,entity,code,moo:moo?moo.moo:(rec.moo||''),mooKey:mooKey(rec.moo),status:'not_active',source:'crm',legacyId:rec.id,data:{...doc,migrationRemark:REMARKS.notActive,migratedFrom}});
+    outcomes.push({...base,outcome:'not_active',newMoo:moo?moo.moo:(rec.moo||''),newStatus:'Not Active',remark:REMARKS.notActive,note:'Not on the '+entity.toUpperCase()+' tab – no application made yet'+(plmsMoos.length?'':' (code not in PLMS list)')});
   }
-  const added=registrations.filter(r=>r.source==='workbook'&&r.entity==='lsb'&&legacy.length).map(r=>({entity:'LSB',code:r.code,moo:r.moo,sourceRow:r.sourceRow}));
+  const newLsb=registrations.filter(r=>r.source==='workbook'&&r.entity==='lsb'&&legacy.length);
+  for(const r of newLsb)r.data={...r.data,migrationRemark:REMARKS.added};
+  const added=newLsb.map(r=>({entity:'LSB',code:r.code,moo:r.moo,sourceRow:r.sourceRow,remark:REMARKS.added}));
   // Coverage from active registrations (what the workbook's All Entities tab shows).
   const held=new Map();
   for(const r of registrations)if(r.status==='active'){const k=r.code+'|'+r.mooKey;held.set(k,[...(held.get(k)||[]),r.entity]);}
@@ -136,7 +140,7 @@ function buildPlan(parsed,legacy){
   for(const [entity,label]of ENTITIES){
     const regs=registrations.filter(r=>r.entity===entity);
     perEntity[entity]={label,licenceExpiry:parsed.entities[entity].expiry,workbookRows:parsed.entities[entity].rows.length,skipped:skipped.filter(s=>s.entity===label).length,
-      active:regs.filter(r=>r.status==='active').length,notActive:regs.filter(r=>r.status==='not_active'&&r.code).length,needsReview:regs.filter(r=>!r.code).length,total:regs.length};
+      active:regs.filter(r=>r.status==='active').length,notActive:regs.filter(r=>r.status==='not_active').length,noCode:regs.filter(r=>!r.code).length,total:regs.length};
   }
   const count=(list,fn)=>list.reduce((m,x)=>(m[fn(x)]=(m[fn(x)]||0)+1,m),{});
   const summary={
@@ -144,7 +148,7 @@ function buildPlan(parsed,legacy){
     plms:{codes:masters.size,rows:moos.size,products:[...masters.values()].filter(m=>m.kind==='P').length,services:[...masters.values()].filter(m=>m.kind==='S').length,byMoo:count(parsed.plms,r=>r.moo),categories:new Set(parsed.plms.map(r=>r.cat1)).size,errors:parsed.errors.length},
     perEntity,
     coverage:{combinationsHeld:held.size,heldBy3:[...held.values()].filter(l=>l.length===3).length,heldBy2:[...held.values()].filter(l=>l.length===2).length,heldBy1:[...held.values()].filter(l=>l.length===1).length,exclusive,notHeld:moos.size-held.size},
-    legacy:{total:legacy.length,entityAssumed:legacy.filter(r=>!r.entity).length,...Object.fromEntries(['matched','moo_corrected','not_active','needs_review','blocked'].map(k=>[k,outcomes.filter(o=>o.outcome===k).length]))},
+    legacy:{total:legacy.length,entityAssumed:legacy.filter(r=>!r.entity).length,...Object.fromEntries(['matched','moo_corrected','not_active','blocked'].map(k=>[k,outcomes.filter(o=>o.outcome===k).length]))},
     registrations:registrations.length,addedFromWorkbook:added.length,skipped:skipped.length,blockers:blockers.length
   };
   const plan={summary,masters:[...masters.values()],moos:[...moos.values()],licences:ENTITIES.map(([e])=>({entity:e,expiry:parsed.entities[e].expiry})),registrations,outcomes,added,skipped,blockers,plmsErrors:parsed.errors};
@@ -200,7 +204,7 @@ function readRegistry(db){
       applicationStatus:STATUS_LABELS[r.status],registrationStatus:r.status,
       validUntil:data.validUntil||(r.status==='active'?licences[r.entity]||'':''),
       licenceExpiry:licences[r.entity]||'',category:master?.category1||'',inPlms:!!(r.code&&db.prepare('SELECT 1 FROM swec_moo WHERE code=? AND moo_key=?').get(r.code,r.moo_key)),
-      needsReview:!r.code,version:data.version||1};
+      version:data.version||1};
   });
 }
 function findRegistryConflict(db,id,input){
@@ -220,4 +224,4 @@ function saveRegistry(db,record){
     .run(record.id,entity,record.supplierCode||null,mooKey(record.moo),data.moo,status,JSON.stringify(data));
 }
 
-module.exports={WORKBOOK,ENTITIES,STATUS_LABELS,normCode,mooKey,regKey,statusFromText,parseWorkbook,buildPlan,install,state,apply,setSource,readRegistry,findRegistryConflict,saveRegistry};
+module.exports={REMARKS,WORKBOOK,ENTITIES,STATUS_LABELS,normCode,mooKey,regKey,statusFromText,parseWorkbook,buildPlan,install,state,apply,setSource,readRegistry,findRegistryConflict,saveRegistry};

@@ -19,10 +19,14 @@ test('migration plan merges the CRM list into LSB with the agreed rules',async()
   const legacy=source.records.map(r=>({...r,entity:null}));
   const plan=registry.buildPlan(await parsed(),legacy),s=plan.summary;
   assert.deepEqual([s.perEntity.lsb.active,s.perEntity.lsk.active,s.perEntity.sp.active],[207,147,97]);
-  assert.deepEqual([s.perEntity.lsb.notActive,s.perEntity.lsb.needsReview],[17,5]);
+  assert.deepEqual([s.perEntity.lsb.notActive,s.perEntity.lsb.noCode],[22,5]);
   assert.deepEqual([s.coverage.heldBy3,s.coverage.heldBy2,s.coverage.heldBy1],[60,95,81]);
   assert.deepEqual(s.coverage.exclusive,{lsb:54,lsk:3,sp:24});
-  assert.equal(s.legacy.matched+s.legacy.moo_corrected+s.legacy.not_active+s.legacy.needs_review,228);
+  assert.equal(s.legacy.matched+s.legacy.moo_corrected+s.legacy.not_active,228);
+  assert.deepEqual([s.legacy.matched+s.legacy.moo_corrected,s.legacy.not_active],[206,22]);
+  const remarks=plan.registrations.filter(r=>r.legacyId).reduce((m,r)=>(m[r.data.migrationRemark]=(m[r.data.migrationRemark]||0)+1,m),{});
+  assert.deepEqual(remarks,{[registry.REMARKS.active]:206,[registry.REMARKS.notActive]:22});
+  assert.equal(plan.registrations.find(r=>r.code==='24241400S'&&r.entity==='lsb').data.migrationRemark,registry.REMARKS.added);
   const corrected=plan.outcomes.find(o=>o.code==='21121100P');
   assert.equal(corrected.outcome,'moo_corrected');assert.equal(corrected.newMoo,'Dealer');
   assert.deepEqual(plan.skipped.map(x=>x.code).sort(),['24151200P','24151600P','24152400P']);
@@ -65,7 +69,8 @@ test('review, load, idempotent reload, compatibility API and rollback',{timeout:
   assert.deepEqual(m.summarize(by('lsb'),'2026-12-01').map(s=>s.count),[207,0,0,0,22]);
   assert.ok(by('lsk').every(r=>r.validUntil==='2027-03-31'&&r.applicationStatus==='Active'));
   const fixed=records.find(r=>r.supplierCode==='21121100P');assert.equal(fixed.moo,'Dealer');assert.equal(fixed.manufacturer,source.records.find(r=>r.id===fixed.id).manufacturer);
-  assert.equal(records.filter(r=>r.needsReview).length,5);
+  assert.equal(by('lsb').filter(r=>r.applicationStatus==='Not Active').length,22);
+  assert.equal(by('lsb').filter(r=>r.migrationRemark===registry.REMARKS.notActive).length,22);
 
   // Same Code + MOO is allowed for another company; an exact duplicate is not.
   const lsbOnly=by('lsb').find(r=>r.applicationStatus==='Active'&&!records.some(x=>x.entity!=='lsb'&&x.supplierCode===r.supplierCode));

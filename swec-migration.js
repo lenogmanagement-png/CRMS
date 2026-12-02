@@ -4,7 +4,7 @@ const ExcelJS=require('exceljs');
 const fs=require('node:fs');
 const registry=require('./swec-registry');
 
-const OUTCOME_LABELS={matched:'Matched – Active',moo_corrected:'Matched – MOO corrected',not_active:'Not Active',needs_review:'Needs review (no SWEC code)',blocked:'Blocked'};
+const OUTCOME_LABELS={matched:'Matched – Active',moo_corrected:'Matched – MOO corrected',not_active:'Not Active',blocked:'Blocked'};
 
 async function reportWorkbook(plan,state){
   const wb=new ExcelJS.Workbook(),s=plan.summary;
@@ -18,7 +18,7 @@ async function reportWorkbook(plan,state){
   row('Skipped from company tab',x=>x.skipped);
   row('Active registrations',x=>x.active);
   row('Not Active (no application yet)',x=>x.notActive);
-  row('Needs review (no SWEC code)',x=>x.needsReview);
+  row('  of which without a SWEC code',x=>x.noCode);
   row('Exclusive (held only by this company)',x=>s.coverage.exclusive[Object.keys(e).find(k=>e[k]===x)]);
   sum.addRow(['Held by all 3 companies','','','',s.coverage.heldBy3]);
   sum.addRow(['Held by 2 companies','','','',s.coverage.heldBy2]);
@@ -29,10 +29,10 @@ async function reportWorkbook(plan,state){
   sum.addRow(['New from workbook (not yet in CRM)',s.addedFromWorkbook]);
   sum.addRow(['Status',state.applied_at?'Loaded '+state.applied_at+' by '+state.applied_by:'Review only – nothing saved yet']);
   head(sum);
-  const crm=wb.addWorksheet('CRM entries');crm.columns=[['CRM ID',12],['SWEC Code',14],['Service',44],['Entity',8],['Old MOO',16],['New MOO',16],['Old Application Status',20],['New Status',14],['Outcome',28],['Note',60]].map(([header,width])=>({header,width}));
-  for(const o of plan.outcomes)crm.addRow([o.legacyId,o.code,o.service,o.entity,o.originalMoo,o.newMoo,o.originalStatus,o.newStatus,OUTCOME_LABELS[o.outcome],o.note]);head(crm);
-  const add=wb.addWorksheet('New from workbook');add.columns=[['Entity',8],['SWEC Code',14],['MOO',18],['Workbook row',16]].map(([header,width])=>({header,width}));
-  for(const a of plan.added)add.addRow([a.entity,a.code,a.moo,a.sourceRow]);head(add);
+  const crm=wb.addWorksheet('CRM entries');crm.columns=[['CRM ID',12],['SWEC Code',14],['Service',44],['Entity',8],['Old MOO',16],['New MOO',16],['Old Application Status',20],['New Status',14],['Outcome',28],['Remark',30],['Note',60]].map(([header,width])=>({header,width}));
+  for(const o of plan.outcomes)crm.addRow([o.legacyId,o.code,o.service,o.entity,o.originalMoo,o.newMoo,o.originalStatus,o.newStatus,OUTCOME_LABELS[o.outcome],o.remark||'',o.note]);head(crm);
+  const add=wb.addWorksheet('New from workbook');add.columns=[['Entity',8],['SWEC Code',14],['MOO',18],['Workbook row',16],['Remark',24]].map(([header,width])=>({header,width}));
+  for(const a of plan.added)add.addRow([a.entity,a.code,a.moo,a.sourceRow,a.remark]);head(add);
   const sk=wb.addWorksheet('Skipped');sk.columns=[['Entity',8],['Tab row',10],['SWEC Code',14],['MOO',16],['Reason',50]].map(([header,width])=>({header,width}));
   for(const x of plan.skipped)sk.addRow([x.entity,x.row,x.code,x.moo,x.reason]);head(sk);
   if(plan.blockers.length){const b=wb.addWorksheet('Blocked');b.columns=[{header:'CRM ID',width:12},{header:'SWEC Code',width:14},{header:'Message',width:70}];for(const x of plan.blockers)b.addRow([x.legacyId,x.code,x.message]);head(b);}

@@ -1010,8 +1010,10 @@ The data is stored in `swec_master` (Code), `swec_moo` (Code + MOO),
 
 Agreed merge rules for the existing 228 CRM entries (all LSB): entries on the LSB
 tab become Active and keep their CRM details; the workbook's MOO wins (21121100P is
-Dealer); entries not on the LSB tab become Not Active; entries without a code stay
-as Needs Review; LSB tab rows without a MOO are skipped and listed.
+Dealer); the other 22 (including the 5 without a code) become Not Active; LSB tab
+rows without a MOO are skipped and listed. Each migrated entry gets a Migration
+Remark: "Active SWEC – on LSB tab" (206), "Not Active – not on LSB tab" (22), or
+"New – from LSB tab" (24241400S). Existing remarks are kept.
 
 Editors see **SWEC Masterlist migration – review** on the SWEC Code page
 (`GET /api/swec-code/migration`, Excel at `/migration/report.xlsx`). Nothing is

@@ -13,14 +13,13 @@
       :'Source: <strong>'+esc(s.workbook)+'</strong>. This is a review only – nothing has been saved. Check the figures, download the Excel report if needed, then approve loading.';
     const card=(label,value,note)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><small>'+esc(note||'')+'</small></div>';
     el('cards').innerHTML=card('PLMS unique SWEC codes',s.plms.codes.toLocaleString(),s.plms.categories+' categories')+card('PLMS SWEC rows (Code + MOO)',s.plms.rows.toLocaleString(),Object.keys(s.plms.byMoo).length+' MOO types')
-      +['lsb','lsk','sp'].map(k=>card(e[k].label+' Active SWEC',e[k].active,'Licence expiry '+date(e[k].licenceExpiry)+(e[k].notActive?' · '+e[k].notActive+' Not Active':'')+(e[k].needsReview?' · '+e[k].needsReview+' need review':''))).join('')
+      +['lsb','lsk','sp'].map(k=>card(e[k].label+' Active SWEC',e[k].active,'Licence expiry '+date(e[k].licenceExpiry)+(e[k].notActive?' · '+e[k].notActive+' Not Active':''))).join('')
       +card('Held by all 3 / 2 / 1',s.coverage.heldBy3+' / '+s.coverage.heldBy2+' / '+s.coverage.heldBy1,'Exclusive: LSB '+s.coverage.exclusive.lsb+' · LSK '+s.coverage.exclusive.lsk+' · SP '+s.coverage.exclusive.sp);
     const pick=k=>r.outcomes.filter(o=>o.outcome===k);
     const sections=[
-      ['Existing CRM entries matched to the LSB tab ('+(s.legacy.matched+s.legacy.moo_corrected)+' of '+s.legacy.total+')',['SWEC Code','Service','MOO','New Status','Note'],[...pick('moo_corrected'),...pick('matched')].map(o=>[o.code,o.service,o.newMoo,o.newStatus,o.note])],
-      ['CRM entries set to Not Active ('+s.legacy.not_active+')',['SWEC Code','Service','Old Application Status','Note'],pick('not_active').map(o=>[o.code,o.service,o.originalStatus||'—',o.note])],
-      ['Needs review – no SWEC code ('+s.legacy.needs_review+')',['CRM ID','Service','Note'],pick('needs_review').map(o=>[o.legacyId,o.service,o.note])],
-      ['New from the workbook, not yet in the CRM ('+r.added.length+')',['Entity','SWEC Code','MOO','Workbook row'],r.added.map(a=>[a.entity,a.code,a.moo,a.sourceRow])],
+      ['Existing CRM entries matched to the LSB tab ('+(s.legacy.matched+s.legacy.moo_corrected)+' of '+s.legacy.total+')',['SWEC Code','Service','MOO','New Status','Remark','Note'],[...pick('moo_corrected'),...pick('matched')].map(o=>[o.code,o.service,o.newMoo,o.newStatus,o.remark,o.note])],
+      ['CRM entries set to Not Active ('+s.legacy.not_active+')',['SWEC Code','Service','Old Application Status','Remark','Note'],pick('not_active').map(o=>[o.code||'(no code)',o.service,o.originalStatus||'—',o.remark,o.note])],
+      ['New from the workbook, not yet in the CRM ('+r.added.length+')',['Entity','SWEC Code','MOO','Workbook row','Remark'],r.added.map(a=>[a.entity,a.code,a.moo,a.sourceRow,a.remark])],
       ['Skipped from the company tabs ('+r.skipped.length+')',['Entity','Tab row','SWEC Code','Reason'],r.skipped.map(x=>[x.entity,x.row,x.code,x.reason])]
     ];
     if(r.blockers.length)sections.unshift(['Blocked – must be fixed before loading ('+r.blockers.length+')',['CRM ID','SWEC Code','Message'],r.blockers.map(b=>[b.legacyId,b.code,b.message])]);

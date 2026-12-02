@@ -4,7 +4,7 @@
   let records=[],asOf=m.today(),page=0,generation=0,editing=null,busy=false;const expanded=new Set();
   const date=v=>m.day(v)===null?'—':v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4);
   const canEdit=()=>!!window.lenogCanEdit?.('swec_code');
-  const details=[['category','Category (Level 1)'],['licenceExpiry','Company Licence Expiry'],['latestRenewalDate','Latest Renewal Date'],['number','No.'],['manufacturer','Manufacturer / Supplier Name'],['manufacturerRemarks','Manufacturer / Supplier Remarks'],['additionalRequirements','Renew / New Application — If Any'],['detailsNeeded','Details Needed'],['appliedDate','Application Applied (Date)'],['applicationRemarks','Application Remarks'],['additionalNotes','Additional Notes'],['sourceAction','Original Workbook Action'],['sourceRow','Source Row']];
+  const details=[['migrationRemark','Migration Remark'],['category','Category (Level 1)'],['licenceExpiry','Company Licence Expiry'],['latestRenewalDate','Latest Renewal Date'],['number','No.'],['manufacturer','Manufacturer / Supplier Name'],['manufacturerRemarks','Manufacturer / Supplier Remarks'],['additionalRequirements','Renew / New Application — If Any'],['detailsNeeded','Details Needed'],['appliedDate','Application Applied (Date)'],['applicationRemarks','Application Remarks'],['additionalNotes','Additional Notes'],['sourceAction','Original Workbook Action'],['sourceRow','Source Row']];
   function render(){
     asOf=m.today();el('create').hidden=!canEdit();
     const entity=el('entity').value,entityRecords=records.filter(r=>!entity||r.entity===entity);
