@@ -6,6 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 const { configuration, safeError } = require('../persistence-config');
+const { decodeSnapshot } = require('../snapshot-validation');
 const excluded = new Set(['node_modules', '.git', '.local', '.config', '.cache', '.agents']);
 const quote = value => '"' + value.replaceAll('"', '""') + '"';
 const emit = value => console.log(JSON.stringify(value));
@@ -73,7 +74,7 @@ function walk(root) {
         try {
           folder = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-audit-image-'));
           const file = path.join(folder, 'snapshot.db');
-          fs.writeFileSync(file, row.data, { mode: 0o600, flag: 'wx' });
+          fs.writeFileSync(file, decodeSnapshot(row.data), { mode: 0o600, flag: 'wx' });
           db = new Database(file, { readonly: true, fileMustExist: true }); Object.assign(metadata, inspect(db));
         }
         catch (error) { metadata.error = safeError(error); }
