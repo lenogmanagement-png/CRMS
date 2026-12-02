@@ -20,8 +20,8 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
   const source = process.env.LENOG_MIGRATION_REHEARSAL_SOURCE;
   if (!source) return t.skip('Set LENOG_MIGRATION_REHEARSAL_SOURCE to a verified frozen SQLite backup');
   const bytes = fs.readFileSync(source), checksum = digest(bytes), baseline = validateSnapshot(bytes);
-  assert.equal(baseline.tables.filter(x => !x.name.startsWith('sqlite_')).length, 35 + baseline.tables.filter((T) => T.name === 'crm_historical_archive').length);
-  // Exactly the 35 application tables, plus only the optional read-only historical archive.
+  assert.equal(baseline.tables.filter(x => !x.name.startsWith('sqlite_')).length, APP_TABLES.filter(n => n !== 'crm_historical_archive').length + baseline.tables.filter((T) => T.name === 'crm_historical_archive').length);
+  // Exactly the application tables in crm.db, plus only the optional read-only historical archive.
   assert.deepEqual(baseline.tables.map((T) => T.name).filter(n => !n.startsWith('sqlite_') && !APP_TABLES.includes(n)).filter(n => n !== 'crm_historical_archive'), []);
   assert.ok(APP_TABLES.every(n => baseline.tables.some((T) => T.name === n)), 'every application table present');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-durability-'));
@@ -41,7 +41,7 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
   const planned=await migrateSnapshot({source,output:path.join(dir,'offline-plan.json'),connectionString:'must-not-be-used'});assert.equal(planned.status,'PLANNED');assert.equal(planned.destinationVerified,false);
   const sourceCopy=path.join(dir,'source-readonly.sqlite');fs.writeFileSync(sourceCopy,bytes,{mode:0o600});
   const original=new Database(sourceCopy,{readonly:true,fileMustExist:true});
-  const email=original.prepare('SELECT email FROM app_users WHERE active=1 ORDER BY email LIMIT 1').get().email;
+  const email=original.prepare('SELECT email,perms FROM app_users WHERE active=1 ORDER BY email').all().find(u=>JSON.parse(u.perms).tenders?.edit).email; // needs Tender edit access for the CRUD below
   const originalTenders=original.prepare('SELECT * FROM tenders ORDER BY id').all();
   const originalActivity=original.prepare('SELECT * FROM activity_log ORDER BY id').all();original.close();
   let number=0;

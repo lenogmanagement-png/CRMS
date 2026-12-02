@@ -14,6 +14,11 @@
 // "baselineErrors" lets a check that already fails on GitHub keep passing as
 // long as the number of TypeScript errors does not go up.
 // "optional": true turns a failure into a warning instead of a blocker.
+//
+// "localOnlyFiles": ["crm.db", ...] lists tracked files the running app keeps
+// rewriting (a development database). The script marks them skip-worktree, so
+// their runtime changes never count as unsaved edits, are never committed or
+// pushed, and a pull can never overwrite or delete them (git refuses instead).
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -136,6 +141,17 @@ if (current !== target) {
 }
 console.log(`Branch: ${target}`);
 
+// 2a. Files the app rewrites while it runs stay local (see "localOnlyFiles").
+const localOnly = (config.localOnlyFiles || []).filter((file) => git("ls-files", "--error-unmatch", "--", file).ok);
+if (localOnly.length) {
+  const flags = git("ls-files", "-v", "--", ...localOnly).out.split("\n").filter(Boolean);
+  const unmarked = flags.filter((line) => line[0] !== "S").map((line) => line.slice(2));
+  if (unmarked.length && !git("update-index", "--skip-worktree", "--", ...unmarked).ok) {
+    stop(`could not mark ${unmarked.join(", ")} as local-only.`);
+  }
+  record("Local-only files", "pass", `${localOnly.join(", ")} kept as they are in Replit`);
+}
+
 // 2. Unsaved edits would be mixed into the pull, so refuse.
 const dirty = git("status", "--porcelain", "--untracked-files=no").out;
 if (dirty) {
@@ -166,6 +182,14 @@ const pulled = spawnSync("git", ["pull", "--no-rebase", "--no-edit", "origin", t
 if (pulled.status !== 0) {
   const conflicts = git("diff", "--name-only", "--diff-filter=U").out;
   if (existsSync(join(".git", "MERGE_HEAD"))) git("merge", "--abort");
+  const incoming = git("diff", "--name-only", "HEAD", `origin/${target}`).out.split("\n").filter(Boolean);
+  const blockedLocal = localOnly.filter((file) => incoming.includes(file));
+  if (blockedLocal.length) {
+    record("Pull from GitHub", "fail", "GitHub changed a local-only file");
+    stop(`GitHub has a new version of ${blockedLocal.join(", ")}, which this workspace keeps local. Nothing was changed here.`, [
+      "Your Replit copy is untouched. Ask Claude to undo that change on GitHub, then run this again.",
+    ]);
+  }
   record("Pull from GitHub", "fail", conflicts ? "merge conflict" : "pull failed");
   stop(
     conflicts ? "GitHub and Replit changed the same lines. The pull was undone, so the workspace is as it was." : "git pull failed (see the message above).",

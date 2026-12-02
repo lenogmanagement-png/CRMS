@@ -10,7 +10,7 @@
     const r=report,s=r.summary,e=s.perEntity,loaded=!!r.state.appliedAt;
     el('intro').innerHTML=loaded
       ?'<span class="swec-mig-done">Loaded on '+esc(date(r.state.appliedAt))+' by '+esc(r.state.appliedBy)+'.</span> The page below is showing '+(r.state.source==='registry'?'the new SWEC data (all 3 companies).':'the original SWEC list.')
-      :'Source: <strong>'+esc(s.workbook)+'</strong>. This is a review only – nothing has been saved. Check the figures, download the Excel report if needed, then approve loading.';
+      :'Source: <strong>'+esc(s.workbook)+'</strong>. This is a review only – nothing has been saved. '+(r.state.available===false?'<strong>Loading needs a database update first.</strong> The original SWEC list stays in use until then.':'Check the figures, download the Excel report if needed, then approve loading.');
     const card=(label,value,note)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><small>'+esc(note||'')+'</small></div>';
     el('cards').innerHTML=card('PLMS unique SWEC codes',s.plms.codes.toLocaleString(),s.plms.categories+' categories')+card('PLMS SWEC rows (Code + MOO)',s.plms.rows.toLocaleString(),Object.keys(s.plms.byMoo).length+' MOO types')
       +['lsb','lsk','sp'].map(k=>card(e[k].label+' Active SWEC',e[k].active,'Licence expiry '+date(e[k].licenceExpiry)+(e[k].notActive?' · '+e[k].notActive+' Not Active':''))).join('')
@@ -24,7 +24,7 @@
     ];
     if(r.blockers.length)sections.unshift(['Blocked – must be fixed before loading ('+r.blockers.length+')',['CRM ID','SWEC Code','Message'],r.blockers.map(b=>[b.legacyId,b.code,b.message])]);
     el('lists').innerHTML=sections.filter(x=>x[2].length).map(([title,head,rows])=>'<details><summary>'+esc(title)+'</summary>'+table(head,rows)+'</details>').join('');
-    el('approve-label').hidden=loaded;el('apply').hidden=loaded;el('apply').disabled=!el('approve').checked||!!r.blockers.length||busy;
+    el('approve-label').hidden=loaded;el('apply').hidden=loaded;el('apply').disabled=!el('approve').checked||!!r.blockers.length||busy||r.state.available===false;
     el('switch').hidden=!loaded;el('switch').textContent=r.state.source==='registry'?'Switch back to the original SWEC list':'Use the new SWEC data';
   }
   async function load(){

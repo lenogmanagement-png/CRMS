@@ -56,7 +56,8 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
     assert.equal((await request('/')).status,200);
     const ready=await(await request('/api/ready')).json();assert.equal(ready.ready,true);assert.equal(ready.database.healthy,true);
     const homepage=await request('/');
-    assert.equal(homepage.headers.get('cache-control'),'no-store');
+    assert.equal(homepage.headers.get('cache-control'),'no-cache');assert.ok(homepage.headers.get('etag'));
+    assert.equal((await request('/',{headers:{'If-None-Match':homepage.headers.get('etag')}})).status,304);
     const html=await homepage.text();
     const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/[^"?]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1]))];
     for(const asset of assets)assert.equal((await request(asset)).status,200,asset);

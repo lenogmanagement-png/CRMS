@@ -60,11 +60,61 @@ test('workspace homepage edits are served without restarting CRM', { timeout: 15
   fs.writeFileSync(homepage, '<html><body id="po-margin-reconciliation">Updated fixture</body></html>');
   const updated = await f.request('/');
   assert.equal(updated.status, 200);
-  assert.equal(updated.headers.get('cache-control'), 'no-store');
+  // Always revalidated, so edits show immediately; unchanged pages return 304.
+  assert.equal(updated.headers.get('cache-control'), 'no-cache');
   assert.match(await updated.text(), /id="po-margin-reconciliation"/);
   fs.unlinkSync(homepage);
   assert.equal((await f.request('/')).status, 503);
   assert.equal((await f.request('/api/health')).status, 200);
+});
+
+test('homepage and text API responses are compressed and revalidated, binary and small responses are not', { timeout: 15000 }, async t => {
+  const zlib = require('node:zlib');
+  const http = require('node:http');
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>{
+      if(req.url==='/api/big'){res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('ETag','"big-1"');return res.end(JSON.stringify({rows:Array.from({length:2000},(_, i)=>({id:i,name:'Row '+i}))}));}
+      if(req.url==='/api/small'){res.setHeader('Content-Type','application/json');return res.end('{"ok":true}');}
+      if(req.url==='/export.pdf'){res.setHeader('Content-Type','application/pdf');return res.end(Buffer.alloc(5000,1));}
+      res.end('ok');
+    };`,
+  });
+  const homepage = path.join(f.directory, 'public/index.html');
+  const html = '<html><body>' + 'LENOG compressed fixture '.repeat(400) + '</body></html>';
+  fs.writeFileSync(homepage, html);
+  await f.waitOutput('LENOG CRM ready');
+  const port = new URL((await f.request('/api/health')).url).port;
+  // Raw requests so the transfer encoding is visible (fetch decodes it).
+  const raw = (url, headers = {}) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: url, headers }, res => {
+      const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    }).on('error', reject);
+  });
+  const gz = await raw('/', { 'Accept-Encoding': 'gzip' });
+  assert.equal(gz.status, 200); assert.equal(gz.headers['content-encoding'], 'gzip'); assert.equal(gz.headers.vary, 'Accept-Encoding');
+  assert.equal(zlib.gunzipSync(gz.body).toString(), html); assert.ok(gz.body.length < html.length / 5);
+  const br = await raw('/', { 'Accept-Encoding': 'gzip, deflate, br' });
+  assert.equal(br.headers['content-encoding'], 'br'); assert.equal(zlib.brotliDecompressSync(br.body).toString(), html);
+  const plain = await raw('/', { 'Accept-Encoding': 'gzip;q=0, identity' });
+  assert.equal(plain.headers['content-encoding'], undefined); assert.equal(plain.body.toString(), html);
+  assert.equal((await raw('/')).body.toString(), html);
+  assert.ok(gz.headers.etag);
+  const revalidated = await raw('/', { 'If-None-Match': gz.headers.etag, 'Accept-Encoding': 'gzip' });
+  assert.equal(revalidated.status, 304); assert.equal(revalidated.body.length, 0);
+  fs.writeFileSync(homepage, html.replace('LENOG', 'Changed'));
+  const changed = await raw('/', { 'If-None-Match': gz.headers.etag });
+  assert.equal(changed.status, 200); assert.match(changed.body.toString(), /Changed compressed fixture/);
+
+  const api = await raw('/api/big', { 'Accept-Encoding': 'gzip' });
+  assert.equal(api.status, 200); assert.equal(api.headers['content-encoding'], 'gzip'); assert.equal(api.headers['content-length'], undefined);
+  assert.equal(api.headers.etag, 'W/"big-1"'); assert.match(api.headers.vary, /Accept-Encoding/);
+  assert.equal(JSON.parse(zlib.gunzipSync(api.body)).rows.length, 2000);
+  assert.equal((await (await f.request('/api/big')).json()).rows[1999].name, 'Row 1999');
+  const small = await raw('/api/small', { 'Accept-Encoding': 'gzip' });
+  assert.equal(small.headers['content-encoding'], undefined); assert.equal(small.body.toString(), '{"ok":true}');
+  const pdf = await raw('/export.pdf', { 'Accept-Encoding': 'gzip' });
+  assert.equal(pdf.headers['content-encoding'], undefined); assert.equal(pdf.body.length, 5000);
 });
 
 const slowServer = `

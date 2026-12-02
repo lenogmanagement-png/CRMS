@@ -36,13 +36,13 @@ test('production connection policy rejects override, development, missing pins a
   ]) assert.throws(() => assertProductionConnection(configuration({...verified,...change})), {code});
 });
 
-test('real production startup/restart preserves all 35 tables and users using only isolated PostgreSQL', {timeout:120000}, async t => {
+test('real production startup/restart preserves all application tables and users using only isolated PostgreSQL', {timeout:120000}, async t => {
   const source = process.env.LENOG_MIGRATION_REHEARSAL_SOURCE;
   if (!source) return t.skip('Set LENOG_MIGRATION_REHEARSAL_SOURCE to an approved frozen SQLite backup');
   const data = fs.readFileSync(source), sourceSHA256 = digest(data);
   const baseline = validateSnapshot(data);
-  assert.equal(baseline.tables.filter(t => !t.name.startsWith('sqlite_')).length, 35 + baseline.tables.filter((T) => T.name === 'crm_historical_archive').length);
-  // Exactly the 35 application tables, plus only the optional read-only historical archive.
+  assert.equal(baseline.tables.filter(t => !t.name.startsWith('sqlite_')).length, APP_TABLES.filter(n => n !== 'crm_historical_archive').length + baseline.tables.filter((T) => T.name === 'crm_historical_archive').length);
+  // Exactly the application tables in crm.db, plus only the optional read-only historical archive.
   assert.deepEqual(baseline.tables.map((T) => T.name).filter(n => !n.startsWith('sqlite_') && !APP_TABLES.includes(n)).filter(n => n !== 'crm_historical_archive'), []);
   assert.ok(APP_TABLES.every(n => baseline.tables.some((T) => T.name === n)), 'every application table present');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'crm-production-migration-'));
@@ -96,5 +96,5 @@ test('real production startup/restart preserves all 35 tables and users using on
   // Delete only the disposable test target; automatic recovery must stay disabled.
   await client.query('DELETE FROM public.crm_snapshot');
   const missing=await boot({CRM_RECOVERY_APPROVED_SHA256:sourceSHA256});await missing.wait(()=>missing.output().includes('CRM_SNAPSHOT_MISSING'));assert.equal((await missing.request('/api/ready')).status,503);await missing.stop();assert.equal((await client.query('SELECT count(*)::int AS n FROM public.crm_snapshot')).rows[0].n,0);
-  t.diagnostic(`Verified 35 application tables, all record fingerprints, user/permission rows and source SHA256 ${sourceSHA256}; no workspace database used by isolated app.`);
+  t.diagnostic(`Verified ${APP_TABLES.length} application tables, all record fingerprints, user/permission rows and source SHA256 ${sourceSHA256}; no workspace database used by isolated app.`);
 });
