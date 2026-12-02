@@ -41,3 +41,12 @@ test('WAL backups and post-write serialized images validate without changing the
   assert.throws(() => validateSnapshot(db.serialize()), { code: 'CRM_SNAPSHOT_FOREIGN_KEYS_INVALID' });
   assert.throws(() => validateSnapshot(Buffer.from('corrupt')), { code: 'CRM_SNAPSHOT_INVALID' });
 });
+
+test('decodeSnapshot passes raw SQLite images through and expands gzip snapshots', () => {
+  const zlib = require('node:zlib');
+  const { decodeSnapshot } = require('../snapshot-validation');
+  const raw = Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(4080, 7)]);
+  assert.equal(decodeSnapshot(raw), raw);
+  assert.deepEqual(decodeSnapshot(zlib.gzipSync(raw, { level: 1 })), raw);
+  assert.throws(() => decodeSnapshot(Buffer.from([0x1f, 0x8b, 1, 2, 3])), { code: 'CRM_SNAPSHOT_INVALID' });
+});

@@ -10,7 +10,7 @@ const { once } = require('node:events');
 const { spawn, spawnSync } = require('node:child_process');
 const { Client } = require('pg');
 const Database = require('better-sqlite3');
-const { digest, validateSnapshot } = require('../snapshot-validation');
+const { digest, decodeSnapshot, validateSnapshot } = require('../snapshot-validation');
 const { migrateSnapshot } = require('../scripts/migrate-snapshot');
 const root = path.resolve(__dirname, '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -63,7 +63,7 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
   }
   async function ready(app){await app.wait(async()=> (await app.request('/api/ready')).status===200);}
   async function mutate(app,method,route,body,status){const r=await app.request(route,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});assert.equal(r.status,status,await r.clone().text());return status===204?null:r.json();}
-  async function durableRow(id){const row=(await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0];const folder=fs.mkdtempSync(path.join(dir,'inspect-'));let db;try{const f=path.join(folder,'snapshot.db');fs.writeFileSync(f,row.data,{mode:0o600});db=new Database(f,{readonly:true,fileMustExist:true});return db.prepare('SELECT * FROM tenders WHERE id=?').get(id);}finally{db?.close();fs.rmSync(folder,{recursive:true,force:true});}}
+  async function durableRow(id){const row=(await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0];const folder=fs.mkdtempSync(path.join(dir,'inspect-'));let db;try{const f=path.join(folder,'snapshot.db');fs.writeFileSync(f,decodeSnapshot(row.data),{mode:0o600});db=new Database(f,{readonly:true,fileMustExist:true});return db.prepare('SELECT * FROM tenders WHERE id=?').get(id);}finally{db?.close();fs.rmSync(folder,{recursive:true,force:true});}}
   const make=n=>({bbRef:'DURABILITY-ONLY-'+n,eid:'lsb',itbName:'Isolated synthetic transaction '+n,notes:'created'});
   let first,second,third,a,b,c;
   await t.test('created records commit to PostgreSQL before success and survive abrupt application crash',async()=>{
@@ -110,10 +110,10 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
     assert.equal((await(await app.request('/api/tenders/'+a.id)).json()).notes,'durably updated');assert.equal((await app.request('/api/tenders/'+b.id)).status,404);assert.equal((await(await app.request('/api/tenders/'+c.id)).json()).notes,'after reconnect');await app.stop();
   });
   await t.test('all original business records, users, permissions and attachments remain unchanged',async()=>{
-    const row=(await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0];const manifest=validateSnapshot(row.data);
+    const row=(await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0];const manifest=validateSnapshot(decodeSnapshot(row.data));
     assert.equal(manifest.schemaSHA256,baseline.schemaSHA256);
     for(const table of baseline.tables.filter(t=>!['tenders','activity_log','sqlite_sequence'].includes(t.name)))assert.deepEqual(manifest.tables.find(x=>x.name===table.name),table);
-    const file=path.join(dir,'final-readonly.db');fs.writeFileSync(file,row.data,{mode:0o600});const db=new Database(file,{readonly:true,fileMustExist:true});try{
+    const file=path.join(dir,'final-readonly.db');fs.writeFileSync(file,decodeSnapshot(row.data),{mode:0o600});const db=new Database(file,{readonly:true,fileMustExist:true});try{
       for(const record of originalTenders)assert.deepEqual(db.prepare('SELECT * FROM tenders WHERE id=?').get(record.id),record);
       for(const record of originalActivity)assert.deepEqual(db.prepare('SELECT * FROM activity_log WHERE id=?').get(record.id),record);
       assert.ok(db.prepare('SELECT count(*) AS n FROM activity_log').get().n>originalActivity.length,'New transaction audit records must also persist');
@@ -134,7 +134,7 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
     }finally{await restricted.end();}
     const app=await boot('lenog_runtime');await ready(app);
     const row=await mutate(app,'POST','/api/tenders',make('least-privilege'),201);assert.equal((await durableRow(row.id)).bbRef,row.bbRef);await app.stop();
-    const manifest=validateSnapshot((await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0].data);
+    const manifest=validateSnapshot(decodeSnapshot((await client.query('SELECT data FROM public.crm_snapshot WHERE id=1')).rows[0].data));
     assert.deepEqual(manifest.tables.find(t=>t.name==='app_users'),baseline.tables.find(t=>t.name==='app_users'));
   });
   t.diagnostic('Exercised acknowledged CRUD, audit records, SIGKILL, fresh containers, writer-session loss, primary crash/restart, concurrent requests and single-writer handover with fsync/synchronous_commit on; source checksum verified in cleanup.');

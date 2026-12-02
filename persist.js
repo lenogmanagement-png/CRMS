@@ -6,9 +6,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { configuration, connectionStatus, safeError, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL } = require('./persistence-config');
-const { digest, inspectDatabase, validateSnapshot } = require('./snapshot-validation');
+const { digest, decodeSnapshot, inspectDatabase, validateSnapshot } = require('./snapshot-validation');
+const { promisify } = require('node:util');
+const gzip = promisify(require('node:zlib').gzip);
 const config = configuration();
 const enabled = config.required;
+// Off by default. Every release that can read gzip snapshots must be live (and
+// any rollback target must be one of them) before this is turned on.
+const compressSnapshots = process.env.CRM_SNAPSHOT_COMPRESSION === 'gzip';
 const LOCK_KEY = 726541;
 const WRITER_LOCK_KEY = 726542;
 let pool, db, restored = false, version = 0n, baseline = 0;
@@ -79,6 +84,7 @@ async function remote(client, withData = false) {
   const { rows } = await client.query(`SELECT version${withData ? ', data' : ''} FROM public.crm_snapshot WHERE id = 1`);
   if (rows.length !== 1) throw fault('CRM_SNAPSHOT_MISSING');
   const result = { ...rows[0], version: parseVersion(rows[0].version) };
+  if (withData) result.data = decodeSnapshot(result.data);
   if (config.production && withData && result.version === 1n && digest(result.data) !== config.expectedReceipt) throw fault('CRM_SNAPSHOT_CHECKSUM_MISMATCH');
   return result;
 }
@@ -193,11 +199,16 @@ async function push(client) {
   if (!restored) throw fault('CRM_SNAPSHOT_NOT_RESTORED');
   if (config.production && (writerLost || client !== writer)) throw fault('CRM_PRODUCTION_LEASE_LOST');
   const next = version + 1n;
+  const changes = totalChanges();
+  // Level 1 gzip: about 6x smaller for roughly 50 ms per 12 MB, off the event loop.
+  const image = compressSnapshots ? await gzip(db.serialize(), { level: 1 }) : db.serialize();
+  // A request can commit while the image is compressed; it is then still dirty
+  // and the next flush includes it.
   // Compare-and-swap only. Deleted/changed authoritative rows are never seeded.
-  const result = await client.query('UPDATE public.crm_snapshot SET version=$1, data=$2, updated_at=now() WHERE id=1 AND version=$3' + (config.production ? ' AND pg_backend_pid()=$4' : '') + ' RETURNING version', [String(next), db.serialize(), String(version), ...(config.production ? [writerPID] : [])]);
+  const result = await client.query('UPDATE public.crm_snapshot SET version=$1, data=$2, updated_at=now() WHERE id=1 AND version=$3' + (config.production ? ' AND pg_backend_pid()=$4' : '') + ' RETURNING version', [String(next), image, String(version), ...(config.production ? [writerPID] : [])]);
   if (result.rowCount !== 1) throw fault('CRM_SNAPSHOT_CONFLICT');
   version = next;
-  baseline = totalChanges();
+  baseline = changes;
   update(true, 'ready');
 }
 
@@ -231,6 +242,18 @@ async function attach(database) {
 // until pending changes can be saved without overwriting a newer snapshot.
 function middleware(req, res, next) {
   if (!enabled) return next();
+  // Production holds the single-writer lease, so no other process can change the
+  // snapshot: a per-request pull only repeats the identity and version checks,
+  // costing several PostgreSQL round trips and queueing every read behind every
+  // other request. Plain reads therefore use local SQLite directly. The 2-second
+  // health probe keeps verifying the lease, and a lost lease or failed flush
+  // still makes the public listener answer 503. Sign-in routes stay serialized
+  // because some GETs there record sessions and replay protection.
+  if (config.production && restored && db && !writerLost && ['GET', 'HEAD'].includes(req.method) && !req.path.startsWith('/auth/')) {
+    // A read that unexpectedly wrote is flushed right away instead of waiting for the probe.
+    res.once('finish', () => { if (dirty()) save().catch(() => {}); });
+    return next();
+  }
   let finish, endArgs;
   const originalEnd = res.end;
   const deferEnd = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);

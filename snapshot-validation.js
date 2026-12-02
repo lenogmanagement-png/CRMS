@@ -6,6 +6,16 @@ const { createHash } = require('node:crypto');
 const Database = require('better-sqlite3');
 const fault = code => Object.assign(new Error(code), { code });
 const digest = data => createHash('sha256').update(data).digest('hex');
+// Snapshots written with CRM_SNAPSHOT_COMPRESSION=gzip are gzip-compressed
+// SQLite images. Raw images start with "SQLite format 3", never 0x1f 0x8b, so
+// both formats decode unambiguously; the approved version 1 import stays raw.
+const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
+const MAX_SNAPSHOT_BYTES = 1024 * 1024 * 1024;
+function decodeSnapshot(data) {
+  if (!Buffer.isBuffer(data) || !data.subarray(0, 2).equals(GZIP_MAGIC)) return data;
+  try { return require('node:zlib').gunzipSync(data, { maxOutputLength: MAX_SNAPSHOT_BYTES }); }
+  catch { throw fault('CRM_SNAPSHOT_INVALID'); }
+}
 const encode = value => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? { integer: String(v) } : v);
 const quote = value => '"' + value.replaceAll('"', '""') + '"';
 
@@ -48,4 +58,4 @@ function validateSnapshot(data, { expectedSHA256, expectedManifest } = {}) {
     finally { fs.rmSync(folder, { recursive: true, force: true }); }
   }
 }
-module.exports = { digest, inspectDatabase, validateSnapshot };
+module.exports = { digest, decodeSnapshot, inspectDatabase, validateSnapshot };
