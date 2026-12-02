@@ -47,8 +47,23 @@
     const ageBucket=overdueDays===null?null:overdueDays<=7?'1-7':overdueDays<=14?'8-14':overdueDays<=30?'15-30':'31+';
     return {open,dueInDays,followUpDays,overdueDays,ageBucket};
   }
+  // Outstanding POs split by expected date: within time frame (today or later),
+  // past time frame (1-30 days late) and Critical (more than 30 days late).
+  const outstandingBands=[['within','Outstanding within time frame'],['past','Outstanding past time frame'],['critical','Critical'],['undated','Outstanding – no expected date']];
+  function outstandingBand(row,asOf){
+    if(row.deliveryState!=='Outstanding')return null;
+    const a=actionInfo(row,asOf);
+    if(a.dueInDays===null)return 'undated';
+    return a.dueInDays>=0?'within':a.overdueDays<=30?'past':'critical';
+  }
+  function outstandingSummary(rows,asOf){
+    const counts={within:0,past:0,critical:0,undated:0};
+    for(const row of rows){const band=outstandingBand(row,asOf);if(band)counts[band]++;}
+    return counts;
+  }
   function actionMatches(row,selection,asOf){
     if(!selection)return true;
+    if(selection.startsWith('outstanding:'))return outstandingBand(row,asOf)===selection.slice(12);
     const a=actionInfo(row,asOf);
     if(selection.startsWith('age:'))return a.ageBucket===selection.slice(4);
     if(['upcoming:7','upcoming:14'].includes(selection)){
@@ -85,5 +100,5 @@
       return pa[0]-pb[0]||pa[1]-pb[1]||String(a.pic).localeCompare(String(b.pic))||String(a.supplierPo).localeCompare(String(b.supplierPo))||String(a.id).localeCompare(String(b.id));
     });
   }
-  return {norm,key,date,records,years,filter,summarize,states,chartStates,delivered,actionInfo,actionMatches,actionSummary,followUpRows};
+  return {norm,key,date,records,years,filter,summarize,states,chartStates,delivered,actionInfo,actionMatches,actionSummary,followUpRows,outstandingBands,outstandingBand,outstandingSummary};
 });

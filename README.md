@@ -851,6 +851,12 @@ uses either financial uploader and emits only its own
 monitoring preview or change monitoring reports. Existing financial modules and
 calculations are unchanged. No financial records are copied into monitoring.
 
+The delivery donut splits Outstanding POs into **Outstanding within time frame**
+(Expected Date today or later), **Outstanding past time frame** (1–30 days late)
+and **Critical** (more than 30 days late), using the dashboard's UTC date. Outstanding
+POs without a valid Expected Date appear as a separate slice only when present.
+Selecting one of these legend items filters the records table to those POs.
+
 KPIs, the delivery donut, Procurement PIC comparison and searchable, paginated
 records share Entity, Procurement PIC, Supplier, Customer, Delivery State and
 inclusive PO Date filters. Supplier fulfilment is shown through the Supplier
