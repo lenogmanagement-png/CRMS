@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { configuration, connectionStatus, safeError, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL } = require('./persistence-config');
 const { digest, inspectDatabase, validateSnapshot } = require('./snapshot-validation');
+const schemaMigrations = require('./schema-migrations');
 const config = configuration();
 const enabled = config.required;
 const LOCK_KEY = 726541;
@@ -57,7 +58,7 @@ function parseVersion(value) {
 }
 function validate(data) {
   const result = validateSnapshot(data);
-  if (config.production && result.schemaSHA256 !== config.expectedSchema) throw fault('CRM_SNAPSHOT_SCHEMA_IDENTITY_MISMATCH');
+  if (config.production && !schemaMigrations.acceptedSchemas(config.expectedSchema).has(result.schemaSHA256)) throw fault('CRM_SNAPSHOT_SCHEMA_IDENTITY_MISMATCH');
   return result;
 }
 const totalChanges = () => db.prepare('SELECT total_changes() AS n').get().n;
@@ -130,6 +131,17 @@ async function restore(dbPath) {
     const staged = path.join(folder, 'incoming.db');
     fs.writeFileSync(staged, row.data, { mode: 0o600, flag: 'wx' });
     if (digest(fs.readFileSync(staged)) !== sha256) throw fault('CRM_SNAPSHOT_CHECKSUM_MISMATCH');
+    // A planned schema migration only adds empty tables to the working copy. The
+    // next saved change uploads them; until then a restart simply repeats it.
+    const migration = config.production && schemaMigrations.pending(manifest.schemaSHA256, config.expectedSchema);
+    if (migration) {
+      try {
+        restoredManifest = schemaMigrations.migrateFile(staged, migration, manifest);
+        console.log('persist:', JSON.stringify({ event: 'schema-migrated', migration: migration.id }));
+      } catch (error) {
+        console.error('persist:', JSON.stringify({ event: 'schema-migration-skipped', migration: migration.id, ...safeError(error) }));
+      }
+    }
     if (fs.existsSync(dbPath)) {
       const Database = require('better-sqlite3');
       const original = new Database(dbPath, { readonly: true, fileMustExist: true });

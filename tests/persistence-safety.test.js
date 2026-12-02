@@ -173,7 +173,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
 
   async function runtime(st, connection, inherited = 'postgresql://ignored:secret@helium/heliumdb', recovery = {}) {
     const folder = fs.mkdtempSync(path.join(directory, 'runtime-'));
-    for (const file of ['start.js', 'persist.js', 'persistence-config.js', 'snapshot-recovery.js', 'snapshot-validation.js']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
+    for (const file of ['start.js', 'persist.js', 'persistence-config.js', 'snapshot-recovery.js', 'snapshot-validation.js', 'schema-migrations.js']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(folder, 'node_modules'), 'dir');
     fs.mkdirSync(path.join(folder, 'public')); fs.writeFileSync(path.join(folder, 'public/index.html'), '<html>Fixture CRM</html>');
     if (recovery.data) {

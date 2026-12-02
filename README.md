@@ -255,6 +255,17 @@ snapshots have new bytes and versions. At version 1, snapshot bytes must match
 that receipt exactly. Database identity is rechecked during persistence probes
 and requests. Driver failures log codes only.
 
+New tables reach production only through a planned migration in
+`schema-migrations.js`. Each migration has a `from` schema fingerprint (the old
+pin) and a `to` fingerprint (the new pin). When the pin is `to` and the restored
+snapshot is exactly `from`, startup adds the listed tables to the local working
+copy only. It verifies that the result matches `to`, that every existing table's
+rows are unchanged, and that the new tables hold only the expected rows. On any
+mismatch, it discards the migrated copy and starts on the original. The next
+saved change uploads the new tables. To rehearse a migration against a frozen
+copy of live data, run `node scripts/rehearse-schema-migration.js <snapshot.db>`.
+It uses an isolated PostgreSQL.
+
 Keep `CRM_RECOVERY_APPROVED_SHA256` unset in production. Production startup never
 creates a table, initializes a missing row, or falls back to bundled SQLite,
 even if recovery approval was inherited. A separately authorized one-time import
