@@ -8,6 +8,8 @@ const { required, safeError } = require('./persistence-config');
 
 if (isMainThread) {
   const fs = require('node:fs/promises');
+  const zlib = require('node:zlib');
+  const { createHash } = require('node:crypto');
   const port = process.env.PORT || 5000;
   const homepagePath = path.join(__dirname, 'public/index.html');
   let worker, backendPort, homepage, ready = false, stopping = false;
@@ -56,6 +58,57 @@ if (isMainThread) {
       console.log('LENOG CRM ready');
     }
   }
+  // Compress text responses (HTML, scripts, styles, JSON) for browsers that
+  // accept it. Binary exports (PDF, xlsx, images) are already compressed.
+  const COMPRESSIBLE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
+  const MIN_COMPRESS_BYTES = 1024;
+  function negotiateEncoding(req) {
+    const accepted = new Map(String(req.headers['accept-encoding'] || '').split(',').map(part => {
+      const [name, ...params] = part.trim().toLowerCase().split(';');
+      const q = params.map(p => p.trim()).find(p => p.startsWith('q='));
+      return [name, q ? Number(q.slice(2)) : 1];
+    }));
+    for (const name of ['br', 'gzip']) if (accepted.get(name) > 0) return name;
+    return null;
+  }
+  function compressor(encoding, sizeHint = 0) {
+    return encoding === 'br'
+      ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: sizeHint } })
+      : zlib.createGzip({ level: 6 });
+  }
+  function compressBuffer(encoding, buffer) {
+    return new Promise((resolve, reject) => {
+      const done = (error, result) => error ? reject(error) : resolve(result);
+      if (encoding === 'br') zlib.brotliCompress(buffer, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buffer.length } }, done);
+      else zlib.gzip(buffer, { level: 6 }, done);
+    });
+  }
+  const addVary = value => {
+    const names = String(value || '').split(',').map(v => v.trim()).filter(Boolean);
+    return names.some(v => v === '*' || v.toLowerCase() === 'accept-encoding') ? names.join(', ') : [...names, 'Accept-Encoding'].join(', ');
+  };
+  // The homepage is about 0.9 MB. Browsers revalidate it on every load and get
+  // 304 when it is unchanged; compressed copies are cached per content hash.
+  let homepageVariant = { hash: null, encoded: new Map() };
+  async function sendHomepage(req, res, body) {
+    const hash = createHash('sha256').update(body).digest('base64url');
+    if (homepageVariant.hash !== hash) homepageVariant = { hash, encoded: new Map() };
+    const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: `W/"${hash}"`, Vary: 'Accept-Encoding' };
+    const tags = String(req.headers['if-none-match'] || '').split(',').map(tag => tag.trim().replace(/^W\//, ''));
+    if (tags.includes(`"${hash}"`) || tags.includes('*')) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    const encoding = body.length >= MIN_COMPRESS_BYTES ? negotiateEncoding(req) : null;
+    let payload = body;
+    if (encoding) {
+      if (!homepageVariant.encoded.has(encoding)) homepageVariant.encoded.set(encoding, compressBuffer(encoding, body));
+      try { payload = await homepageVariant.encoded.get(encoding); headers['Content-Encoding'] = encoding; }
+      catch { homepageVariant.encoded.delete(encoding); payload = body; }
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': payload.length });
+    return res.end(req.method === 'HEAD' ? undefined : payload);
+  }
   function json(res, status, data) {
     const body = Buffer.from(JSON.stringify(data));
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
@@ -90,14 +143,14 @@ if (isMainThread) {
           res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '2' });
           return res.end('LENOG CRM is temporarily unavailable. Please refresh in a moment.');
         }
-      } else {
-        body = Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
+        return sendHomepage(req, res, body);
       }
+      body = Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
       res.writeHead(200, {
-        'Content-Type': serving ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
+        'Content-Type': 'text/plain; charset=utf-8',
         'Content-Length': body.length,
         'Cache-Control': 'no-store',
-        ...(!serving ? { Refresh: '2' } : {}),
+        Refresh: '2',
       });
       return res.end(body);
     }
@@ -120,9 +173,22 @@ if (isMainThread) {
     // Preserve methods, query strings, authentication headers, binary uploads
     // and streamed exports. The worker's HTTP port is loopback-only.
     const upstream = http.request({ hostname: '127.0.0.1', port: backendPort, method: req.method, path: req.url, headers: req.headers }, response => {
-      res.writeHead(response.statusCode, response.headers);
       response.on('error', () => res.destroy());
-      response.pipe(res);
+      const length = Number(response.headers['content-length']);
+      const encoding = req.method !== 'HEAD' && response.statusCode === 200 && !response.headers['content-encoding']
+        && COMPRESSIBLE.test(response.headers['content-type'] || '') && !(length < MIN_COMPRESS_BYTES) ? negotiateEncoding(req) : null;
+      if (!encoding) {
+        res.writeHead(response.statusCode, response.headers);
+        return response.pipe(res);
+      }
+      const headers = { ...response.headers, 'content-encoding': encoding, vary: addVary(response.headers.vary) };
+      delete headers['content-length'];
+      // The body changes per encoding, so the validator becomes weak.
+      if (headers.etag && !headers.etag.startsWith('W/')) headers.etag = 'W/' + headers.etag;
+      res.writeHead(response.statusCode, headers);
+      const stream = compressor(encoding, Number.isFinite(length) ? length : 0);
+      stream.on('error', () => res.destroy());
+      response.pipe(stream).pipe(res);
     });
     upstream.on('error', () => {
       if (!res.headersSent) json(res, 502, { error: 'The CRM request could not be completed. Please retry.' });
