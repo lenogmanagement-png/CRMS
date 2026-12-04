@@ -110,7 +110,38 @@ module.exports = function installCustomerSurveys(app, db, admin, options = {}) {
 
   app.get('/api/customer-surveys', admin.requirePerm('customer_surveys', 'view'), (req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { res.json({ available: tableExists(), responses: rows() }); } catch (e) { fail(res, e); }
+    try { res.json({ available: tableExists(), responses: rows(), seenAt: seenBy(req.user.email) }); } catch (e) { fail(res, e); }
+  });
+
+  // Per-user "new responses" count for the menu. Each person's last-seen point
+  // lives in a reserved kv_store key (no schema change; never sent to browsers).
+  const SEEN_KEY = 'lenog_crm_survey_seen';
+  const readSeen = () => { try { return JSON.parse(db.prepare('SELECT value FROM kv_store WHERE key=?').get(SEEN_KEY)?.value || '{}').users || {}; } catch { return {}; } };
+  const seenBy = email => readSeen()[email] || null;
+  app.get('/api/customer-surveys/unseen', admin.requirePerm('customer_surveys', 'view'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (!tableExists()) return res.json({ count: 0 });
+      const since = seenBy(req.user.email);
+      const n = since ? db.prepare('SELECT COUNT(*) n FROM customer_survey_responses WHERE submitted_at > ?').get(since).n
+        : db.prepare('SELECT COUNT(*) n FROM customer_survey_responses').get().n;
+      res.json({ count: n });
+    } catch (e) { fail(res, e); }
+  });
+  app.post('/api/customer-surveys/seen', admin.requirePerm('customer_surveys', 'view'), (req, res) => {
+    try {
+      if (!tableExists()) return res.json({ ok: true });
+      // Marks everything up to the newest stored response, so one arriving
+      // while the page loads still counts as new afterwards.
+      const latest = db.prepare('SELECT MAX(submitted_at) m FROM customer_survey_responses').get().m;
+      const users = readSeen();
+      if (latest && users[req.user.email] !== latest && (!users[req.user.email] || latest > users[req.user.email])) {
+        users[req.user.email] = latest;
+        db.prepare('INSERT INTO kv_store (key, value, updatedAt) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updatedAt=excluded.updatedAt')
+          .run(SEEN_KEY, JSON.stringify({ v: 1, users }), new Date().toISOString());
+      }
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
   });
 
   app.delete('/api/customer-surveys/:id', admin.requirePerm('customer_surveys', 'edit'), (req, res) => {

@@ -40,3 +40,5 @@ td.cs-good,b.cs-good{color:var(--cs-green);font-weight:700}td.cs-warn,b.cs-warn{
 .cs-pager{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px;font-size:12px}
 @media(max-width:900px){.cs-kpis{grid-template-columns:1fr 1fr}.cs-cols{grid-template-columns:1fr}}
 @media(max-width:520px){.cs-kpis{grid-template-columns:1fr}.cs-bar{grid-template-columns:110px 1fr 32px}.cs-filters select{min-width:0;width:100%}.cs-filters label{flex:1 1 100%}}
+.cs-nbadge{background:#00B59C!important}.cs-nbadge[hidden]{display:none}
+.cs-new{background:#00B59C;color:#fff;border-radius:10px;padding:2px 8px;font-weight:700;font-size:11px}

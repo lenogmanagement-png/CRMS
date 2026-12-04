@@ -40,3 +40,29 @@ test('survey: rate limiter caps each connection per hour', () => {
   t = 3600e3 + 1;
   assert.ok(allow('a'));
 });
+
+test('survey: menu count is per person and clears when opened', async t => {
+  const Database = require('better-sqlite3'), express = require('express');
+  const db = new Database(':memory:'), app = express(); app.use(express.json());
+  db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT NOT NULL,updatedAt TEXT)');
+  const admin = require('../admin')(app, db);
+  require('../customer-surveys')(app, db, admin);
+  const add = (n, perms) => db.prepare('INSERT INTO app_users VALUES(?,?,?,?,?,?)').run(n + '@s.test', n, JSON.stringify(perms), 1, 'x', 'x');
+  add('a', { admin: true }); add('b', { admin: true }); add('c', { admin: false });
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = (path, who, method = 'GET', body) => fetch(base + path, { method, headers: { 'X-User-Email': who + '@s.test', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const submit = () => fetch(base + '/api/public/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'lsb', overall: 5, recommend: 10, started: Date.now() - 60000 }) });
+  const count = async who => (await (await call('/api/customer-surveys/unseen', who)).json()).count;
+  await submit(); await submit();
+  assert.equal(await count('a'), 2);
+  assert.equal((await call('/api/customer-surveys/seen', 'a', 'POST')).status, 200);
+  assert.equal(await count('a'), 0);
+  assert.equal(await count('b'), 2, 'each person has their own count');
+  assert.equal((await call('/api/customer-surveys/unseen', 'c')).status, 403, 'no access, no count');
+  await new Promise(r => setTimeout(r, 5));
+  await submit();
+  assert.equal(await count('a'), 1);
+  const store = await (await call('/api/store', 'a')).json();
+  assert.equal(store.data.lenog_crm_survey_seen, undefined, 'seen markers are never sent to browsers');
+});

@@ -11,3 +11,5 @@ description: Public no-login survey page and its CRM results page; auth exemptio
 **How to apply:** insert new views next to the analytics views (for example before Sourcing vs Quotation) and verify the parent is `#ca`.
 
 - The survey table reached production through a planned migration with a new schema pin. The rehearsal script now exercises the survey flow, so adapt it for the next migration.
+
+- The user chose only a menu count for new responses, not email alerts (2026-12-04). Each person's last-seen point is stored in a reserved kv_store key, so no schema change was needed.

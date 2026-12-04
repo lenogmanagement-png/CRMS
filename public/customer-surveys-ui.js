@@ -9,7 +9,7 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 const myDate=iso=>new Date(iso).toLocaleDateString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric'});
 const myMonth=iso=>new Date(iso).toLocaleDateString('en-CA',{timeZone:'Asia/Kuala_Lumpur'}).slice(0,7);
 const monthLabel=k=>MONTHS[+k.slice(5)-1]+' '+k.slice(0,4);
-let all=[],loaded=false,loading=false,error='',filter={entity:'all',month:'all',score:'all'},page=0;const PAGE=15;
+let seenAt=null,all=[],loaded=false,loading=false,error='',filter={entity:'all',month:'all',score:'all'},page=0;const PAGE=15;
 const link=()=>location.origin+'/survey';
 const canEdit=()=>!!window.lenogCanEdit?.('customer_surveys');
 async function api(path='',method='GET'){const r=await fetch('/api/customer-surveys'+path,{method,headers:{'X-User-Email':window.__LENOG_USER__?.email||''}});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||'Request failed ('+r.status+').');}return r;}
@@ -42,12 +42,16 @@ function render(){
  <section class="cs-panel"><h3>By company</h3><table class="cs-table"><thead><tr><th>Company</th><th>Responses</th><th>Overall</th><th>Recommend score</th></tr></thead><tbody>${byEntity.map(x=>`<tr><td>${ENT[x.e]}</td><td>${x.count}</td><td class="cs-${rateTone(x.overall)}">${f1(x.overall)}</td><td class="cs-${npsTone(x.nps)}">${x.nps>0?'+':''}${x.nps}</td></tr>`).join('')}</tbody></table>
  <h3 class="cs-gap">By month</h3><table class="cs-table"><thead><tr><th>Month</th><th>Responses</th><th>Overall</th><th>Recommend score</th></tr></thead><tbody>${byMonth.map(x=>`<tr><td>${monthLabel(x.m)}</td><td>${x.count}</td><td class="cs-${rateTone(x.overall)}">${f1(x.overall)}</td><td class="cs-${npsTone(x.nps)}">${x.nps>0?'+':''}${x.nps}</td></tr>`).join('')}</tbody></table></section></div>
  <section class="cs-panel"><h3>What customers want us to improve</h3>${improve.length?'<ul class="cs-quotes">'+improve.slice(0,8).map(r=>`<li><p>“${esc(r.improve)}”</p><span>${esc(r.company||r.name||'Anonymous')} · ${ENT[r.entity]} · ${myDate(r.submitted_at)} · ${stars(r.overall)}</span></li>`).join('')+'</ul>'+(improve.length>8?`<p class="cs-muted">${improve.length-8} more in the responses below and in the Excel download.</p>`:''):'<p class="cs-muted">No improvement comments for this selection.</p>'}</section>
- <section class="cs-panel"><h3>All responses <span class="cs-muted">(${rows.length})</span></h3><div class="cs-list">${rows.slice(page*PAGE,(page+1)*PAGE).map(r=>`<article class="cs-resp"><header><div><strong>${esc(r.company||'Company not given')}</strong><span>${esc([r.name,r.email].filter(Boolean).join(' · ')||'Anonymous')}</span></div><div class="cs-meta"><span class="cs-tag">${ENT[r.entity]}</span><span>${myDate(r.submitted_at)}</span>${canEdit()?`<button type="button" class="cs-del" data-del="${esc(r.id)}" title="Delete this response (e.g. spam)"><i class="ti ti-trash"></i></button>`:''}</div></header>
+ <section class="cs-panel"><h3>All responses <span class="cs-muted">(${rows.length})</span></h3><div class="cs-list">${rows.slice(page*PAGE,(page+1)*PAGE).map(r=>`<article class="cs-resp"><header><div><strong>${esc(r.company||'Company not given')}</strong><span>${esc([r.name,r.email].filter(Boolean).join(' · ')||'Anonymous')}</span></div><div class="cs-meta">${!seenAt||r.submitted_at>seenAt?'<span class="cs-new">New</span>':''}<span class="cs-tag">${ENT[r.entity]}</span><span>${myDate(r.submitted_at)}</span>${canEdit()?`<button type="button" class="cs-del" data-del="${esc(r.id)}" title="Delete this response (e.g. spam)"><i class="ti ti-trash"></i></button>`:''}</div></header>
  <div class="cs-scores"><span>Overall ${stars(r.overall)}</span><span>Recommend <b class="cs-${r.recommend>=9?'good':r.recommend>=7?'warn':'bad'}">${r.recommend}/10</b></span>${AREAS.map(([k,l])=>`<span>${l} ${stars(r[k])}</span>`).join('')}</div>
  ${r.did_well?`<p><b>Does well:</b> ${esc(r.did_well)}</p>`:''}${r.improve?`<p><b>Should improve:</b> ${esc(r.improve)}</p>`:''}</article>`).join('')||'<p class="cs-muted">No responses match these filters.</p>'}</div>
  ${pages>1?`<div class="cs-pager"><button type="button" class="ten-act-btn" data-page="-1" ${page?'':'disabled'}>Previous</button><span>Page ${page+1} of ${pages}</span><button type="button" class="ten-act-btn" data-page="1" ${page<pages-1?'':'disabled'}>Next</button></div>`:''}</section>`}`;
 }
-async function load(){if(loading)return;loading=true;error='';render();try{const d=await (await api()).json();all=d.responses;loaded=true;if(!d.available){loaded=false;error='Survey storage is not set up on this CRM yet. It will be available after the next published update.';}}catch(e){error=e.message;}loading=false;render();}
+const badgeEl=()=>{const nav=document.querySelector('.ni[data-v="customer-surveys"]');if(!nav)return null;let b=nav.querySelector('.cs-nbadge');if(!b){b=document.createElement('span');b.className='nbadge cs-nbadge';b.hidden=true;nav.appendChild(b);}return b;};
+function setBadge(n){const b=badgeEl();if(!b)return;b.hidden=!n;b.textContent=n>99?'99+':n;b.title=n?n+' new survey response'+(n>1?'s':''):'';}
+async function refreshBadge(){if(!window.lenogCanView?.('customer_surveys')||document.getElementById('v-customer-surveys')?.classList.contains('active'))return;try{setBadge((await (await api('/unseen')).json()).count);}catch{}}
+async function markSeen(){try{await api('/seen','POST');setBadge(0);}catch{}}
+async function load(){if(loading)return;loading=true;error='';render();try{const d=await (await api()).json();all=d.responses;seenAt=d.seenAt;loaded=true;markSeen();if(!d.available){loaded=false;error='Survey storage is not set up on this CRM yet. It will be available after the next published update.';}}catch(e){error=e.message;}loading=false;render();}
 root.addEventListener('change',e=>{const k=e.target.dataset.filter;if(k){filter[k]=e.target.value;page=0;render();}});
 root.addEventListener('click',async e=>{
  const b=e.target.closest('[data-cs],[data-del],[data-page]');if(!b)return;
@@ -59,4 +63,5 @@ root.addEventListener('click',async e=>{
 // Load (and refresh) every time the page is opened.
 try{SHARED.push('customer-surveys');curEntity['customer-surveys']='all';TITLES['customer-surveys']='Customer Surveys';RENDERERS['customer-surveys']=()=>{if(window.lenogCanView?.('customer_surveys'))load();};}catch{}
 render();
+setTimeout(refreshBadge,1500);setInterval(refreshBadge,5*60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshBadge();});
 })();
