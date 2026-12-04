@@ -11,7 +11,11 @@ const TABLE_SQL = `CREATE TABLE IF NOT EXISTS customer_survey_responses (
     name TEXT NOT NULL, company TEXT NOT NULL, email TEXT NOT NULL
   )`;
 
-const ENTITIES = ['lsb', 'lsk', 'sp', 'unsure'];
+// New answers: LSB, LSK or not sure. 'sp' is no longer offered but older
+// responses keep it, so it stays readable in reports.
+const ENTITIES = ['lsb', 'lsk', 'unsure'];
+const REPORT_ENTITIES = ['lsb', 'lsk', 'sp', 'unsure'];
+const ENTITY_NAMES = { lsb: 'Lenog Sdn. Bhd.', lsk: 'Lenog (Sarawak) Sdn. Bhd.', sp: 'SP', unsure: 'Not sure' };
 const AREAS = ['speed', 'accuracy', 'delivery', 'communication'];
 const LIMITS = { did_well: 2000, improve: 2000, name: 120, company: 160, email: 160 };
 const PER_SOURCE_PER_HOUR = 5, ALL_PER_HOUR = 120, HOUR = 3600e3, MIN_FILL_MS = 3000;
@@ -158,11 +162,11 @@ module.exports = function installCustomerSurveys(app, db, admin, options = {}) {
   app.get('/api/customer-surveys/export', admin.requirePerm('customer_surveys', 'view'), async (req, res) => {
     try {
       const ExcelJS = require('exceljs'), wb = new ExcelJS.Workbook(); wb.creator = 'LENOG CRM';
-      const list = rows(), s = summarize(list), label = e => e === 'unsure' ? 'Not sure' : e.toUpperCase();
+      const list = rows(), s = summarize(list), label = e => ENTITY_NAMES[e] || e;
       const sum = wb.addWorksheet('Summary');
       sum.addRows([['LENOG Customer Survey'], ['Exported', new Date().toISOString()], [], ['Responses', s.count], ['Average overall rating (1–5)', s.overall], ['Recommend score (promoters % − detractors %)', s.nps], ['Promoters (9–10)', s.promoters], ['Passives (7–8)', s.passives], ['Detractors (0–6)', s.detractors],
         ['Response speed (1–5)', s.areas.speed], ['Quotation accuracy (1–5)', s.areas.accuracy], ['On-time delivery (1–5)', s.areas.delivery], ['Communication (1–5)', s.areas.communication], [], ['Company', 'Responses', 'Overall', 'Recommend score'],
-        ...ENTITIES.map(e => { const x = summarize(list.filter(r => r.entity === e)); return [label(e), x.count, x.overall, x.nps]; })]);
+        ...REPORT_ENTITIES.filter(e => e !== 'sp' || list.some(r => r.entity === 'sp')).map(e => { const x = summarize(list.filter(r => r.entity === e)); return [label(e), x.count, x.overall, x.nps]; })]);
       sum.getColumn(1).width = 46;
       const ws = wb.addWorksheet('Responses');
       ws.addRow(['Submitted', 'Company worked with', 'Overall (1–5)', 'Recommend (0–10)', 'Response speed', 'Quotation accuracy', 'On-time delivery', 'Communication', 'What we do well', 'What we should improve', 'Name', 'Customer company', 'Email']).font = { bold: true };

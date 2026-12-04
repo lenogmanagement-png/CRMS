@@ -14,6 +14,7 @@ test('survey: valid response is cleaned and optional fields may be empty', () =>
 
 test('survey: required answers, ranges, lengths and email are enforced', () => {
   assert.throws(() => clean({ overall: 4, recommend: 5 }), /Lenog company/);
+  assert.throws(() => clean({ entity: 'sp', overall: 4, recommend: 5 }), /which Lenog company/);
   assert.throws(() => clean({ entity: 'lsb', recommend: 5 }), /Overall rating/);
   assert.throws(() => clean({ entity: 'lsb', overall: 6, recommend: 5 }), /between 1 and 5/);
   assert.throws(() => clean({ entity: 'lsb', overall: 3, recommend: 11 }), /between 0 and 10/);
