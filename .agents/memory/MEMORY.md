@@ -12,3 +12,4 @@
 - [Running tests](running-tests.md) — unset SSO_* env vars or API tests get 401 (portal auth mode).
 - [Production schema migrations](production-schema-migrations.md) — new tables never reach live CRM on their own; add a planned migration + new schema pin, rehearse on live copy.
 - [CEO/CCO report](ceo-report.md) — executive answers definitions; RFx history starts Nov 2026; old snapshots keep old PDF layout.
+- [Customer survey](customer-survey.md) — /survey is the only no-login page; index.html visits markup is unbalanced, so add new views elsewhere.

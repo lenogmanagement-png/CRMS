@@ -19,6 +19,14 @@ const MIGRATIONS = [{
     db.exec(require('./trading-record-remarks').TABLE_SQL);
     require('./swec-registry').install(db);
   },
+}, {
+  id: 'customer-survey-responses',
+  from: '4e0434b0f07e704a273d97648db648f8960a14f2fcd7fe0e3107a3a8c662f038',
+  to: '9f01707f20e447e1171eee231b81898cb602ed50d89c98cee4d0e523d3da811a',
+  adds: { customer_survey_responses: 0 },
+  apply(db) {
+    db.exec(require('./customer-surveys').TABLE_SQL);
+  },
 }];
 
 // Schemas a restored snapshot may have under the given pin: the pin itself, plus

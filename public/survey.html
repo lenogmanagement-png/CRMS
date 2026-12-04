@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lenog Customer Survey</title>
+<link rel="icon" href="/lenog-logo.png">
+<link rel="stylesheet" href="/survey.css?v=20261204b">
+</head>
+<body>
+<main class="sv">
+  <header class="sv-head">
+    <img src="/lenog-logo.png" alt="" width="44" height="44">
+    <div><span class="sv-kicker">LENOG GROUP</span><h1>How did we do?</h1></div>
+  </header>
+  <p class="sv-intro">Thank you for working with Lenog. This short survey takes about two minutes. Your answers go directly to our management team and help us improve.</p>
+
+  <form id="sv-form" novalidate>
+    <input type="text" name="website" class="sv-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">1</span>Which Lenog company did you work with? <b class="sv-req">*</b></legend>
+      <div class="sv-chips">
+        <label><input type="radio" name="entity" value="lsb" required><span>LSB</span></label>
+        <label><input type="radio" name="entity" value="lsk"><span>LSK</span></label>
+        <label><input type="radio" name="entity" value="sp"><span>SP</span></label>
+        <label><input type="radio" name="entity" value="unsure"><span>Not sure</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">2</span>Overall, how satisfied are you with Lenog? <b class="sv-req">*</b></legend>
+      <div class="sv-stars" data-stars="overall"></div>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">3</span>How likely are you to recommend Lenog to a colleague? <b class="sv-req">*</b></legend>
+      <div class="sv-scale" data-scale="recommend"></div>
+      <div class="sv-scale-ends"><span>0 · Not at all likely</span><span>10 · Extremely likely</span></div>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">4</span>How would you rate us on…</legend>
+      <p class="sv-hint">Leave a row empty if it does not apply to you.</p>
+      <div class="sv-grid" id="sv-areas"></div>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">5</span>What do we do well?</legend>
+      <textarea name="did_well" rows="3" maxlength="2000" placeholder="Optional"></textarea>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">6</span>What should we improve?</legend>
+      <textarea name="improve" rows="4" maxlength="2000" placeholder="Optional — the more specific, the more useful"></textarea>
+    </fieldset>
+
+    <fieldset class="sv-q">
+      <legend><span class="sv-n">7</span>Your details <span class="sv-opt">(optional, so we can follow up)</span></legend>
+      <div class="sv-fields">
+        <label>Name<input name="name" maxlength="120" autocomplete="name"></label>
+        <label>Company<input name="company" maxlength="160" autocomplete="organization"></label>
+        <label>Email<input name="email" type="email" maxlength="160" autocomplete="email"></label>
+      </div>
+    </fieldset>
+
+    <p id="sv-error" class="sv-error" role="alert" hidden></p>
+    <button type="submit" id="sv-submit" class="sv-submit">Submit feedback</button>
+    <p class="sv-privacy">Your answers are only seen by Lenog staff responsible for customer service.</p>
+  </form>
+
+  <section id="sv-done" class="sv-done" hidden tabindex="-1">
+    <div class="sv-check" aria-hidden="true">✓</div>
+    <h2>Thank you</h2>
+    <p>Your feedback has been received. We read every response and use it to improve how we serve you.</p>
+  </section>
+</main>
+<script src="/survey.js?v=20261204b"></script>
+</body>
+</html>

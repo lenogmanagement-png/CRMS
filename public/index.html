@@ -769,6 +769,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
     <div class="ni" data-v="supplier-po-performance"><i class="ti ti-package"></i>Supplier PO Performance</div>
     <div class="ni" data-v="customer-po-performance"><i class="ti ti-report-analytics"></i>Customer PO Performance</div>
     <div class="ni" data-v="sourcing-quotation-performance"><i class="ti ti-file-analytics"></i>Sourcing vs Quotation Performance</div>
+    <div class="ni" data-v="customer-surveys"><i class="ti ti-mood-smile"></i>Customer Surveys</div>
     <div class="ni" data-v="reports"><i class="ti ti-chart-bar"></i>Reports</div>
     <div class="nav-gl adm-only">Admin</div>
     <div class="ni adm-only" data-v="admin-access"><i class="ti ti-shield-lock"></i>Access</div>
@@ -939,6 +940,11 @@ input,select,button,textarea{font-family:var(--font-sans)}
           <div class="spp-pagination"><span id="cpp-page-label"></span><div><button id="cpp-prev" class="ten-act-btn">Previous</button> <button id="cpp-next" class="ten-act-btn">Next</button></div></div>
         </section>
       </div>
+      <!-- CUSTOMER SURVEYS -->
+      <div id="v-customer-surveys" class="view">
+        <div id="cs-app"></div>
+      </div>
+
       <div id="v-sourcing-quotation-performance" class="view">
         <div id="sq-workspace"></div>
       </div>
@@ -5186,9 +5192,9 @@ body.ro-proposals #v-proposals .btn-add,body.ro-tenders #v-tenders .btn-add,body
 'use strict';
 const USER=window.__LENOG_USER__;
 const SESSION_KEY='lenog_session_email';
-const MODULE_LABEL={activities:'Activities',bapteec_bom:'BAPTEEC BOM',bapteec_inquiry:'BAPTEEC Inquiry',swec_code:'SWEC Code',admin_log:'Activities Log',trading_performance:'Trading Performance',tender_performance:'Tender Performance',supplier_po_performance:'Supplier PO Performance',customer_po_performance:'Customer PO Performance',sourcing_quotation_performance:'Sourcing & Quotation Performance',reports:'Reports',reports_generate:'Generate Reports',reports_manage:'Manage Reports',reports_finalize:'Finalize Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
+const MODULE_LABEL={customer_surveys:'Customer Surveys',activities:'Activities',bapteec_bom:'BAPTEEC BOM',bapteec_inquiry:'BAPTEEC Inquiry',swec_code:'SWEC Code',admin_log:'Activities Log',trading_performance:'Trading Performance',tender_performance:'Tender Performance',supplier_po_performance:'Supplier PO Performance',customer_po_performance:'Customer PO Performance',sourcing_quotation_performance:'Sourcing & Quotation Performance',reports:'Reports',reports_generate:'Generate Reports',reports_manage:'Manage Reports',reports_finalize:'Finalize Reports',clients:'Clients',contacts:'Contacts',opportunities:'Opportunities',proposals:'Proposals',tenders:'Tenders & Trading',visits:'Client Visits',equipment:'Database Management',admin:'Admin'};
 // Sidebar view → the permission that governs editing in it.
-const VIEW_MODULE={reports:'reports','customer-po-performance':'customer_po_performance','sourcing-quotation-performance':'sourcing_quotation_performance','supplier-po-performance':'supplier_po_performance',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'bapteec_bom','bapteec-inquiry':'bapteec_inquiry','swec-code':'swec_code','admin-access':'admin','admin-log':'admin_log'};
+const VIEW_MODULE={'customer-surveys':'customer_surveys',reports:'reports','customer-po-performance':'customer_po_performance','sourcing-quotation-performance':'sourcing_quotation_performance','supplier-po-performance':'supplier_po_performance',clients:'clients',contacts:'contacts',opportunities:'opportunities',proposals:'proposals',tenders:'tenders',visits:'visits','equipment-rates':'equipment','bapteec-bom':'bapteec_bom','bapteec-inquiry':'bapteec_inquiry','swec-code':'swec_code','admin-access':'admin','admin-log':'admin_log'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 
@@ -5287,7 +5293,7 @@ Object.keys(MODULE_LABEL).forEach(m=>{if(!canEdit(m))document.body.classList.add
 
 // Modules the user cannot view: hide their menu entries and drop the built-in
 // records so nothing from them shows up on the dashboard either.
-const NAV_OF={reports:['reports'],clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders'],activities:['activities'],supplier_po_performance:['supplier-po-performance'],customer_po_performance:['customer-po-performance'],sourcing_quotation_performance:['sourcing-quotation-performance'],trading_performance:[],tender_performance:[],visits:['visits'],equipment:['equipment-rates'],bapteec_bom:['bapteec-bom'],bapteec_inquiry:['bapteec-inquiry'],swec_code:['swec-code'],admin:['admin-access'],admin_log:['admin-log']};
+const NAV_OF={customer_surveys:['customer-surveys'],reports:['reports'],clients:['clients'],contacts:['contacts'],opportunities:['opportunities'],proposals:['proposals'],tenders:['tenders'],activities:['activities'],supplier_po_performance:['supplier-po-performance'],customer_po_performance:['customer-po-performance'],sourcing_quotation_performance:['sourcing-quotation-performance'],trading_performance:[],tender_performance:[],visits:['visits'],equipment:['equipment-rates'],bapteec_bom:['bapteec-bom'],bapteec_inquiry:['bapteec-inquiry'],swec_code:['swec-code'],admin:['admin-access'],admin_log:['admin-log']};
 const DATA_OF={clients:()=>CLIENTS,contacts:()=>CONTACTS,opportunities:()=>OPPS,proposals:()=>PROPOSALS,tenders:()=>TENDERS,visits:()=>VISITS};
 const hiddenNav=[];
 Object.keys(NAV_OF).forEach(m=>{
@@ -5471,6 +5477,8 @@ window.__LENOG_READY__=true;
 <link rel="stylesheet" href="/reports.css?v=0e00c7abdacf">
 <script src="/reports-presentation.js?v=0d597a9a289d"></script>
 <script src="/reports-ui.js?v=34ed9f8ba6f2"></script>
+<link rel="stylesheet" href="/customer-surveys.css?v=20261204">
+<script src="/customer-surveys-ui.js?v=20261204b"></script>
 <script>
 // LENOG shell behaviour: sidebar collapse (desktop rail / mobile drawer) and
 // the user menu. No data or authentication logic here.

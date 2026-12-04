@@ -119,6 +119,7 @@ require("./bapteec-inquiry")(app, db, admin);
 require("./swec-code")(app, db, admin);
 require("./tender-import")(app, db, admin);
 require("./sourcing-quotation")(app, db, admin);
+require("./customer-surveys")(app, db, admin);
 
 // ---- Tenders ------------------------------------------------------------
 

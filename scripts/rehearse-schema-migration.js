@@ -56,37 +56,38 @@ const port = () => new Promise(r => { const s = net.createServer().listen(0, () 
     let p = await boot();
     assert.match(p.output(), /schema-migrated/);
     const reader = new (require('better-sqlite3'))(source, { readonly: true });
-    const email = reader.prepare("SELECT email,perms FROM app_users WHERE active=1").all().find(u => JSON.parse(u.perms || '{}').trading_performance?.edit)?.email;
-    const trading = JSON.parse(reader.prepare("SELECT value FROM kv_store WHERE key='lenog_crm_trading'").get().value);
-    const record = trading.find(r => r.no === 'QT-2611_3318_R1') || trading.find(r => r.id && r.no);
+    const email = reader.prepare("SELECT email,perms FROM app_users WHERE active=1").all().find(u => JSON.parse(u.perms || '{}').admin?.edit)?.email;
     reader.close();
-    assert.ok(email, 'an active user with Trading edit access');
-    // Reading remarks before any save works (empty list).
-    let r = await p.request('/api/trading-record-remarks/trading', { headers: { 'X-User-Email': email } });
+    assert.ok(email, 'an active administrator');
+    // The CRM survey page reads an empty list before any response.
+    let r = await p.request('/api/customer-surveys', { headers: { 'X-User-Email': email } });
     assert.equal(r.status, 200, await r.clone().text());
-    // 2. Save a remark: it must persist and upload the new tables.
-    r = await p.request('/api/trading-record-remarks/trading/' + encodeURIComponent(record.id), { method: 'PUT', headers: { 'X-User-Email': email, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Rehearsal remark', version: 0 }) });
+    assert.deepEqual((await r.json()).responses, []);
+    // 2. A customer submits WITHOUT signing in: it must persist and upload the new table.
+    r = await p.request('/survey');
+    assert.equal(r.status, 200, 'public survey page opens without sign-in');
+    r = await p.request('/api/public/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'lsb', overall: 4, recommend: 9, speed: 5, improve: 'Rehearsal comment', started: Date.now() - 60000 }) });
     assert.equal(r.status, 200, await r.clone().text());
+    // Other CRM data still requires sign-in.
+    assert.equal((await p.request('/api/customer-surveys')).status, 401);
     await p.stop();
     const row = (await client.query('SELECT version,data FROM public.crm_snapshot WHERE id=1')).rows[0];
     assert.ok(BigInt(row.version) > 500n, 'saved to PostgreSQL');
     const uploaded = validateSnapshot(row.data);
     assert.equal(uploaded.schemaSHA256, migration.to);
-    // Every original table except the activity log (which records the save) is identical.
     unchanged({ tables: uploaded.tables.filter(t => !['activity_log', 'sqlite_sequence'].includes(t.name)) });
-    // 3. Restart: no second migration; the remark is still there.
+    // 3. Restart: no second migration; the response is still there.
     p = await boot();
     assert.doesNotMatch(p.output(), /schema-migrat/);
-    r = await p.request('/api/trading-record-remarks/trading', { headers: { 'X-User-Email': email } });
-    const saved = (await r.json()).remarks.find(x => x.recordId === record.id);
-    assert.equal(saved.text, 'Rehearsal remark');
-    // SWEC registry is now installed (no "database update required").
+    r = await p.request('/api/customer-surveys', { headers: { 'X-User-Email': email } });
+    const saved = (await r.json()).responses;
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].improve, 'Rehearsal comment');
     await p.stop();
     const final = local();
     unchanged({ tables: final.tables.filter(t => !['activity_log', 'sqlite_sequence'].includes(t.name)) });
     for (const name of Object.keys(migration.adds)) assert.ok(final.tables.some(t => t.name === name), 'table present: ' + name);
-    assert.equal(final.tables.find(t => t.name === 'swec_registry_state').count, 1);
-    console.log('REHEARSAL PASSED: migrated', Object.keys(migration.adds).join(', '), '; remark saved and survived restart; all', before.tables.length, 'original tables unchanged (activity log gained the save entry).');
+    console.log('REHEARSAL PASSED: migrated', Object.keys(migration.adds).join(', '), '; public survey response saved without sign-in and survived restart; all', before.tables.length, 'original tables unchanged (activity log unchanged or gained entries only).');
   } finally {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     if (client) await client.end().catch(() => {});
