@@ -7,12 +7,12 @@ const C=p.colors,M=36,G=10,logo=path.join(__dirname,'public/lenog-logo.png');
 const TONE={green:C.green,amber:C.amber,red:C.red};
 const TINT={green:'#E6F4EF',amber:'#FCF3E2',red:'#FBE9E9'};
 const money=v=>p.format(v,'money'),num=v=>p.format(v),compactMoney=v=>v==null?'–':Math.abs(v)>=1e6?'RM '+(v/1e6).toFixed(2)+'m':Math.abs(v)>=1e3?'RM '+(v/1e3).toFixed(0)+'k':'RM '+Math.round(v);
-const shortLabel=l=>String(l).replace(/([A-Z][a-z]{2})[a-z]* 20(\d\d)$/,'$1 $2');
+const shortLabel=l=>/–/.test(String(l))?String(l).replace(/ \d{4}/g,''):String(l).replace(/([A-Z][a-z]{2})[a-z]* 20(\d\d)$/,'$1 $2');
 const QUESTIONS={sales:'Is sales improving?',newCustomers:'Are we winning new customers?',workload:'Do we have enough people for the workload?'};
 
 module.exports=async function ceoPDF(report,res,options={}){
  const snapshot=report.snapshot,e=snapshot.executive,keys=snapshot.selectedSections,sections=snapshot.sections;
- const doc=new PDF({autoFirstPage:false,size:'A4',margins:{top:M,right:M,bottom:M,left:M},bufferPages:true,info:{Title:'LENOG '+(snapshot.period.type==='monthly'?'Monthly':'Biweekly')+' Management Report — '+snapshot.period.label,Author:'LENOG Group'}}),chunks=[],audit=[];
+ const doc=new PDF({autoFirstPage:false,size:'A4',margins:{top:M,right:M,bottom:M,left:M},bufferPages:true,info:{Title:'LENOG '+(snapshot.period.type==='monthly'?'Monthly':snapshot.period.type==='weekly'?'Weekly':'Biweekly')+' Management Report — '+snapshot.period.label,Author:'LENOG Group'}}),chunks=[],audit=[];
  const done=new Promise((resolve,reject)=>{doc.on('data',c=>chunks.push(c));doc.on('end',resolve);doc.on('error',reject);});
  let y=0,pageTitle='';
  const W=()=>doc.page.width-M*2,B=()=>doc.page.height-58;
@@ -57,7 +57,7 @@ module.exports=async function ceoPDF(report,res,options={}){
 
  // ---------- Page 1: executive summary ----------
  newPage('','EXECUTIVE SUMMARY FOR THE CEO AND CCO');
- text((snapshot.period.type==='monthly'?'Monthly':'Biweekly')+' Management Report',M,y,W(),20,{bold:true,color:C.dark,lineGap:0});y+=26;
+ text((snapshot.period.type==='monthly'?'Monthly':snapshot.period.type==='weekly'?'Weekly':'Biweekly')+' Management Report',M,y,W(),20,{bold:true,color:C.dark,lineGap:0});y+=26;
  text(snapshot.period.label+'  ·  '+entityLabel()+'  ·  '+report.status+'  ·  Generated '+p.date(report.createdAt||report.syncedAt,true),M,y,W(),9,{color:C.muted,lineGap:0});y+=22;
  const answers=['sales','newCustomers','workload'].filter(k=>e[k]);
  if(!answers.length){box(M,y,W(),46,C.light);text('Include Trading and Sourcing & Quotation to see the sales, new-customer and workload answers.',M+12,y+16,W()-24,9.5,{color:C.muted});y+=58;}
@@ -65,7 +65,7 @@ module.exports=async function ceoPDF(report,res,options={}){
   const leftW=cw*.55;text(QUESTIONS[key].toUpperCase(),x+16,y+11,leftW,7.8,{bold:true,color:C.muted,lineGap:0});pill(a.label,a.tone,x+16,y+25);
   text(a.headline,x+16,y+48,leftW-10,12.5,{bold:true,color:C.dark,lineGap:1});const hh=height(a.headline,leftW-10,12.5,true,1);text(a.detail,x+16,y+52+hh,leftW-10,8.8,{color:C.text,lineGap:1.5});
   const rx=x+leftW+14,rw=cw-leftW-30;doc.rect(rx-8,y+12,.6,h-24).fill(C.border);
-  if(key==='sales'){text('Sales trend (last 7 periods)',rx,y+11,rw,7.8,{bold:true,color:C.muted,lineGap:0});sparkline(a.spark,rx+4,y+30,rw-10,50,TONE[a.tone]);text('Last period '+compactMoney(a.previous)+'  ·  6-period avg '+compactMoney(a.average),rx,y+h-20,rw,7.6,{color:C.muted,lineGap:0});}
+  if(key==='sales'){text('Sales trend (last 7 periods)',rx,y+11,rw,7.8,{bold:true,color:C.muted,lineGap:0});sparkline(a.spark,rx+4,y+30,rw-10,50,TONE[a.tone]);text('Last period '+compactMoney(a.previous)+'  ·  6-'+(snapshot.period.type==='weekly'?'week':'period')+' avg '+compactMoney(a.average),rx,y+h-20,rw,7.6,{color:C.muted,lineGap:0});}
   if(key==='newCustomers'){text('New customers won',rx,y+11,rw,7.8,{bold:true,color:C.muted,lineGap:0});let yy=y+26;if(!a.customers.length)text('None this period.',rx,yy,rw,8.8,{color:C.muted});for(const c of a.customers.slice(0,4)){const lh=height(c.name,rw-70,8.3,false,1);text(c.name,rx,yy,rw-72,8.3,{lineGap:1});text(compactMoney(c.value),rx+rw-68,yy,68,8.3,{bold:true,align:'right',lineGap:0});yy+=lh+4;if(yy>y+h-24)break;}if(a.customers.length>4)text('+'+(a.customers.length-4)+' more on the Trading page',rx,y+h-20,rw,7.6,{color:C.muted,lineGap:0});}
   if(key==='workload'){text('RFx per person · past due in red',rx,y+11,rw,7.8,{bold:true,color:C.muted,lineGap:0});const ps=a.persons.slice(0,5),max=Math.max(1,...ps.map(x=>x.total));let yy=y+27;const lw=rw*.38,tw=rw-lw-30;for(const person of ps){text(person.name,rx,yy,lw-4,7.8,{lineGap:0,ellipsis:true,height:10});doc.rect(rx+lw,yy+1,tw*person.total/max,8).fill('#9FCFBF');doc.rect(rx+lw,yy+1,tw*person.overdue/max,8).fill(C.red);text(String(person.total),rx+lw+tw*person.total/max+4,yy,30,7.6,{bold:true,lineGap:0});yy+=17;}}
   y+=h+G;}

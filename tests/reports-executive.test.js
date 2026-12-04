@@ -35,3 +35,15 @@ test('PDF uses the executive layout for new snapshots and the previous layout fo
  const now=await render(s);assert.ok(now.bytes.length>1000);assert.equal(now.layout.pages,5);
  const old={...s,executive:undefined,schemaVersion:4};const before=await render(old);assert.notEqual(before.layout.pages,now.layout.pages);
 });
+test('weekly reports run Monday to Sunday and compare with the previous week',()=>{
+ const p=model.period({type:'weekly',weekStart:'2026-12-03',entity:'all'});
+ assert.equal(p.start,'2026-11-30');assert.equal(p.end,'2026-12-06');assert.equal(p.label,'30 Nov – 6 Dec 2026');
+ assert.equal(model.previous(p).start,'2026-11-23');
+ assert.equal(model.period({type:'weekly',weekStart:'2026-12-31'}).label,'28 Dec 2026 – 3 Jan 2027');
+ assert.throws(()=>model.period({type:'weekly',weekStart:'not a date'}),/valid week/);
+ const s=build([won('A','2026-11-24',1000),won('A','2026-12-01',3000),won('B','2026-12-06',500),won('C','2026-12-07',900)],[],{type:'weekly',weekStart:'2026-12-01'});
+ assert.equal(s.title,'LENOG Weekly Management Report — 30 Nov – 6 Dec 2026');
+ assert.equal(s.executive.sales.value,3500);assert.equal(s.executive.sales.previous,1000);
+ assert.deepEqual(s.executive.newCustomers.customers.map(c=>c.name),['B']);
+ assert.match(s.executive.sales.detail,/6-week average/);
+});

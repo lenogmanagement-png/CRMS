@@ -42,3 +42,17 @@ mtime_ms = 1796201920469
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/05e89ef4-75cc-41b2-8d57-3fb451c3279b/56ec6535-91e6-4aad-9484-01b9b5b4b140"
 storage_version_token = "1796202580002743"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "dQ_DlcFEiiNW_CLz1Pe0-"
+uri = "file://generated-artifacts/wk-2026-11-09.pdf"
+type = "pdf"
+title = "Sample weekly report — 9 to 15 Nov 2026"
+description = "Generated from a copy of live data (not saved in the CRM)."
+logical_id = "3e6b9eae-3822-4f7a-a5cc-adbe2e502349"
+content_hash = "sha256:04c3fd6d338d80b0fd63d10fecbb91be65592de0c528fce2cb0d7e7b777ee9aa"
+size = 22950
+mtime_ms = 1796346921643
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/3e6b9eae-3822-4f7a-a5cc-adbe2e502349/e7f80835-1e1a-4b87-b6a2-ac562ffa1768"
+storage_version_token = "1796347156849421"
+content_type = "application/pdf"

@@ -33,7 +33,8 @@ function sales(section,records,p,ctx){
  const v=up(vsPrev)&&!down(vsAvg)||up(vsAvg)&&!down(vsPrev)?verdict('green','Improving'):down(vsPrev)&&!up(vsAvg)||down(vsAvg)&&!up(vsPrev)?verdict('red','Declining'):verdict('amber','Flat / mixed');
  const parts=[];
  parts.push(vsPrev==null?'no sales last period to compare':`${vsPrev>=0?'up':'down'} ${pct(vsPrev)} on ${section.previousPeriod.label} (${money(prevValue)})`);
- parts.push(vsAvg==null?'no 6-period average available':`${vsAvg>=0?'above':'below'} the 6-period average of ${money(average)} by ${pct(vsAvg)}`);
+ const unit=p.type==='weekly'?'week':'period';
+ parts.push(vsAvg==null?`no 6-${unit} average available`:`${vsAvg>=0?'above':'below'} the 6-${unit} average of ${money(average)} by ${pct(vsAvg)}`);
  return {...v,value:current,previous:prevValue,average,vsPrevious:vsPrev,vsAverage:vsAvg,won:section.statusSummary?.won??section.kpis.count,lost:section.statusSummary?.lost??0,
   headline:`${money(current)} from ${section.kpis.count} won quote${section.kpis.count===1?'':'s'}`,
   detail:parts.join('; ')+'.',
@@ -111,7 +112,7 @@ function followUps(e){
 
 function sectionStories(sections,e){
  const stories={};
- const t=sections.trading;if(t&&!t.empty)stories.trading={did:`${money(t.kpis.value)} won from ${t.statusSummary.won} quotes; ${t.statusSummary.lost} lost (win rate ${t.statusSummary.winrate}%).`,vsLast:e.sales?.detail?e.sales.detail[0].toUpperCase()+e.sales.detail.slice(1):'',attention:[...(e.sales?.tone==='red'?['Sales are declining against both comparisons.']:[]),...(e.newCustomers?.customers.length?[]:['No first-time customers were won.']),'Margin figures are provisional estimates, not verified profit.']};
+ const t=sections.trading;if(t&&!t.empty)stories.trading={did:`${money(t.kpis.value)} won from ${t.statusSummary.won} quote${t.statusSummary.won===1?'':'s'}; ${t.statusSummary.lost} lost (win rate ${t.statusSummary.winrate}%).`,vsLast:e.sales?.detail?e.sales.detail[0].toUpperCase()+e.sales.detail.slice(1):'',attention:[...(e.sales?.tone==='red'?['Sales are declining against both comparisons.']:[]),...(e.newCustomers?.customers.length?[]:['No first-time customers were won.']),'Margin figures are provisional estimates, not verified profit.']};
  const d=sections.tender;if(d&&!d.empty){const c=d.comparison.find(c=>c.metric==='total');stories.tender={did:e.tender.text,vsLast:`${c.previous} tender${c.previous===1?'':'s'} closed last period (${d.previousPeriod.label}).`,attention:[...(d.kpis.evaluation?[`${d.kpis.evaluation} awaiting results.`]:[]),...(d.kpis.inPrep?[`${d.kpis.inPrep} still in preparation.`]:[]),...(!d.kpis.awarded&&d.kpis.submitted?['No awards yet — win rate cannot be judged until results come in.']:[])]};}
  const s=sections.sourcingQuotation,w=e.workload;if(s&&!s.empty&&w)stories.sourcingQuotation={did:`${s.kpis.total} RFx received; ${s.kpis.submitted} submitted (${s.kpis.rate.toFixed(0)}%).`,vsLast:w.hasHistory?`Last period: ${w.previousTotal} RFx (about ${Math.round(w.previousPerPerson)} per person) vs about ${Math.round(w.perPerson)} per person now.`:'RFx records start in this period, so there is no earlier period to compare with yet.',attention:[...(w.overdue?[`${w.overdue} RFx past their due date and not marked submitted.`]:[]),...w.persons.flatMap(x=>x.flags.map(f=>`${x.name}: ${f.toLowerCase()}.`))]};
  return stories;
