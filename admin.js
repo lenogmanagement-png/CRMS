@@ -135,7 +135,7 @@ module.exports = function installAdmin(app, db) {
   // lowercased email on the first sign-in only; store `sub`). Kept under a
   // reserved kv_store key: no schema change, durable in the snapshot.
   const SSO_LINKS_KEY = "lenog_crm_sso_links";
-  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, "lenog_sourcing_quotation_v1"]);
+  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, "lenog_sourcing_quotation_v1", require("./tutorial").PROGRESS_KEY]);
   const readLinks = () => { try { return JSON.parse((authState.get.get(SSO_LINKS_KEY) || {}).value || "{}").links || {}; } catch { return {}; } };
   const linkIdentity = db.transaction((sub, email) => {
     const links = readLinks();

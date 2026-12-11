@@ -761,6 +761,27 @@ problem codes) and never falls back to legacy sign-in in `portal` mode.
 `tests/portal-sso.test.js` covers verification, sessions, routing, browser
 flow and database preservation.
 
+## New user tutorial
+
+Anyone signed in can press **Tutorial** in the top bar (beside Home) to take hands on lessons on the real screens with dummy data. A one time "New to CRMS?" card offers the first lesson. Eight lessons: CRMS Basics; Clients and contacts; Opportunities and proposals; Tenders, activities and client visits; Equipment rates, BOM, inquiries and SWEC codes; Trading performance and PO margin; Supplier PO, customer PO and sourcing; Management reports. Every step waits until the learner does it right; three wrong tries show the answer. English and Bahasa Melayu.
+
+Nothing in a lesson is saved. Three layers, each enough on its own:
+
+1. `public/tutorial/sandbox.js` (first script on the page) answers every `/api` call in the browser from dummy data while a lesson runs; the CRM's localStorage copies stay in memory.
+2. The lesson tab carries the `crms_tutorial` cookie.
+3. `tutorial.js` refuses any write that carries that cookie (403 `CRM_TUTORIAL_ACTIVE`), so a second tab cannot save while a lesson is open.
+
+The only thing stored is lesson completion, per user, in the reserved `kv_store` key `lenog_crm_tutorial_progress` (no new table, so the pinned production schema is unchanged; never sent to browsers).
+
+Files: `public/tutorial/` (sandbox, step engine, styles, `lessons/`), `fixtures.js` (hand written DEMO collections) and `fixtures-captured.js` (module screens recorded from the real server code). After changing a module screen or its API, rerun the recording and the lesson test:
+
+```bash
+node scripts/tutorial-capture.js            # rewrites public/tutorial/fixtures-captured.js and the demo workbook
+node --test tests/tutorial-lessons.test.js  # plays every lesson in Chromium; skipped without playwright-core
+```
+
+The lesson test needs `playwright-core` and Chromium (`CHROMIUM_PATH`). `TUTORIAL_SHOTS=<folder>` saves a screenshot of every step.
+
 ## Project layout
 
 ```
