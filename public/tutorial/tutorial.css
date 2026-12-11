@@ -1,0 +1,65 @@
+/* LENOG CRM tutorial: start button, first sign in card, lesson picker and step card. */
+.tut-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border:none;background:none;border-radius:8px;color:#4b5563;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.tut-btn:hover{background:#f3f4f6;color:var(--brand-dark)}
+.tut-btn i{font-size:17px}
+.tut-btn:focus-visible{outline:2px solid #6dc6b0;outline-offset:2px}
+.tut-btn.on{background:#fff7ed;color:#c2410c}
+
+.tut-frame{position:fixed;inset:0;border:4px solid #f97316;pointer-events:none;z-index:100000}
+.tut-ring{position:fixed;border:3px solid #f97316;border-radius:8px;box-shadow:0 0 0 4px rgba(249,115,22,.25);pointer-events:none;z-index:100001;transition:all .15s ease}
+
+.tut-card{position:fixed;right:18px;bottom:18px;width:380px;max-width:calc(100vw - 36px);max-height:calc(100vh - 36px);overflow:auto;background:#fff;border-radius:12px;border-top:4px solid #f97316;box-shadow:0 16px 44px rgba(3,49,38,.28);z-index:100002;font-family:var(--font-sans);color:var(--c-text-primary)}
+.tut-card.min{width:auto}
+.tut-card-head{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:1px solid #f1f5f4}
+.tut-mode{font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#c2410c;flex:1;min-width:0}
+.tut-mode span{display:block;font-weight:500;text-transform:none;letter-spacing:0;color:var(--c-text-tertiary);font-size:11px}
+.tut-lang{display:inline-flex;border:1px solid var(--c-border-secondary);border-radius:6px;overflow:hidden}
+.tut-lang button{border:none;background:#fff;font:inherit;font-size:11px;font-weight:600;padding:3px 7px;cursor:pointer;color:var(--c-text-secondary)}
+.tut-lang button.on{background:var(--brand-dark);color:#fff}
+.tut-x{border:none;background:none;cursor:pointer;color:var(--c-text-tertiary);font-size:17px;padding:2px 4px;border-radius:6px}
+.tut-x:hover{background:#f3f4f6;color:var(--c-text-primary)}
+.tut-card-body{padding:12px 14px 14px}
+.tut-step-no{font-size:11px;color:var(--c-text-tertiary);margin-bottom:3px}
+.tut-progress{height:4px;background:#f1f5f4;border-radius:3px;margin-bottom:10px;overflow:hidden}
+.tut-progress i{display:block;height:100%;background:#f97316;border-radius:3px}
+.tut-title{font-size:14.5px;font-weight:700;color:var(--brand-dark);margin-bottom:6px}
+.tut-text{font-size:12.5px;line-height:1.55;color:var(--c-text-secondary);white-space:pre-line}
+.tut-text b{color:var(--c-text-primary)}
+.tut-box{margin-top:10px;font-size:12px;line-height:1.5;border-radius:8px;padding:8px 10px}
+.tut-box.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.tut-box.err ul{margin:4px 0 0 16px;padding:0}
+.tut-box.hint{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.tut-box.ans{background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe}
+.tut-box.ok{background:#e6f7f3;color:#03715A;border:1px solid #c2e8df;font-weight:600}
+.tut-choices{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.tut-choices button{text-align:left;border:1px solid var(--c-border-secondary);background:#fff;border-radius:8px;padding:8px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--c-text-primary)}
+.tut-choices button:hover{border-color:var(--brand-primary);background:var(--brand-pale)}
+.tut-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.tut-actions .sp{flex:1}
+.tut-b{border:1px solid var(--c-border-secondary);background:#fff;color:var(--brand-dark);border-radius:7px;padding:6px 11px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.tut-b:hover{background:var(--brand-pale)}
+.tut-b.pri{background:var(--brand-dark);border-color:var(--brand-dark);color:#fff}
+.tut-b.pri:hover{background:#025a48}
+.tut-b.warn{color:#c2410c;border-color:#fed7aa}
+.tut-wait{font-size:11.5px;color:var(--c-text-tertiary);display:inline-flex;align-items:center;gap:5px}
+
+.tut-overlay{position:fixed;inset:0;background:rgba(3,49,38,.45);z-index:100100;display:flex;align-items:center;justify-content:center;padding:16px}
+.tut-picker{background:#fff;border-radius:12px;width:640px;max-width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.25);border-top:4px solid var(--brand-primary);font-family:var(--font-sans)}
+.tut-picker-head{display:flex;align-items:flex-start;gap:10px;padding:16px 18px 10px}
+.tut-picker-head h3{font-size:17px;color:var(--brand-dark);margin:0 0 3px}
+.tut-picker-head p{font-size:12px;color:var(--c-text-secondary);margin:0;line-height:1.5}
+.tut-picker-list{overflow:auto;padding:4px 18px 18px}
+.tut-group{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--c-text-tertiary);margin:12px 0 6px}
+.tut-lesson{display:flex;gap:12px;align-items:center;border:1px solid var(--c-border-tertiary);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.tut-lesson-main{flex:1;min-width:0}
+.tut-lesson-title{font-size:13px;font-weight:600;color:var(--c-text-primary)}
+.tut-lesson-sum{font-size:11.5px;color:var(--c-text-secondary);margin-top:2px;line-height:1.45}
+.tut-lesson-meta{font-size:11px;color:var(--c-text-tertiary);margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tut-done{display:inline-flex;align-items:center;gap:4px;color:#03715A;background:#e6f7f3;border-radius:10px;padding:1px 8px;font-weight:600}
+
+.tut-welcome{position:fixed;right:18px;bottom:18px;width:330px;max-width:calc(100vw - 36px);background:#fff;border-radius:12px;border-top:4px solid var(--brand-primary);box-shadow:0 16px 44px rgba(3,49,38,.25);z-index:8000;padding:14px 16px;font-family:var(--font-sans)}
+.tut-welcome h4{font-size:14px;color:var(--brand-dark);margin:0 0 4px;display:flex;align-items:center;gap:6px}
+.tut-welcome p{font-size:12px;color:var(--c-text-secondary);line-height:1.5;margin:0}
+
+@media (max-width:900px){.tut-btn span{display:none}.tut-card{right:8px;bottom:8px;width:calc(100vw - 16px)}}
+@media print{.tut-frame,.tut-ring,.tut-card,.tut-welcome,.tut-btn{display:none!important}}

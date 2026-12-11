@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Tutorial sandbox: must run before any script that talks to the server (see public/tutorial/sandbox.js). -->
+<script src="/tutorial/sandbox.js"></script>
+<script src="/tutorial/fixtures.js"></script>
 <script src="/tender-performance-model.js"></script>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>LENOG Group CRM</title>
 <link rel="icon" type="image/png" href="/lenog-logo.png">
 <link rel="stylesheet" href="/equipment.css">
+<link rel="stylesheet" href="/tutorial/tutorial.css">
 <link rel="stylesheet" href="/bapteec-bom.css">
 <link rel="stylesheet" href="/bapteec-inquiry.css">
 <link rel="stylesheet" href="/swec-code.css">
@@ -5507,5 +5511,12 @@ window.__LENOG_READY__=true;
 })();
 </script>
 <script src="/admin-access-ui.js"></script>
+<!-- New user tutorial: lessons, then the step engine (public/tutorial/). -->
+<script src="/tutorial/lessons/helpers.js"></script>
+<script src="/tutorial/lessons/basics.js"></script>
+<script src="/tutorial/lessons/clients-contacts.js"></script>
+<script src="/tutorial/lessons/pipeline.js"></script>
+<script src="/tutorial/lessons/tenders.js"></script>
+<script src="/tutorial/engine.js"></script>
 </body>
 </html>
