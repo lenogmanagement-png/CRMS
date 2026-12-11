@@ -123,7 +123,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     assert.equal(f.persist.status().version, '9007199254740994');
     db.prepare('UPDATE kv_store SET value=?').run('saved edit'); await f.persist.save();
     assert.equal(f.persist.status().version, '9007199254740995');
-    const remote = new Database((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data, { readonly: true });
+    const remote = new Database(require('../snapshot-validation').decodeSnapshot((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data), { readonly: true });
     assert.equal(remote.prepare('SELECT value FROM kv_store').get().value, 'saved edit');
     assert.ok(remote.prepare("SELECT 1 FROM sqlite_master WHERE name='startup_migration'").get()); remote.close();
     assert.doesNotMatch(f.logs.join('\n'), /wrong|secret|crm_fixture|postgresql:\/\//);
@@ -144,7 +144,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     db.prepare('UPDATE kv_store SET value=?').run('pending local');
     await client.query('UPDATE public.crm_snapshot SET version=version+1,data=$1', [snapshot]);
     await assert.rejects(f.persist.save(), { code: 'CRM_SNAPSHOT_CONFLICT' });
-    assert.deepEqual((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data, snapshot);
+    assert.deepEqual(require('../snapshot-validation').decodeSnapshot((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data), snapshot);
     assert.equal(db.prepare('SELECT value FROM kv_store').get().value, 'pending local');
     assert.equal(f.persist.status().healthy, false);
   });
@@ -166,7 +166,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
     const first = fixture(st); await first.persist.restore(first.file); const one = first.open(); one.pragma('journal_mode=WAL'); await first.persist.attach(one);
     const second = fixture(st); await second.persist.restore(second.file); const two = second.open(); two.pragma('journal_mode=WAL'); await second.persist.attach(two);
     two.prepare('UPDATE kv_store SET value=?').run('isolated WAL edit'); await second.persist.save();
-    assert.equal((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data[18], 2);
+    assert.equal(require('../snapshot-validation').decodeSnapshot((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data)[18], 2);
     await first.persist.check(); assert.equal(one.prepare('SELECT value FROM kv_store').get().value, 'isolated WAL edit');
     const restarted = fixture(st); await restarted.persist.restore(restarted.file); assert.equal(restarted.open().prepare('SELECT value FROM kv_store').get().value, 'isolated WAL edit');
   });
@@ -258,7 +258,7 @@ test('snapshot recovery and health against an isolated PostgreSQL cluster', { ti
       const r = await f.request('/api/fixture', { method: 'POST' });
       assert.equal(r.status, 503); assert.equal((await r.json()).code, 'P0001');
       await f.waitFor(async () => (await f.request('/api/ready')).status === 503);
-      const remote = new Database((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data, { readonly: true });
+      const remote = new Database(require('../snapshot-validation').decodeSnapshot((await client.query('SELECT data FROM public.crm_snapshot')).rows[0].data), { readonly: true });
       assert.equal(remote.prepare('SELECT value FROM kv_store').get().value, 'authoritative'); remote.close();
       assert.doesNotMatch(f.output(), /fixture rejected write/);
     } finally {

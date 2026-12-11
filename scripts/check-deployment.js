@@ -13,7 +13,7 @@ function checkDeployment() {
     require('../snapshot-recovery').approvedSnapshot(process.env.CRM_RECOVERY_APPROVED_SHA256);
   }
   let scripts = 0;
-  for (const directory of [root, path.join(root, 'public')]) {
+  for (const directory of [root, path.join(root, 'public'), path.join(root, 'public/tutorial'), path.join(root, 'public/tutorial/lessons')]) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
       const filename = path.join(directory, entry.name);

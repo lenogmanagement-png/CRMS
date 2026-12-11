@@ -86,6 +86,10 @@ db.exec(`
 
 // ── App ─────────────────────────────────────────────────────────
 const app = express();
+// Tutorial backstop: refuses every write from a browser that is running a
+// lesson, before persistence or any route sees it (see tutorial.js).
+const tutorial = require("./tutorial");
+app.use(tutorial.tutorialWriteGuard);
 app.use("/api", persist.middleware);
 app.use(express.json({ limit: "25mb" }));
 const revalidatedAssets=new Set(['index.html','trading-performance-model.js','trading-po-margin-ui.js','trading-po-margin.css']);
@@ -98,6 +102,7 @@ app.use(express.static(path.join(__dirname, "public"), {
 // Admin module: sign-in, per-module edit permissions, activity log.
 // Must be installed before the routes below so its guards run first.
 const admin = require("./admin")(app, db);
+tutorial.installTutorialProgress(app, db);
 require("./reports")(app, db, admin);
 const tradingAnalytics = require('./trading-analytics')(db);
 app.get('/api/trading-analytics', admin.requirePerm('trading_performance','view'), (req,res) => {

@@ -18,7 +18,7 @@
 const fs = require('node:fs');
 const { Client } = require('pg');
 const { configuration, safeError, assessDurability, assessTransport, DURABILITY_SQL } = require('../persistence-config');
-const { validateSnapshot } = require('../snapshot-validation');
+const { decodeSnapshot, validateSnapshot } = require('../snapshot-validation');
 const crypto = require('node:crypto');
 
 async function inspect({ phase, connectionString, expectedHost, expectedPort = '5432', expectedDatabase, source, approvedSHA256 }) {
@@ -70,7 +70,7 @@ async function inspect({ phase, connectionString, expectedHost, expectedPort = '
           if (crypto.createHash('sha256').update(sourceBytes).digest('hex') !== approvedSHA256) blocking.push('CRM_SNAPSHOT_CHECKSUM_MISMATCH');
           const expected = validateSnapshot(sourceBytes);
           let actual;
-          try { actual = validateSnapshot(rows[0].data); } catch (e) { blocking.push(safeError(e).code); }
+          try { actual = validateSnapshot(decodeSnapshot(rows[0].data)); } catch (e) { blocking.push(safeError(e).code); }
           facts.snapshotVersion = rows[0].version;
           if (actual) {
             facts.committedSHA256 = actual.sha256;
