@@ -47,7 +47,7 @@
       {
         id: 'generate',
         title: t('Generate the preview', 'Jana pratonton'),
-        body: t('Keep every section ticked under **Include in report**, then press **Generate Report**. A preview is not saved: it is worked out from the live figures.', 'Kekalkan setiap bahagian ditanda di bawah **Include in report**, kemudian tekan **Generate Report**. Pratonton tidak disimpan: ia dikira daripada angka semasa.'),
+        body: t('Leave **Trading Performance** ticked under **Include in report** (the other sections can stay as they are), then press **Generate Report**. A preview is not saved: it is worked out from the live figures.', 'Biarkan **Trading Performance** ditanda di bawah **Include in report** (bahagian lain boleh kekal seperti sedia ada), kemudian tekan **Generate Report**. Pratonton tidak disimpan: ia dikira daripada angka semasa.'),
         target: 'button[type="submit"][form="rep-form"]',
         page: 'reports',
         check: {
@@ -57,7 +57,7 @@
             return L.rules([
               [b.type === 'monthly', t('Report Type should be Monthly Report.', 'Report Type sepatutnya Monthly Report.')],
               [Number(b.year) === P.year && Number(b.month) === P.month, t('The month should be ' + EN + '.', 'Bulan sepatutnya ' + MS + '.')],
-              [Array.isArray(b.sections) && b.sections.length === 5, t('Keep all five sections ticked.', 'Kekalkan kelima-lima bahagian ditanda.')]
+              [Array.isArray(b.sections) && b.sections.indexOf('trading') >= 0, t('Keep Trading Performance ticked: the next question is about it.', 'Kekalkan Trading Performance ditanda: soalan seterusnya mengenainya.')]
             ]);
           }
         }

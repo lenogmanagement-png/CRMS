@@ -117,12 +117,13 @@ test('sessions: signed, expiring, revocable; return paths stay on this origin', 
 function contents(db) {
   return Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(({ name }) => [name, crypto.createHash('sha256').update(JSON.stringify(db.prepare('SELECT * FROM "' + name.replaceAll('"', '""') + '" ORDER BY rowid').all())).digest('hex')]));
 }
-const schema = db => crypto.createHash('sha256').update(JSON.stringify(db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name').all())).digest('hex');
+const schemaRows = db => db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name').all();
+const schema = db => crypto.createHash('sha256').update(JSON.stringify(schemaRows(db))).digest('hex');
 
 async function harness(t, env) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'lenog-sso-'));
   const source = new Database(path.join(root, 'crm.db'), { readonly: true, fileMustExist: true });
-  const baseline = contents(source), baseSchema = schema(source);
+  const baseline = contents(source), baseSchema = schema(source), baseRows = schemaRows(source);
   await source.backup(path.join(folder, 'crm.db'));
   for (const name of fs.readdirSync(root).filter(n => n.endsWith('.js'))) fs.copyFileSync(path.join(root, name), path.join(folder, name));
   for (const name of ['public', 'node_modules', 'swec-reference']) fs.symlinkSync(path.join(root, name), path.join(folder, name), 'dir');
@@ -151,10 +152,10 @@ async function harness(t, env) {
     }
     throw Error('startup timed out: ' + logs);
   };
-  const copy = () => { const db = new Database(path.join(folder, 'crm.db'), { readonly: true }); try { return { contents: contents(db), schema: schema(db), users: db.prepare('SELECT * FROM app_users ORDER BY email').all() }; } finally { db.close(); } };
+  const copy = () => { const db = new Database(path.join(folder, 'crm.db'), { readonly: true }); try { return { contents: contents(db), schema: schema(db), rows: schemaRows(db), users: db.prepare('SELECT * FROM app_users ORDER BY email').all() }; } finally { db.close(); } };
   const stop = async () => { if (child && child.exitCode === null) { const e = once(child, 'exit'); child.kill('SIGTERM'); await e; } };
   const kv = () => { const db = new Database(path.join(folder, 'crm.db'), { readonly: true }); try { return db.prepare('SELECT key, value FROM kv_store ORDER BY key').all(); } finally { db.close(); } };
-  return { users, baseline, baseSchema, prepare, boot, stop, request, copy, kv, logs: () => logs };
+  return { users, baseline, baseSchema, baseRows, prepare, boot, stop, request, copy, kv, logs: () => logs };
 }
 const launchForm = (token, extra = {}) => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://portal.example.test' }, body: new URLSearchParams({ token, ...extra }).toString() });
 const cookieOf = res => (res.headers.get('set-cookie') || '').split(';')[0];
@@ -281,7 +282,15 @@ test('portal mode: SSO links existing accounts, rejects unauthorized access, pre
 
   await t.test('database preservation: no schema change, no new or altered users, business records intact', async () => {
     const after = h.copy();
-    assert.equal(after.schema, h.baseSchema, 'schema identical to production-pinned schema');
+    // Identical to the pinned schema, except tables a planned migration adds
+    // (schema-migrations.js); a development boot creates those directly.
+    const planned = new Set(require('../schema-migrations').MIGRATIONS.flatMap(m => Object.keys(m.adds)));
+    const key = r => r.type + ':' + r.name, base = new Map(h.baseRows.map(r => [key(r), r.sql]));
+    for (const r of after.rows) {
+      if (base.has(key(r))) assert.equal(r.sql, base.get(key(r)), 'schema object changed: ' + key(r));
+      else assert.ok(planned.has(r.tbl_name), 'unplanned schema object: ' + key(r));
+    }
+    for (const k of base.keys()) assert.ok(after.rows.some(r => key(r) === k), 'schema object removed: ' + k);
     assert.deepEqual(after.users, before.users, 'no user created, merged or modified by SSO');
     // Allowed differences: sign-in audit rows and the SSO security-state key.
     for (const [table, hash] of Object.entries(before.contents)) if (!['activity_log', 'sqlite_sequence', 'kv_store'].includes(table)) assert.equal(after.contents[table], hash, 'table changed: ' + table);
