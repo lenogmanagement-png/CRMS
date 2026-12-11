@@ -117,7 +117,9 @@
     for (var k in (extra || {})) q[k] = extra[k];
     return q;
   }
-  var y = String(YEAR);
+  // The trading register matches the year the module data was recorded in
+  // (fixtures-captured.js), so PO margins and reports line up with it.
+  var y = String(T.captured && T.captured.capturedAt ? Number(T.captured.capturedAt.slice(0, 4)) : YEAR);
   var TRADING = [
     quote('Q' + y + '-101', 'lsb', CLIENTS[0].name, 'Gate valves 6 inch (DEMO)', y + '-01-14', y + '-02-03', 180000, 172000, 'Won'),
     quote('Q' + y + '-102', 'lsb', CLIENTS[2].name, 'Pressure gauges (DEMO)', y + '-02-10', '', 42000, null, 'Lost'),
@@ -161,6 +163,68 @@
   T.route('GET', /^\/api\/tender-performance$/, function () { return { status: 200, body: { records: tenders() } }; });
   T.route('GET', /^\/api\/trading-analytics$/, function (req) {
     if (req.query.get('mode') === 'records') return { status: 200, body: { records: T.storeValue('lenog_crm_trading') || [] } };
+    return null;
+  });
+  // ── Module screens recorded from the real server (fixtures-captured.js) ────
+  var C = T.captured;
+  if (!C) return;
+  var live = clone(C.get || {});
+  T.capturedLive = live;
+  function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+  function ok(body) { return { status: 200, body: clone(body) }; }
+  function refuse(text) { return { status: 403, body: { error: text } }; }
+  var NOT_THIS_STEP = 'In the tutorial this save only works at the step that asks for it. Nothing was saved.';
+  function esc(re) { return re.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  // A recorded save answers only when the lesson step that asks for it has
+  // accepted the request; the screens it changes then show the recorded result.
+  Object.keys(C.saves || {}).forEach(function (key) {
+    var s = C.saves[key];
+    T.route(s.method, new RegExp('^' + esc(s.path) + '$'), function (req) {
+      if (T.pendingRequest !== req) return refuse(NOT_THIS_STEP);
+      Object.keys(s.get || {}).forEach(function (p) { live[p] = clone(s.get[p]); });
+      return ok(s.response);
+    });
+  });
+
+  // Previews change nothing, so they answer whenever the inputs match the demo.
+  var posts = C.posts || {};
+  if (posts['equipment-preview']) {
+    T.route('POST', /^\/api\/equipment\/rates\/preview$/, function (req) {
+      var name = decodeURIComponent((req.headers && req.headers['x-filename']) || '');
+      if (name !== 'Equipment-Rates-DEMO.xlsx') return { status: 422, body: { error: 'In the tutorial, upload the demo workbook Equipment-Rates-DEMO.xlsx (the lesson card has a link to download it). Nothing was saved.' } };
+      return ok(posts['equipment-preview'].response);
+    });
+  }
+  T.route('DELETE', /^\/api\/[a-z-]+(\/[a-z-]+)?\/preview\/[^/]+$/, function () { return { status: 200, body: { ok: true } }; });
+  if (posts['report-preview']) {
+    var rb = posts['report-preview'].body;
+    T.route('POST', /^\/api\/reports\/preview$/, function (req) {
+      var b = req.body || {};
+      if (b.type !== rb.type || Number(b.year) !== rb.year || Number(b.month) !== rb.month) {
+        var label = new Date(Date.UTC(rb.year, rb.month - 1, 1)).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        return { status: 422, body: { error: 'The tutorial has demo data for one report only: Monthly, ' + label + '. Choose that period to see the preview.' } };
+      }
+      return ok(posts['report-preview'].response);
+    });
+  }
+  T.route('GET', /^\/api\/reports$/, function () { return ok({ reports: [] }); });
+
+  // Imports, saved reports and exports are switched off in the tutorial.
+  T.route('POST', /^\/api\/.+\/(import|confirm)$/, function () { return refuse('Importing is switched off in the tutorial. In the real CRM this button saves the reviewed rows. Nothing was saved.'); });
+  T.route('POST', /^\/api\/reports(\/.*)?$/, function (req) {
+    if (/\/export\//.test(req.path)) return refuse('Exports are switched off in the tutorial. Outside the tutorial this downloads the report as a file.');
+    return refuse('Saving reports is switched off in the tutorial. Nothing was saved.');
+  });
+
+  // The one off SWEC masterlist migration review is an administrator task, not daily work.
+  T.route('GET', /^\/api\/swec-code\/migration$/, function () { return { status: 404, body: { error: 'The SWEC migration review is not part of the tutorial.' } }; });
+
+  // Everything else the module screens read comes from the recording.
+  T.route('GET', /^\/api\//, function (req) {
+    var full = req.path + (req.search || '');
+    if (Object.prototype.hasOwnProperty.call(live, full)) return ok(live[full]);
+    if (Object.prototype.hasOwnProperty.call(live, req.path)) return ok(live[req.path]);
     return null;
   });
 })();

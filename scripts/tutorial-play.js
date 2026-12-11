@@ -18,6 +18,8 @@ async function nav(page, view) { await page.click(`.ni[data-v="${view}"]`); }
 async function refused(page) {
   await page.waitForFunction(() => window.CrmsTutorial.state.attempts > 0, null, { timeout: 5000 });
   await page.waitForSelector('#tut-card .tut-box.err', { timeout: 5000 });
+  // Let the screen take the refusal back before the next attempt.
+  await page.waitForTimeout(200);
 }
 async function closeDrawers(page) {
   await page.evaluate(() => {
@@ -174,6 +176,115 @@ const PLAYS = {
  * Plays one lesson from the picker to "Lesson complete". `shot(name)` is
  * called after each step, for screenshots. Returns the steps played.
  */
+const DEMO_BOOK = require('path').join(__dirname, '..', 'public', 'tutorial', 'demo', 'Equipment-Rates-DEMO.xlsx');
+const inputs = p => p.evaluate(() => window.CrmsTutorial.captured.inputs);
+async function opened(p, id) { await p.waitForFunction(i => document.getElementById(i) && document.getElementById(i).open, id, { timeout: 5000 }); }
+
+Object.assign(PLAYS, {
+  database: {
+    'open-equipment': p => nav(p, 'equipment-rates'),
+    'search-crane': p => p.fill('#equipment-rates-search', 'crane'),
+    'lowest-crane': async p => { await choose(p, 'Mega Hoist Rental'); await refused(p); await choose(p, 'RM 2,950.00'); },
+    'add-equipment': p => p.click('#equipment-rates-add'),
+    'save-equipment': async p => {
+      const { equipment: e } = await inputs(p);
+      await opened(p, 'equipment-rates-editor');
+      // The card stays usable while a modal dialog is open.
+      await p.click('#tut-card [data-act="hint"]');
+      await p.waitForSelector('#equipment-rates-editor #tut-card .tut-box.hint');
+      await p.fill('#equipment-rates-input-supplier', e.supplier);
+      await p.fill('#equipment-rates-input-equipment', e.equipment);
+      await p.fill('#equipment-rates-input-uom', e.uom);
+      await p.fill('#equipment-rates-input-1', '280');
+      await p.click('#equipment-rates-save');
+      await refused(p);
+      await p.fill('#equipment-rates-input-1', '2800');
+      await p.click('#equipment-rates-save');
+    },
+    'upload-preview': async p => {
+      await p.fill('#equipment-rates-search', '');
+      await p.setInputFiles('#equipment-rates-file', { name: 'My-Rates.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(DEMO_BOOK) });
+      await refused(p);
+      await p.setInputFiles('#equipment-rates-file', DEMO_BOOK);
+    },
+    'read-preview': p => choose(p, 'Forklift 3 tonne'),
+    'cancel-preview': p => p.click('#equipment-rates-cancel'),
+    'open-bom': p => nav(p, 'bapteec-bom'),
+    'bom-search': async p => { await p.fill('#bom-search', 'MS-2045'); await choose(p, 'Serial BP-1001'); },
+    'open-inquiry': p => nav(p, 'bapteec-inquiry'),
+    'add-inquiry': p => p.click('#inq-add'),
+    'save-inquiry': async p => {
+      const { inquiry: q } = await inputs(p);
+      await opened(p, 'inq-editor');
+      for (const f of ['enquiry', 'itemName', 'itemPart', 'model', 'part']) await p.fill('#inq-input-' + f, q[f]);
+      await p.fill('#inq-input-cost', '1850');
+      await p.fill('#inq-input-price', '2400');
+      await p.click('#inq-save');
+    },
+    'open-swec': p => nav(p, 'swec-code'),
+    'create-swec': p => p.click('#swec-create'),
+    'save-swec': async p => {
+      const { swec: w } = await inputs(p);
+      await opened(p, 'swec-editor');
+      await p.fill('#swec-input-supplierCode', w.supplierCode);
+      await p.selectOption('#swec-input-entity', 'lsb');
+      await p.fill('#swec-input-service', w.service);
+      await p.fill('#swec-input-applicationStatus', w.applicationStatus);
+      await p.fill('#swec-input-validUntil', w.validUntil);
+      await p.fill('#swec-input-manufacturer', w.manufacturer);
+      await p.click('#swec-save');
+      await refused(p);
+      await p.selectOption('#swec-input-entity', w.entity);
+      await p.click('#swec-save');
+    },
+    'wrap-up': next
+  },
+  trading: {
+    'open-trading': p => p.click('#nav-trading'),
+    'win-rate': p => choose(p, '63%'),
+    'filter-lsk': p => p.click('#t-overlay .t-efp[data-te="lsk"]'),
+    'lsk-rate': async p => { await choose(p, '63%'); await refused(p); await choose(p, '50%'); },
+    'back-all': p => p.click('#t-overlay .t-efp[data-te="all"]'),
+    'top-client': p => choose(p, 'Petrolux Refining'),
+    margin: p => choose(p, 'RM 159,120.00'),
+    'wrap-up': next
+  },
+  procurement: {
+    'open-spp': p => nav(p, 'supplier-po-performance'),
+    'pic-filter': p => p.selectOption('#spp-pic', 'Lim Wei Ken'),
+    'pic-count': p => choose(p, '2'),
+    'open-details': p => p.locator('#spp-records tr', { hasText: 'SPO-DEMO-002' }).locator('[data-po-details]').click(),
+    'add-remark': async p => {
+      const { followUp } = await inputs(p);
+      await p.fill('#spp-note-text', 'Called supplier.');
+      await p.click('#spp-note-save');
+      await refused(p);
+      await p.fill('#spp-note-text', followUp);
+      await p.click('#spp-note-save');
+    },
+    'close-details': p => p.click('#spp-delivery-cancel'),
+    'open-cpp': p => nav(p, 'customer-po-performance'),
+    'not-linked': p => choose(p, '3'),
+    'open-sourcing': p => nav(p, 'sourcing-quotation-performance'),
+    'sq-pic': p => p.selectOption('#sq-pic', 'Lim Wei Ken'),
+    'sq-count': p => choose(p, '2'),
+    'wrap-up': next
+  },
+  reports: {
+    'open-reports': p => nav(p, 'reports'),
+    type: p => p.selectOption('#rep-type', 'monthly'),
+    month: async p => {
+      const b = await p.evaluate(() => window.CrmsTutorial.captured.posts['report-preview'].body);
+      await p.fill('#rep-month', b.year + '-' + String(b.month).padStart(2, '0'));
+    },
+    generate: p => p.click('button[type="submit"][form="rep-form"]'),
+    read: p => choose(p, 'RM 61,000.00'),
+    outputs: next,
+    history: p => p.click('#rep-tab-history'),
+    'wrap-up': next
+  }
+});
+
 async function playLesson(page, lessonId, { shot } = {}) {
   await page.click('#tut-start');
   await page.click(`[data-start="${lessonId}"]`);
@@ -185,7 +296,7 @@ async function playLesson(page, lessonId, { shot } = {}) {
   for (let i = 0; i < steps.length; i++) {
     const id = steps[i];
     await page.waitForFunction(n => window.CrmsTutorial.state.index === n, i, { timeout: 5000 });
-    if (shot) await shot(`${lessonId}--${String(i + 1).padStart(2, '0')}-${id}`);
+    if (shot) { await page.waitForTimeout(1300); await shot(`${lessonId}--${String(i + 1).padStart(2, '0')}-${id}`); }
     try { await plays[id](page); }
     catch (e) { throw new Error(`${lessonId} step ${id}: ${e.message}`); }
     try {

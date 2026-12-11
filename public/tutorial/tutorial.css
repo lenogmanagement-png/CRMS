@@ -63,3 +63,5 @@
 
 @media (max-width:900px){.tut-btn span{display:none}.tut-card{right:8px;bottom:8px;width:calc(100vw - 16px)}}
 @media print{.tut-frame,.tut-ring,.tut-card,.tut-welcome,.tut-btn{display:none!important}}
+.tut-link{color:#c2410c;font-weight:600;text-decoration:underline}
+.crms-tutorial #swec-migration{display:none!important}

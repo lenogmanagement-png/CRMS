@@ -82,7 +82,11 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   // Lesson text may mark words **bold**.
-  function rich(t) { return esc(tr(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  // **bold**, and [label](/tutorial/...) for the lesson's own demo files.
+  function rich(t) {
+    return esc(tr(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/\[([^\]]+)\]\((\/tutorial\/[A-Za-z0-9._\/-]+)\)/g, '<a class="tut-link" href="$2" download><i class="ti ti-download"></i> $1</a>');
+  }
   function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 
   // ── Progress (the one thing the tutorial saves) ───────────────────────────
@@ -223,6 +227,19 @@
   var memory = {};
   var pending = null;
   T.memory = memory;
+  // The request the current step has accepted: fixtures answer a recorded save only for it.
+  Object.defineProperty(T, 'pendingRequest', { get: function () { return pending; } });
+
+  // A modal <dialog> makes everything outside it inert, so the card and ring
+  // move into the top open dialog while one is showing.
+  function host() {
+    var open = [].slice.call(document.querySelectorAll('dialog[open]')).filter(function (d) {
+      try { return d.matches(':modal'); } catch (e) { return true; }
+    });
+    return open[open.length - 1] || document.body;
+  }
+  T.host = host;
+  function rehome(node) { var h = host(); if (node && node.parentNode !== h) h.appendChild(node); }
 
   function step() { return state && !state.finished ? state.lesson.steps[state.index] : null; }
   function value(v) { return typeof v === 'function' ? v(memory) : v; }
@@ -274,6 +291,21 @@
       setTimeout(function () { if (state) { state.justPassed = false; renderCard(); } }, 1400);
     }
     renderAll();
+    bringIntoView();
+  }
+  // When the next step points below or above the visible part of the page,
+  // scroll it into view (twice: some screens draw their content a moment later).
+  function bringIntoView() {
+    var at = state && state.index;
+    [350, 1200].forEach(function (ms) {
+      setTimeout(function () {
+        if (!state || state.index !== at || state.finished) return;
+        var t = T.target();
+        if (!t) return;
+        var r = t.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight * 0.65) t.scrollIntoView({ block: r.height > window.innerHeight * 0.6 ? 'start' : 'center' });
+      }, ms);
+    });
   }
   function wrong(errors) {
     state.attempts++; state.errors = errors; state.justPassed = false;
@@ -358,10 +390,12 @@
 
   var ring, frame;
   function positionRing() {
+    rehome(document.getElementById('tut-card'));
     var s = step();
     var t = s && s.target ? resolve(value(s.target)) : null;
     if (!t) { if (ring) ring.style.display = 'none'; placeCard({ left: -1, right: -1, top: -1, bottom: -1 }); return; }
     if (!ring) { ring = document.createElement('div'); ring.className = 'tut-ring'; document.body.appendChild(ring); }
+    rehome(ring);
     var r = t.getBoundingClientRect();
     placeCard(r);
     ring.style.display = 'block';
@@ -455,7 +489,7 @@
       else if (a === 'picker') openPicker();
       else if (a === 'min') { minimised = !minimised; renderCard(); }
     });
-    document.body.appendChild(card);
+    host().appendChild(card);
     applyCorner(card);
     positionRing();
   }

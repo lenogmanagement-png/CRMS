@@ -55,6 +55,10 @@
   // without a lesson. A lesson tab sets it again every two seconds.
   if (!T.active) { clearCookie(); return; }
   setCookie();
+  document.documentElement.classList.add('crms-tutorial');
+  // The module screens' dummy answers, recorded from the real server code by
+  // scripts/tutorial-capture.js. Loaded only during a lesson, before fixtures.js.
+  document.write('<script src="/tutorial/fixtures-captured.js"><\/script>');
 
   // ── The tutorial account ──────────────────────────────────────────────────
   // The learner's own name and email, with every module open except the
@@ -180,8 +184,16 @@
     return text;
   }
 
-  function toRequest(method, u, body) {
-    return { method: method, path: u.pathname, search: u.search, query: u.searchParams, body: parseBody(body) };
+  function headerMap(h) {
+    var out = {};
+    if (!h) return out;
+    if (typeof Headers !== 'undefined' && h instanceof Headers) h.forEach(function (v, k) { out[k.toLowerCase()] = v; });
+    else if (Array.isArray(h)) h.forEach(function (p) { out[String(p[0]).toLowerCase()] = p[1]; });
+    else for (var k in h) out[k.toLowerCase()] = h[k];
+    return out;
+  }
+  function toRequest(method, u, body, headers) {
+    return { method: method, path: u.pathname, search: u.search, query: u.searchParams, body: parseBody(body), headers: headerMap(headers) };
   }
 
   // ── fetch ─────────────────────────────────────────────────────────────────
@@ -204,7 +216,7 @@
     var bodyPromise = init && init.body != null ? Promise.resolve(init.body)
       : (input && typeof input === 'object' && input.text && method !== 'GET' ? input.text() : Promise.resolve(null));
     return bodyPromise.then(function (body) {
-      var res = answer(toRequest(method, u, body));
+      var res = answer(toRequest(method, u, body, (init && init.headers) || (input && input.headers)));
       // Let the screen render between request and answer, as with a real server.
       return new Promise(function (resolve) {
         setTimeout(function () {
@@ -265,7 +277,7 @@
       real.send(body);
       return;
     }
-    var res = answer(toRequest(this._method, this._u, body));
+    var res = answer(toRequest(this._method, this._u, body, this._headers));
     var text = res.body == null ? '' : JSON.stringify(res.body);
     if (!this._async) this._finish(res.status, text);
     else setTimeout(function () { self._finish(res.status, text); }, 30);
