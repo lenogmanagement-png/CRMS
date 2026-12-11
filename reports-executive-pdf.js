@@ -2,8 +2,10 @@
 const PDF=require('pdfkit'),fs=require('node:fs'),path=require('node:path'),p=require('./public/reports-presentation');
 const C=p.colors,M=36,G=12,logo=path.join(__dirname,'public/lenog-logo.png');
 module.exports=async function executivePDF(report,res,options={}){
+ // Reports generated with executive answers use the CEO/CCO layout; older saved snapshots keep this layout.
+ if(report.snapshot.executive)return require('./reports-ceo-pdf')(report,res,options);
  const snapshot=report.snapshot,keys=snapshot.selectedSections,available=keys.filter(k=>!snapshot.sections[k].empty),empty=keys.filter(k=>snapshot.sections[k].empty),ins=p.insights(snapshot);
- const doc=new PDF({autoFirstPage:false,size:'A4',margins:{top:M,right:M,bottom:M,left:M},bufferPages:true,info:{Title:'LENOG '+(snapshot.period.type==='monthly'?'Monthly':'Biweekly')+' Management Report — '+snapshot.period.label,Author:'LENOG Group'}}),chunks=[],audit=[];
+ const doc=new PDF({autoFirstPage:false,size:'A4',margins:{top:M,right:M,bottom:M,left:M},bufferPages:true,info:{Title:'LENOG '+(snapshot.period.type==='monthly'?'Monthly':snapshot.period.type==='weekly'?'Weekly':'Biweekly')+' Management Report — '+snapshot.period.label,Author:'LENOG Group'}}),chunks=[],audit=[];
  const done=new Promise((resolve,reject)=>{doc.on('data',c=>chunks.push(c));doc.on('end',resolve);doc.on('error',reject);});
  let y=0,pageTitle='',landscape=false;
  const W=()=>doc.page.width-M*2,B=()=>doc.page.height-58;
@@ -44,7 +46,7 @@ module.exports=async function executivePDF(report,res,options={}){
   if(c.labels.length>count)text('Top '+count+' of '+c.labels.length+' categories · Full series in Excel',x+12,top+height-18,width-24,7.5,{color:C.muted,lineGap:0});
  }
  // Page 1: branded overview and a curated set of at most ten unchanged KPI values.
- newPage('', 'COMMERCIAL PERFORMANCE REPORT');text(snapshot.period.type==='monthly'?'Monthly Management Report':'Biweekly Management Report',M,101,W(),24,{bold:true,color:C.dark});text(snapshot.period.label,M,137,W(),14,{color:C.green});
+ newPage('', 'COMMERCIAL PERFORMANCE REPORT');text((snapshot.period.type==='monthly'?'Monthly':snapshot.period.type==='weekly'?'Weekly':'Biweekly')+' Management Report',M,101,W(),24,{bold:true,color:C.dark});text(snapshot.period.label,M,137,W(),14,{color:C.green});
  const metadata=[['REPORTING ENTITY',snapshot.period.entity==='all'?'All Entities':snapshot.period.entity.toUpperCase()],['GENERATED',p.date(report.createdAt||report.syncedAt,true)],['REPORT STATUS',report.status]];metadata.forEach(([label,value],i)=>{const x=M+i*W()/3;text(label,x,176,W()/3-12,8,{bold:true,color:C.muted,lineGap:0});text(value,x,191,W()/3-12,10,{bold:true,lineGap:2});});
  y=233;metricCards(p.overview(snapshot),2,true);y+=10;heading('Management overview');paragraph(p.overviewText(snapshot));
  if(empty.length){ensure(55);const content=empty.map(k=>p.modules[k]?.short+': '+p.narrative(snapshot.sections[k].message)).join(' ');const h=Math.max(47,doc.heightOfString(content,{width:W()-24})+25);box(M,y,W(),h,C.light);text(content,M+12,y+12,W()-24,9.5,{color:C.muted});y+=h+12;}

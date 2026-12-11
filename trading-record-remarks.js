@@ -1,18 +1,23 @@
 'use strict';
 
-module.exports = function installRecordRemarks(app, db, admin) {
+// Shared with schema-migrations.js: the production schema pin hashes this exact text.
+const TABLE_SQL = `CREATE TABLE IF NOT EXISTS trading_record_remarks (
+    record_type TEXT NOT NULL, record_key TEXT NOT NULL,
+    text TEXT NOT NULL, version INTEGER NOT NULL,
+    updated_at TEXT NOT NULL, updated_by TEXT NOT NULL,
+    PRIMARY KEY(record_type,record_key)
+  )`;
+
+module.exports = installRecordRemarks;
+module.exports.TABLE_SQL = TABLE_SQL;
+function installRecordRemarks(app, db, admin) {
   // Importers never write this table. Source values and human notes have
   // independent lifecycles, including an explicit version for concurrent edits.
   // Production opens the verified snapshot read-only during startup and pins its
   // schema, so a missing table must not be created here: that needs a planned
   // snapshot migration. Until then remarks read as empty and cannot be saved.
   const tableExists = () => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trading_record_remarks'").get();
-  if (!tableExists() && !db.pragma('query_only', { simple: true })) db.exec(`CREATE TABLE IF NOT EXISTS trading_record_remarks (
-    record_type TEXT NOT NULL, record_key TEXT NOT NULL,
-    text TEXT NOT NULL, version INTEGER NOT NULL,
-    updated_at TEXT NOT NULL, updated_by TEXT NOT NULL,
-    PRIMARY KEY(record_type,record_key)
-  )`);
+  if (!tableExists() && !db.pragma('query_only', { simple: true })) db.exec(TABLE_SQL);
   let statements;
   function prepared() {
     if (statements) return statements;

@@ -10,7 +10,7 @@ const url=new URL(base),email=process.env.LENOG_BROWSER_USER_EMAIL;
 if(!['127.0.0.1','localhost'].includes(url.hostname)&&!url.hostname.endsWith('.replit.dev'))throw Error('Only a development preview URL is accepted.');
 if(!email)throw Error('Set LENOG_BROWSER_USER_EMAIL to an existing authorized preview user.');
 const sections={trading:'Trading Performance',tender:'Tender Performance',supplierPO:'Supplier PO Performance',customerPO:'Customer PO Performance',sourcingQuotation:'Sourcing & Quotation Performance'};
-const subtitle='Generate consolidated biweekly and monthly management performance reports across all five analytics modules.';
+const subtitle='Generate consolidated weekly, biweekly and monthly management performance reports across all five analytics modules.';
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/repl/tools/bin/chromium',args:['--no-sandbox']});
  try{

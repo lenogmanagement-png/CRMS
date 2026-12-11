@@ -36,3 +36,9 @@ test('entity/PIC filters precede action calculations and monitoring data exposes
   const data=m.records([{id:'id',entity:'lsb',revision:3,data:{supplierPo:'PO',followUp:{nextFollowUpDate:'2026-12-01',updatedAt:'2026-11-24T00:00:00Z'},monitoring:{deliveryState:'Outstanding'}}}],asOf);
   assert.equal(data.records[0].nextFollowUpDate,'2026-12-01');
 });
+test('outstanding POs split into within time frame, past time frame and Critical (>30 days late)',()=>{
+  const rows=[0,5,-1,-30,-31,-200].map(n=>row(n)).concat([row(-3,{expectedDate:null}),row(-40,{deliveryState:'Partially Delivered'}),row(-40,{deliveryState:'Delivered'})]);
+  assert.deepEqual(m.outstandingSummary(rows,asOf),{within:2,past:2,critical:2,undated:1});
+  for(const band of ['within','past','critical','undated'])assert.equal(rows.filter(r=>m.actionMatches(r,'outstanding:'+band,asOf)).length,m.outstandingSummary(rows,asOf)[band]);
+  const s=m.summarize(rows),b=m.outstandingSummary(rows,asOf);assert.equal(b.within+b.past+b.critical+b.undated,s.outstanding);
+});

@@ -27,6 +27,7 @@ const MODULES = [
   { id: "supplier_po_performance", label: "Supplier PO Performance", group: "Analytics" },
   { id: "customer_po_performance", label: "Customer PO Performance", group: "Analytics", editable: false },
   { id: "sourcing_quotation_performance", label: "Sourcing & Quotation Performance", group: "Analytics" },
+  { id: "customer_surveys", label: "Customer Surveys", group: "Analytics" },
   { id: "reports", label: "View Reports", group: "Reports" },
   { id: "reports_generate", label: "Generate Reports", group: "Reports" },
   { id: "reports_manage", label: "Manage Reports", group: "Reports" },
@@ -81,7 +82,7 @@ function cleanPerms(p, legacy = true) {
     // New module: preserve legacy defaults elsewhere, but grant no equipment
     // access to ordinary users. Existing administrators can manage the module
     // without rewriting any stored permissions on startup.
-    if (m === "equipment" || m.startsWith("reports")) {
+    if (m === "equipment" || m.startsWith("reports") || m === "customer_surveys") {
       const admin = p && p.admin;
       const administrator = admin && typeof admin === "object" ? !!admin.edit : !!admin;
       const allowed = v == null ? administrator : !!v;
@@ -135,7 +136,7 @@ module.exports = function installAdmin(app, db) {
   // lowercased email on the first sign-in only; store `sub`). Kept under a
   // reserved kv_store key: no schema change, durable in the snapshot.
   const SSO_LINKS_KEY = "lenog_crm_sso_links";
-  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, "lenog_sourcing_quotation_v1", require("./tutorial").PROGRESS_KEY]);
+  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, "lenog_sourcing_quotation_v1", "lenog_crm_survey_seen", require("./tutorial").PROGRESS_KEY]);
   const readLinks = () => { try { return JSON.parse((authState.get.get(SSO_LINKS_KEY) || {}).value || "{}").links || {}; } catch { return {}; } };
   const linkIdentity = db.transaction((sub, email) => {
     const links = readLinks();
@@ -438,7 +439,8 @@ module.exports = function installAdmin(app, db) {
   });
 
   // Everything else under /api needs a signed-in user.
-  app.use("/api", (req, res, next) => (req.path === "/health" ? next() : requireUser(req, res, next)));
+  // /public/* holds the customer survey submission only; it never reads CRM data.
+  app.use("/api", (req, res, next) => (req.path === "/health" || req.path === "/public/survey" ? next() : requireUser(req, res, next)));
 
   app.get("/api/activities", requirePerm("activities", "view"), (req, res) => {
     const row = q.getKv.get("lenog_crm_tenders");

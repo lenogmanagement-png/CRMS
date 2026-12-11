@@ -14,3 +14,45 @@ mtime_ms = 1796176070455
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/95be1734-7320-4ac8-8f8c-93c51f425e84/44057d33-f8b2-4bbd-8c46-cd0145f38ff1"
 storage_version_token = "1796176079830669"
 content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "_ktXhNeKlmjQG8bUjW4tH"
+uri = "file://generated-artifacts/report-current.pdf"
+type = "pdf"
+title = "Current Monthly Management Report (November 2026, live data)"
+description = "What the Reports section produces today, generated from a copy of live data. Nothing was saved."
+logical_id = "309c299b-0160-46d8-adc0-0ef20bf60f3f"
+content_hash = "sha256:2ffc76a83e905d19db100bfab4cf06076039f5d10fcef8e711fb5b5e032ca6a0"
+size = 34709
+mtime_ms = 1796200506129
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/309c299b-0160-46d8-adc0-0ef20bf60f3f/975f8e80-d1f9-49ba-9d7e-322bd434117d"
+storage_version_token = "1796200548317228"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "tEgG0Ch12oLIO8VnZS9nx"
+uri = "file://generated-artifacts/ceo-nov.pdf"
+type = "pdf"
+title = "Sample CEO/CCO report — November 2026"
+description = "Generated from a copy of live data (not saved in the CRM)."
+logical_id = "05e89ef4-75cc-41b2-8d57-3fb451c3279b"
+content_hash = "sha256:9db9b26ab78a3209e3e793c002a797b9f55364da159cdc3f173fe60ac99d0914"
+size = 23663
+mtime_ms = 1796201920469
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/05e89ef4-75cc-41b2-8d57-3fb451c3279b/56ec6535-91e6-4aad-9484-01b9b5b4b140"
+storage_version_token = "1796202580002743"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "dQ_DlcFEiiNW_CLz1Pe0-"
+uri = "file://generated-artifacts/wk-2026-11-09.pdf"
+type = "pdf"
+title = "Sample weekly report — 9 to 15 Nov 2026"
+description = "Generated from a copy of live data (not saved in the CRM)."
+logical_id = "3e6b9eae-3822-4f7a-a5cc-adbe2e502349"
+content_hash = "sha256:04c3fd6d338d80b0fd63d10fecbb91be65592de0c528fce2cb0d7e7b777ee9aa"
+size = 22950
+mtime_ms = 1796346921643
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/3e6b9eae-3822-4f7a-a5cc-adbe2e502349/e7f80835-1e1a-4b87-b6a2-ac562ffa1768"
+storage_version_token = "1796347156849421"
+content_type = "application/pdf"

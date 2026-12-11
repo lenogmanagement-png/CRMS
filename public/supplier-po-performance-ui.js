@@ -3,6 +3,7 @@
   const m=window.SupplierPOPerformance,el=id=>document.getElementById('spp-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const kpis=[['total','Total Supplier POs','Distinct PO numbers',''],['fully','Delivered','Delivery complete','Delivered'],['outstanding','Outstanding','Awaiting delivery','Outstanding'],['partial','Partially Delivered','Delivery in progress','Partially Delivered'],['overdue','Overdue POs','Open POs past Expected Date','Overdue']];
   const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8','#746784'];
+  const bandColors={within:'#3d7da5',past:'#e07b39',critical:'#c0392b',undated:'#9cc3dc'};
   const canEdit=()=>!!window.lenogCanEdit?.('supplier_po_performance'),canView=()=>!!window.lenogCanView?.('supplier_po_performance');
   let editing=null,followUpEditing=null,savingDelivery=false,savingNote=false,savingFollowUp=false,noteRequest=null;
   let data=null,page=0,followUpPage=0,loadVersion=0,upload=null,busy=false,uploadVersion=0,waitingFile=null,entityChosen=false,selection='';
@@ -21,15 +22,21 @@
     el('upcoming-counts').innerHTML=[7,14].map(days=>actionButton('upcoming-'+days,'upcoming:'+days,'Today through next '+days+' days',actions?.['upcoming'+days])).join('');
     el('action-hint').textContent=data?'Date basis: '+data.asOf+' (UTC). '+actions.unknownDates+' POs with missing / invalid dates or unknown delivery status are excluded from dated counts; they are not classified as on time.':'Date-based accountability counts are unavailable until data loads.';
     const active=kpis.find(([key])=>selection==='kpi:'+key),tableRows=active?(active[3]?m.filter(rows,{state:active[3]}):rows):rows.filter(r=>m.actionMatches(r,selection,data?.asOf));
-    const actionLabel=selection.startsWith('age:')?'Overdue '+selection.slice(4).replace('-','–')+' days':selection.startsWith('upcoming:')?'Upcoming · today through next '+selection.slice(9)+' days':'';
+    const band=m.outstandingBands.find(([key])=>selection==='outstanding:'+key),actionLabel=band?band[1]:selection.startsWith('age:')?'Overdue '+selection.slice(4).replace('-','–')+' days':selection.startsWith('upcoming:')?'Upcoming · today through next '+selection.slice(9)+' days':'';
     el('drilldown').hidden=!selection;
     el('active-filter').textContent=selection?'Active '+(active?'KPI filter: '+active[1]:'filter: '+actionLabel)+' · '+tableRows.length.toLocaleString()+' records within current filters':'';
     if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations · '+rows.filter(r=>r.needsReview).length+' require review. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+rows.filter(r=>r.overdue==null).length+' with unknown overdue status. Overdue: Expected Date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Delivered and Cancelled POs are excluded. Missing or invalid dates on open POs and unknown delivery states show Unknown; PO Date filters exclude undated POs.';
-    const values=[s.fully,s.outstanding,s.partial,s.unknown,s.cancelled];let offset=0;
-    const stops=values.map((n,i)=>{const start=offset;offset+=s.total?n/s.total*100:0;return colors[i]+' '+start+'% '+offset+'%';});
+    // The donut splits Outstanding into its date bands; other states keep their colours.
+    const bands=data?m.outstandingSummary(rows,data.asOf):{within:0,past:0,critical:0,undated:0};
+    const slices=[['Delivered',s.fully,colors[0]],...m.outstandingBands.filter(([key])=>key!=='undated'||bands.undated).map(([key,label])=>[label,bands[key],bandColors[key],'outstanding:'+key]),['Partially Delivered',s.partial,colors[2]],['Unknown',s.unknown,colors[3]],['Cancelled',s.cancelled,colors[4]]];
+    let offset=0;
+    const stops=slices.map(([,n,color])=>{const start=offset;offset+=s.total?n/s.total*100:0;return color+' '+start+'% '+offset+'%';});
     el('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf1ef';el('donut-total').textContent=data?s.total.toLocaleString():'—';
-    el('donut').setAttribute('aria-label','Delivery status: '+m.chartStates.map((label,i)=>label+' '+values[i]).join(', '));
-    el('legend').innerHTML=m.chartStates.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'<b>'+values[i]+'</b></span>').join('');
+    el('donut').setAttribute('aria-label','Delivery status: '+slices.map(([label,n])=>label+' '+n).join(', '));
+    el('legend').innerHTML=slices.map(([label,n,color,action])=>action
+      ?'<button type="button" class="spp-legend-item spp-legend-band'+(selection===action?' selected':'')+'" data-action="'+action+'" aria-pressed="'+(selection===action)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><i style="background:'+color+'"></i>'+esc(label)+'<b>'+n+'</b></button>'
+      :'<span class="spp-legend-item"><i style="background:'+color+'"></i>'+esc(label)+'<b>'+n+'</b></span>').join('')
+      +'<p class="spp-sub spp-legend-note">Outstanding '+s.outstanding+': within time frame = Expected Date today or later; past time frame = 1–30 days late; Critical = more than 30 days late. Select one to list its POs.</p>';
     const pics=[...new Set(rows.map(r=>r.pic))].map(pic=>({pic,rows:rows.filter(r=>r.pic===pic)})).sort((a,b)=>b.rows.length-a.rows.length||a.pic.localeCompare(b.pic)),max=Math.max(1,...pics.map(p=>p.rows.length));
     el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown,v.cancelled],label=p.pic+': '+p.rows.length+' POs; '+m.chartStates.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
     page=Math.min(page,Math.max(0,Math.ceil(tableRows.length/10)-1));const visible=tableRows.slice(page*10,page*10+10);
@@ -217,6 +224,12 @@
     const button=event.target.closest('button[data-kpi]');if(!button||button.disabled)return;
     selection='kpi:'+button.dataset.kpi;page=0;render();
     el('kpis').querySelector('[data-kpi="'+button.dataset.kpi+'"]').focus({preventScroll:true});
+    el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;
+    el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  });
+  el('legend').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-action]');if(!button||button.disabled)return;
+    const action=button.dataset.action;selection=action;page=0;render();el('legend').querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
     el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;
     el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
   });

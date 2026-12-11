@@ -31,11 +31,12 @@ const m=require('../public/supplier-po-performance-model');
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base);await page.locator('[data-v="supplier-po-performance"]').click();
    await page.waitForFunction(()=>document.querySelectorAll('#spp-records [data-po-details]').length===10);
+   if(process.env.SHOT)await page.locator('.spp-chart').first().screenshot({path:process.env.SHOT});
    const all=m.records(db.prepare('SELECT * FROM po_monitoring_records').all().map(r=>({...r,data:JSON.parse(r.data_json)})),today).records;
    for(const entity of ['all','lsb','lsk','sp']){
      await page.locator('#spp-entity').selectOption(entity);
      const rows=m.filter(all,{entity});
-     for(const selection of ['age:1-7','age:8-14','age:15-30','age:31+','upcoming:7','upcoming:14']){
+     for(const selection of ['age:1-7','age:8-14','age:15-30','age:31+','upcoming:7','upcoming:14','outstanding:within','outstanding:past','outstanding:critical']){
        const expected=rows.filter(r=>m.actionMatches(r,selection,today)).map(r=>r.id).sort();
        await page.locator('[data-action="'+selection+'"]').click();
        const actual=[];

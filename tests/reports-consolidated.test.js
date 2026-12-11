@@ -12,7 +12,7 @@ async function sources(){const rfx=(await sourcing.parse(workbook)).rows.map(r=>
 test('five-section monthly and both halves match all five dashboards for each supported entity',async()=>{
  const loaders=await sources();
  for(const type of ['monthly','biweekly'])for(const half of [1,2])for(const entity of ['all','lsb','lsk','sp']){
-  const s=report.buildMulti({...period,type,half,entity},loaders),f={entity,from:s.period.start,to:s.period.end};assert.equal(s.schemaVersion,4);assert.deepEqual(s.selectedSections,sections);
+  const s=report.buildMulti({...period,type,half,entity},loaders),f={entity,from:s.period.start,to:s.period.end};assert.equal(s.schemaVersion,5);assert.deepEqual(s.selectedSections,sections);
   assert.deepEqual(s.sections.trading.kpis,report.build(tradingRecords,s.period).kpis);assert.deepEqual(s.sections.trading.statusSummary,trading.tradingTotals(report.selected(tradingRecords,s.period)));
   assert.deepEqual(s.sections.tender.kpis,tp.summarize(tp.filter(tenderRecords,f)));assert.deepEqual(s.sections.supplierPO.kpis,sp.summarize(sp.filter(loaders.supplierPO().records,f)));
   assert.deepEqual(s.sections.customerPO.kpis,cp.summarize(cp.filter(loaders.customerPO().records,f)));
