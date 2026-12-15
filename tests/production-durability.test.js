@@ -45,7 +45,7 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
   const originalTenders=original.prepare('SELECT * FROM tenders ORDER BY id').all();
   const originalActivity=original.prepare('SELECT * FROM activity_log ORDER BY id').all();original.close();
   let number=0;
-  async function boot(databaseUser='durability_fixture') {
+  async function boot(databaseUser='durability_fixture',extraEnv={}) {
     const folder=path.join(dir,'container-'+(++number));fs.mkdirSync(folder);
     for(const e of fs.readdirSync(root,{withFileTypes:true})){
       if(e.isFile()&&e.name.endsWith('.js'))fs.copyFileSync(path.join(root,e.name),path.join(folder,e.name));
@@ -54,12 +54,12 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
     fs.symlinkSync(path.join(root,'node_modules'),path.join(folder,'node_modules'),'dir');
     assert.equal(fs.existsSync(path.join(folder,'crm.db')),false);
     const appPort=await freePort();let output='';
-    const child=spawn(process.execPath,[path.join(folder,'start.js')],{cwd:folder,env:{...process.env,PORT:String(appPort),REPLIT_DEPLOYMENT:'1',CRM_PERSIST:'1',CRM_SNAPSHOT_DATABASE_URL:'',CRM_RECOVERY_APPROVED_SHA256:'',CRM_ALLOW_INITIAL_SETUP:'',ADMIN_EMAILS:'do-not-add@example.test',DATABASE_URL:`postgresql://${databaseUser}@127.0.0.1:${pgPort}/postgres?sslmode=disable`,CRM_EXPECTED_PRODUCTION_HOST:'127.0.0.1',CRM_EXPECTED_PRODUCTION_PORT:String(pgPort),CRM_EXPECTED_PRODUCTION_DATABASE:'postgres',CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256:checksum,CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256:baseline.schemaSHA256},stdio:['ignore','pipe','pipe']});
+    const child=spawn(process.execPath,[path.join(folder,'start.js')],{cwd:folder,env:{...process.env,PORT:String(appPort),REPLIT_DEPLOYMENT:'1',CRM_PERSIST:'1',CRM_SNAPSHOT_DATABASE_URL:'',CRM_RECOVERY_APPROVED_SHA256:'',CRM_ALLOW_INITIAL_SETUP:'',ADMIN_EMAILS:'do-not-add@example.test',DATABASE_URL:`postgresql://${databaseUser}@127.0.0.1:${pgPort}/postgres?sslmode=disable`,CRM_EXPECTED_PRODUCTION_HOST:'127.0.0.1',CRM_EXPECTED_PRODUCTION_PORT:String(pgPort),CRM_EXPECTED_PRODUCTION_DATABASE:'postgres',CRM_EXPECTED_PRODUCTION_SNAPSHOT_SHA256:checksum,CRM_EXPECTED_PRODUCTION_SCHEMA_SHA256:baseline.schemaSHA256,CRM_REQUEST_HOLD_MS:'1000',...extraEnv},stdio:['ignore','pipe','pipe']});
     child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);const exited=once(child,'exit');
     const request=(route,options={})=>fetch(`http://127.0.0.1:${appPort}${route}`,{...options,headers:{'X-User-Email':email,...options.headers},signal:AbortSignal.timeout(5000)});
     const stop=async(signal='SIGTERM')=>{if(child.exitCode===null&&child.signalCode===null)child.kill(signal);return await exited;};
-    async function wait(predicate){const end=Date.now()+20000;while(Date.now()<end){if(child.exitCode!==null)throw Error('Isolated app exited');try{if(await predicate())return;}catch{}await delay(40);}throw Error('Isolated app timed out: '+output);}
-    const app={request,stop,wait,output:()=>output,folder};apps.push(app);return app;
+    async function wait(predicate,limit=20000){const end=Date.now()+limit;while(Date.now()<end){if(child.exitCode!==null)throw Error('Isolated app exited');try{if(await predicate())return;}catch{}await delay(40);}throw Error('Isolated app timed out: '+output);}
+    const app={request,stop,wait,output:()=>output,folder,child};apps.push(app);return app;
   }
   async function ready(app){await app.wait(async()=> (await app.request('/api/ready')).status===200);}
   async function mutate(app,method,route,body,status){const r=await app.request(route,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});assert.equal(r.status,status,await r.clone().text());return status===204?null:r.json();}
@@ -89,14 +89,28 @@ test('production CRUD is durable across crash, redeploy, reconnection and single
     await Promise.all(Array.from({length:6},(_,n)=>mutate(third,'POST','/api/tenders',make('parallel-'+n),201)));
     const records=await(await third.request('/api/tenders')).json();assert.equal(records.filter(r=>r.bbRef.startsWith('DURABILITY-ONLY-parallel-')).length,6);
   });
-  await t.test('writer-connection loss fences the old process; a reconnecting replacement preserves committed CRUD',async()=>{
+  await t.test('a lost writer session is reclaimed in place when the durable version is unchanged',async()=>{
+    // An idle database (Neon scale to zero) closes the session while Autoscale has paused the CRM.
     const killed=await client.query("SELECT pg_terminate_backend(pid) AS killed FROM pg_stat_activity WHERE application_name='lenog-crm-writer' AND datname=current_database()");assert.equal(killed.rows.filter(r=>r.killed).length,1);
+    await third.wait(()=>third.output().includes('writer-reclaimed'));await ready(third);
+    await mutate(third,'PUT','/api/tenders/'+c.id,{notes:'after reclaim'},200);
+    assert.equal((await durableRow(c.id)).notes,'after reclaim');
+    assert.doesNotMatch(third.output(),/"event":"restarting"/);
+  });
+  await t.test('a paused writer is taken over; the old process cannot write after it resumes',async()=>{
+    // SIGSTOP is what Autoscale does to an idle instance: no CPU, socket left open.
+    third.child?.kill?.('SIGSTOP');
+    const replacement=await boot('durability_fixture',{CRM_STALE_WRITER_SECONDS:'10'});
+    await replacement.wait(async()=> (await replacement.request('/api/ready')).status===200,60000);
+    assert.match(replacement.output(),/stale-writer-taken-over/);
+    assert.equal((await(await replacement.request('/api/tenders/'+a.id)).json()).notes,'durably updated');assert.equal((await replacement.request('/api/tenders/'+b.id)).status,404);
+    await mutate(replacement,'PUT','/api/tenders/'+c.id,{notes:'after takeover'},200);
+    assert.equal((await durableRow(c.id)).notes,'after takeover');
+    third.child?.kill?.('SIGCONT');
+    // The resumed process finds its session gone and the lock held by a live writer.
     await third.wait(async()=> (await third.request('/api/ready')).status===503);
     assert.equal((await third.request('/api/tenders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(make('fenced'))})).status,503);
-    // A fresh process may take ownership; the fenced process cannot rejoin.
-    const replacement=await boot();await ready(replacement);
-    assert.equal((await(await replacement.request('/api/tenders/'+a.id)).json()).notes,'durably updated');assert.equal((await replacement.request('/api/tenders/'+b.id)).status,404);
-    assert.equal((await(await replacement.request('/api/tenders/'+c.id)).json()).bbRef,c.bbRef);
+    assert.equal((await durableRow(c.id)).notes,'after takeover');
     await mutate(replacement,'PUT','/api/tenders/'+c.id,{notes:'after reconnect'},200);
     assert.equal((await durableRow(c.id)).notes,'after reconnect');assert.equal((await third.request('/api/ready')).status,503);
     await replacement.stop();await third.stop();

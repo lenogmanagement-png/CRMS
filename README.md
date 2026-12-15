@@ -137,6 +137,46 @@ pending database restore (including direct `node server.js` startup), blocked CR
 requests, binary request forwarding and startup failures without accessing the
 workspace or production databases.
 
+### Running on Autoscale
+
+Production stays on Autoscale. Autoscale gives the instance CPU only while a
+request is open and the database (Neon) closes idle sessions after 5 minutes,
+so the CRM is built to cope with being paused at any moment:
+
+1. A request that arrives while the CRM is starting, or while it re-checks its
+   database after an idle spell, waits up to `CRM_REQUEST_HOLD_MS` (25000 in
+   production, 0 in the workspace) and is then served. An answer of 503 at once
+   would close the only window in which the instance has CPU to finish starting.
+2. Startup database errors that retrying can fix (timeouts, dropped
+   connections, a previous instance still holding the writer lock) are retried
+   in the same process with backoff up to 30 seconds. They no longer exit and
+   restart, which on Autoscale repeated the whole slow start in a loop for
+   hours (14 December, 8:40 PM to 8:10 AM). Integrity and configuration errors
+   still stay blocked for repair.
+3. Database timeouts are wall-clock, and a paused instance cannot keep up with
+   them: connecting allows `CRM_DB_CONNECT_TIMEOUT_MS` (30000) and the snapshot
+   download and upload allow `CRM_DB_DATA_TIMEOUT_MS` (120000). The old 6 second
+   query limit on the 14 MB snapshot was the `CRM_PERSISTENCE_ERROR` in the logs.
+4. A writer session closed by the database is reclaimed in place when the
+   durable snapshot version is unchanged (`writer-reclaimed` in the logs). If
+   the snapshot moved on while this process held unsaved changes it is fenced
+   and restarts after `CRM_FENCED_RESTART_MS`.
+5. A new instance takes over the writer lock from a session that has run no
+   query for `CRM_STALE_WRITER_SECONDS` (60): that instance is paused or gone,
+   since a live one checks every 2 seconds (`stale-writer-taken-over`). Every
+   snapshot write is a compare-and-swap on the version, and a change is only
+   acknowledged after it reached PostgreSQL, so nothing acknowledged is lost.
+6. A person who opens a CRM link (for example from the Portal) while it starts
+   sees a page that continues by itself instead of raw JSON.
+7. Timeouts and dropped connections are logged with their own codes:
+   `CRM_DATABASE_CONNECT_TIMEOUT`, `CRM_DATABASE_QUERY_TIMEOUT`,
+   `CRM_DATABASE_CONNECTION_LOST`.
+
+`node scripts/rehearse-autoscale.js <frozen-sqlite> [app-folder]` replays this on
+a throwaway PostgreSQL cluster: it pauses the CRM whenever no request is open,
+closes the writer session while it is idle, and reports how long a person
+waits. It needs `initdb` and `pg_ctl` on PATH and must not run as root.
+
 If publishing fails, retain the first error from Publishing → Logs, including
 the phase and command. A successful local build does not verify production
 Secrets, database connectivity or Replit's publish/promotion step.

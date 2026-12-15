@@ -17,9 +17,23 @@ const enabled = config.required;
 const compressSnapshots = process.env.CRM_SNAPSHOT_COMPRESSION === 'gzip';
 const LOCK_KEY = 726541;
 const WRITER_LOCK_KEY = 726542;
+// Autoscale gives the process CPU only while it serves a request, so the clock
+// keeps running while the process cannot. Timeouts are wall-clock: a cold start
+// on a paused CPU needs far longer than 5 seconds to finish TLS and sign-in, and
+// a 14 MB snapshot needs far longer than 6 seconds to download or upload.
+const setting = (name, fallback, minimum) => { const n = Number(process.env[name]); return Number.isFinite(n) && n >= minimum ? n : fallback; };
+const CONNECT_TIMEOUT_MS = setting('CRM_DB_CONNECT_TIMEOUT_MS', 30000, 1000);
+const STATEMENT_TIMEOUT_MS = 5000;
+const DATA_TIMEOUT_MS = setting('CRM_DB_DATA_TIMEOUT_MS', 120000, 1000);
+// A writer session that has done nothing for this long belongs to a process
+// that is paused or gone. Its lock may be taken over (see claimWriter).
+const STALE_WRITER_SECONDS = setting('CRM_STALE_WRITER_SECONDS', 60, 10);
 let pool, db, restored = false, version = 0n, baseline = 0;
 let restoredManifest;
-let writer, writerPID, writerLost = false;
+// writerLost: the writer session is gone and must be reclaimed before any
+// snapshot read or write. fenced: reclaiming is unsafe (the durable snapshot
+// moved on while this process held unsaved changes), so only a restart helps.
+let writer, writerPID, writerLost = false, fenced = false;
 let queue = Promise.resolve();
 let state = { required: enabled, healthy: !enabled, status: enabled ? 'starting' : 'disabled', code: null, version: null };
 const subscribers = new Set();
@@ -27,7 +41,8 @@ const subscribers = new Set();
 function status() { return { ...state, connection: connectionStatus(config) }; }
 function onStatus(callback) { subscribers.add(callback); callback(status()); return () => subscribers.delete(callback); }
 function update(healthy, phase, error) {
-  if (writerLost) { healthy = false; phase = 'fenced'; error = fault('CRM_PRODUCTION_LEASE_LOST'); }
+  if (fenced) { healthy = false; phase = 'fenced'; error = fault('CRM_PRODUCTION_LEASE_LOST'); }
+  else if (writerLost && healthy) { healthy = false; phase = 'reconnecting'; error = fault('CRM_PRODUCTION_LEASE_LOST'); }
   const next = { required: enabled, healthy, status: phase, code: error ? safeError(error).code : null, version: restored ? String(version) : null };
   if (JSON.stringify(next) === JSON.stringify(state)) return;
   state = next;
@@ -52,7 +67,7 @@ function getPool() {
     const { Pool } = require('pg');
     // TCP keepalive stops idle network paths (Neon proxy, NAT) from silently
     // dropping the long-lived writer session that holds the production lease.
-    pool = new Pool({ connectionString: config.connectionString, max: 5, keepAlive: true, keepAliveInitialDelayMillis: 10000, connectionTimeoutMillis: 5000, statement_timeout: 5000, query_timeout: 6000, options: '-c lock_timeout=4000' });
+    pool = new Pool({ connectionString: config.connectionString, max: 5, keepAlive: true, keepAliveInitialDelayMillis: 10000, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, statement_timeout: STATEMENT_TIMEOUT_MS, query_timeout: STATEMENT_TIMEOUT_MS + 1000, options: '-c lock_timeout=4000' });
     pool.on('error', error => update(false, 'connection-error', error));
   }
   return pool;
@@ -69,6 +84,14 @@ function validate(data) {
 const totalChanges = () => db.prepare('SELECT total_changes() AS n').get().n;
 const dirty = () => totalChanges() !== baseline;
 
+// Snapshot downloads and uploads carry the whole database, so they get their own
+// generous limits. The session limit is put back afterwards for every other query.
+async function dataQuery(client, text, values) {
+  await client.query(`SET statement_timeout = ${DATA_TIMEOUT_MS}`);
+  try { return await client.query({ text, values, query_timeout: DATA_TIMEOUT_MS + 5000 }); }
+  finally { await client.query(`SET statement_timeout = ${STATEMENT_TIMEOUT_MS}`).catch(() => {}); }
+}
+
 async function remote(client, withData = false) {
   if (config.production) {
     try {
@@ -82,7 +105,8 @@ async function remote(client, withData = false) {
       throw fault(error.code?.startsWith('CRM_') ? error.code : 'CRM_PRODUCTION_DATABASE_UNVERIFIED');
     }
   }
-  const { rows } = await client.query(`SELECT version${withData ? ', data' : ''} FROM public.crm_snapshot WHERE id = 1`);
+  const sql = `SELECT version${withData ? ', data' : ''} FROM public.crm_snapshot WHERE id = 1`;
+  const { rows } = withData ? await dataQuery(client, sql) : await client.query(sql);
   if (rows.length !== 1) throw fault('CRM_SNAPSHOT_MISSING');
   const result = { ...rows[0], version: parseVersion(rows[0].version) };
   if (withData) result.data = decodeSnapshot(result.data);
@@ -92,27 +116,89 @@ async function remote(client, withData = false) {
 
 // One production writer per durable database. All production snapshot reads and
 // writes use this exact session: losing its lease also makes writes impossible.
-// A fenced process requires a fresh restore/restart, never a silent lease retry.
+// A lost session is reclaimed in place (reclaimWriter) only after the durable
+// version proves nobody else wrote; otherwise the process is fenced for restart.
 async function claimWriter() {
   if (!config.production) return getPool();
-  if (writerLost) throw fault('CRM_PRODUCTION_LEASE_LOST');
+  if (fenced) throw fault('CRM_PRODUCTION_LEASE_LOST');
   if (writer) return writer;
   const client = await getPool().connect();
   client.on('error', () => {
     if (writer === client) {
       writerLost = true;
-      update(false, 'fenced', fault('CRM_PRODUCTION_LEASE_LOST'));
+      update(false, 'reconnecting', fault('CRM_PRODUCTION_LEASE_LOST'));
     }
   });
   try {
     await client.query("SET synchronous_commit=on; SET application_name='lenog-crm-writer'");
     await remote(client); // Verify identity/durability before acquiring ownership.
-    const result = await client.query('SELECT pg_try_advisory_lock($1) AS acquired,pg_backend_pid() AS pid', [WRITER_LOCK_KEY]);
-    if (!result.rows[0].acquired) throw fault('CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE');
+    let acquired = await tryWriterLock(client);
+    if (!acquired && await takeOverStaleWriter(client)) {
+      for (let i = 0; i < 20 && !acquired; i++) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        acquired = await tryWriterLock(client);
+      }
+    }
+    if (!acquired) throw fault('CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE');
     writer = client;
-    writerPID = result.rows[0].pid;
+    writerPID = acquired.pid;
+    writerLost = false;
     return client;
   } catch (error) { client.release(true); throw error; }
+}
+async function tryWriterLock(client) {
+  const result = await client.query('SELECT pg_try_advisory_lock($1) AS acquired,pg_backend_pid() AS pid', [WRITER_LOCK_KEY]);
+  return result.rows[0].acquired ? { pid: result.rows[0].pid } : null;
+}
+// Autoscale pauses or removes an instance without warning. Its writer session
+// can then hold the lock long after the process stopped serving, and every new
+// instance would be refused. A writer that has been idle (no query at all) for
+// STALE_WRITER_SECONDS is not serving: a live writer probes every 2 seconds.
+// Ending that session is safe: the old process loses its writer, every snapshot
+// write is a compare-and-swap on the version, and nothing it acknowledged is
+// unsaved because a change is acknowledged only after it reached PostgreSQL.
+async function takeOverStaleWriter(client) {
+  const { rows } = await client.query(`SELECT a.pid, a.application_name, a.state, EXTRACT(EPOCH FROM (clock_timestamp() - a.state_change))::float8 AS idle_seconds
+    FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+    WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 AND l.objid = $1 AND l.objsubid = 1 AND a.datname = current_database()`, [WRITER_LOCK_KEY]);
+  const holder = rows[0];
+  if (!holder || holder.application_name !== 'lenog-crm-writer' || holder.state !== 'idle' || !(holder.idle_seconds >= STALE_WRITER_SECONDS)) return false;
+  const ended = await client.query('SELECT pg_terminate_backend($1) AS ended', [holder.pid]);
+  console.log('persist:', JSON.stringify({ event: 'stale-writer-taken-over', idleSeconds: Math.round(holder.idle_seconds), ended: !!ended.rows[0]?.ended }));
+  return !!ended.rows[0]?.ended;
+}
+// Reconnect after the writer session was lost (an idle database closes it, a
+// paused instance's socket dies). Safe only when the durable snapshot is still
+// the version this process restored or last wrote, or when this process has no
+// unsaved changes and can simply pull the newer one. Anything else is fenced.
+async function reclaimWriter() {
+  if (fenced) throw fault('CRM_PRODUCTION_LEASE_LOST');
+  if (writer) { try { writer.release(true); } catch {} }
+  writer = null; writerPID = null;
+  const client = await claimWriter();
+  const row = await remote(client);
+  if (row.version < version || (row.version > version && dirty())) {
+    fenced = true;
+    update(false, 'fenced');
+    throw fault('CRM_PRODUCTION_LEASE_LOST');
+  }
+  console.log('persist:', JSON.stringify({ event: 'writer-reclaimed', version: String(version), durableVersion: String(row.version) }));
+  return client;
+}
+// A connection-level failure leaves the writer session unusable (a timed-out
+// query may still be running on it), so the next use reconnects.
+const CONNECTION_FAILURES = new Set(['CRM_DATABASE_CONNECTION_LOST', 'CRM_DATABASE_QUERY_TIMEOUT', 'CRM_DATABASE_CONNECT_TIMEOUT', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNREFUSED', '57P01', '57P02', '57P03', '08000', '08003', '08006']);
+function markWriterIfBroken(client, error) {
+  if (config.production && client === writer && CONNECTION_FAILURES.has(safeError(error).code)) writerLost = true;
+}
+
+// Startup only: drop a half-made connection so the next attempt starts clean.
+async function reset() {
+  if (restored) return;
+  if (writer) { try { writer.release(true); } catch {} }
+  writer = null; writerPID = null; writerLost = false;
+  const old = pool; pool = null;
+  if (old) await old.end().catch(() => {});
 }
 
 // Validate first, preserve a consistent SQLite backup including committed WAL,
@@ -209,7 +295,7 @@ async function pull(client) {
 
 async function push(client) {
   if (!restored) throw fault('CRM_SNAPSHOT_NOT_RESTORED');
-  if (config.production && (writerLost || client !== writer)) throw fault('CRM_PRODUCTION_LEASE_LOST');
+  if (config.production && (fenced || writerLost || client !== writer)) throw fault('CRM_PRODUCTION_LEASE_LOST');
   const next = version + 1n;
   const changes = totalChanges();
   // Level 1 gzip: about 6x smaller for roughly 50 ms per 12 MB, off the event loop.
@@ -217,7 +303,7 @@ async function push(client) {
   // A request can commit while the image is compressed; it is then still dirty
   // and the next flush includes it.
   // Compare-and-swap only. Deleted/changed authoritative rows are never seeded.
-  const result = await client.query('UPDATE public.crm_snapshot SET version=$1, data=$2, updated_at=now() WHERE id=1 AND version=$3' + (config.production ? ' AND pg_backend_pid()=$4' : '') + ' RETURNING version', [String(next), image, String(version), ...(config.production ? [writerPID] : [])]);
+  const result = await dataQuery(client, 'UPDATE public.crm_snapshot SET version=$1, data=$2, updated_at=now() WHERE id=1 AND version=$3' + (config.production ? ' AND pg_backend_pid()=$4' : '') + ' RETURNING version', [String(next), image, String(version), ...(config.production ? [writerPID] : [])]);
   if (result.rowCount !== 1) throw fault('CRM_SNAPSHOT_CONFLICT');
   version = next;
   baseline = changes;
@@ -225,12 +311,19 @@ async function push(client) {
 }
 
 async function locked(fn) {
-  if (config.production && (writerLost || !writer)) throw fault('CRM_PRODUCTION_LEASE_LOST');
+  if (config.production && fenced) throw fault('CRM_PRODUCTION_LEASE_LOST');
+  if (config.production && (writerLost || !writer)) {
+    if (!restored) throw fault('CRM_PRODUCTION_LEASE_LOST');
+    await reclaimWriter();
+  }
   const client = config.production ? writer : await getPool().connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
     try { return await fn(client); }
     finally { await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]); }
+  } catch (error) {
+    markWriterIfBroken(client, error);
+    throw error;
   } finally { if (!config.production) client.release(); }
 }
 
@@ -261,7 +354,7 @@ function middleware(req, res, next) {
   // health probe keeps verifying the lease, and a lost lease or failed flush
   // still makes the public listener answer 503. Sign-in routes stay serialized
   // because some GETs there record sessions and replay protection.
-  if (config.production && restored && db && !writerLost && ['GET', 'HEAD'].includes(req.method) && !req.path.startsWith('/auth/')) {
+  if (config.production && restored && db && !writerLost && !fenced && ['GET', 'HEAD'].includes(req.method) && !req.path.startsWith('/auth/')) {
     // A read that unexpectedly wrote is flushed right away instead of waiting for the probe.
     res.once('finish', () => { if (dirty()) save().catch(() => {}); });
     return next();
@@ -324,7 +417,7 @@ async function check() {
 async function close() {
   try {
     if (db && restored) {
-      if (writerLost) { if (dirty()) throw fault('CRM_PRODUCTION_LEASE_LOST'); }
+      if (fenced) { if (dirty()) throw fault('CRM_PRODUCTION_LEASE_LOST'); }
       else await save();
     }
   } finally {
@@ -335,4 +428,4 @@ async function close() {
   }
 }
 
-module.exports = { enabled, restore, attach, middleware, save, check, close, status, onStatus, safeError };
+module.exports = { enabled, restore, attach, middleware, save, check, close, reset, status, onStatus, safeError };

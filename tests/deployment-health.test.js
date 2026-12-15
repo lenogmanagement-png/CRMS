@@ -306,3 +306,82 @@ test('a CRM worker crash stops the public listener instead of reporting a perman
   assert.equal(code, 1);
   assert.match(f.output(), /Fixture CRM crashed/);
 });
+
+// Autoscale gives an instance CPU only while a request is open. These tests
+// cover what the CRM does about that: hold requests instead of answering 503 at
+// once, retry a slow database in the same process, and recover after a pause.
+test('with a request hold, an API call made during startup waits and is served once ready', { timeout: 20000 }, async t => {
+  const f = await fixture(t, {
+    env: { CRM_REQUEST_HOLD_MS: '8000' },
+    restore: `exports.enabled=false; exports.restore=async()=>{console.log('Fixture slow restore');await new Promise(r=>setTimeout(r,1500));}; exports.attach=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>res.end('served '+req.url);`,
+  });
+  await f.waitOutput('Fixture slow restore');
+  const port = new URL((await f.request('/api/health')).url).port;
+  const response = await fetch('http://127.0.0.1:' + port + '/api/held', { signal: AbortSignal.timeout(8000) });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'served /api/held');
+  // The platform health check on / is never held while starting.
+  assert.equal((await f.request('/api/health')).status, 200);
+});
+
+test('a slow or dropped database during startup is retried in the same process instead of restarting', { timeout: 30000 }, async t => {
+  const f = await fixture(t, {
+    restore: `let attempts=0; exports.enabled=true; exports.status=()=>({required:false,healthy:true,status:'ready'}); exports.reset=async()=>{console.log('Fixture reset');};
+      exports.restore=async()=>{attempts++; if(attempts<3) throw Object.assign(Error('timeout exceeded when trying to connect'),{}); console.log('Fixture restored after '+attempts);};
+      exports.attach=async()=>{}; exports.check=async()=>{};`,
+    server: `exports.db={}; exports.app=(req,res)=>res.end('ok');`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  assert.match(f.output(), /"event":"startup-retry","code":"CRM_DATABASE_CONNECT_TIMEOUT","attempt":1/);
+  assert.match(f.output(), /Fixture reset/);
+  assert.match(f.output(), /Fixture restored after 3/);
+  assert.equal(f.child.exitCode, null);
+  assert.doesNotMatch(f.output(), /"event":"restarting"/);
+  assert.equal(await (await f.request('/api/x')).text(), 'ok');
+});
+
+test('a browser opening a CRM link while it is starting gets a page that continues by itself, scripts still get JSON', { timeout: 15000 }, async t => {
+  const f = await fixture(t, {
+    restore: `exports.enabled=false; exports.restore=async()=>{console.log('Fixture restore pending');await new Promise(()=>{});}; exports.attach=async()=>{};`,
+    server: `throw Error('not reached');`,
+  });
+  await f.waitOutput('Fixture restore pending');
+  // fetch() always sends Sec-Fetch-Mode: cors, so the browser request is made raw.
+  const port = new URL((await f.request('/api/health')).url).port;
+  const page = await new Promise((resolve, reject) => {
+    require('node:http').get({ host: '127.0.0.1', port, path: '/api/auth/lenog/login', headers: { 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html' } }, res => {
+      let body = ''; res.on('data', c => { body += c; }); res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+    }).on('error', reject);
+  });
+  assert.equal(page.status, 503);
+  assert.match(page.type, /text\/html/);
+  const html = page.body;
+  assert.match(html, /LENOG CRM is starting/);
+  assert.match(html, /\/api\/ready\?wait=1/);
+  const api = await f.request('/api/auth/lenog/login', { headers: { 'Sec-Fetch-Mode': 'cors' } });
+  assert.equal(api.status, 503);
+  assert.match((await api.json()).error, /temporarily unavailable/);
+  const root = await f.request('/');
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /starting/i);
+});
+
+test('after the whole process is paused (as Autoscale does when idle), the first request is served, not refused', { timeout: 40000 }, async t => {
+  const f = await fixture(t, {
+    // Required persistence whose check is a 300 ms database round trip, as in production.
+    env: { CRM_REQUEST_HOLD_MS: '10000', CRM_PERSIST: '1' },
+    restore: `const state={required:true,healthy:true,status:'ready',code:null};
+      exports.enabled=true; exports.status=()=>state; exports.restore=async()=>{}; exports.attach=async()=>{};
+      exports.check=async()=>{await new Promise(r=>setTimeout(r,300));return state;};`,
+    server: `exports.db={prepare:()=>({get:()=>({ready:1})})}; exports.app=(req,res)=>res.end('after pause');`,
+  });
+  await f.waitOutput('LENOG CRM ready');
+  const port = new URL((await f.request('/api/health')).url).port;
+  f.child.kill('SIGSTOP');
+  await new Promise(resolve => setTimeout(resolve, 14000)); // longer than the 12 s health window
+  f.child.kill('SIGCONT');
+  const response = await fetch('http://127.0.0.1:' + port + '/api/first', { signal: AbortSignal.timeout(10000) });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'after pause');
+});
