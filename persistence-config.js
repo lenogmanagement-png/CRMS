@@ -74,8 +74,28 @@ function connectionStatus(config = configuration()) {
 }
 
 // Driver messages can contain connection strings or SQL values. Log codes only.
+// The pg driver raises timeouts and dropped connections without a code; those
+// fixed driver messages are mapped to codes so the logs say which one happened.
+// The message itself is never logged or returned.
+const DRIVER_FAILURES = [
+  [/^timeout exceeded when trying to connect$|^Connection terminated due to connection timeout$/i, 'CRM_DATABASE_CONNECT_TIMEOUT'],
+  [/^Query read timeout$/i, 'CRM_DATABASE_QUERY_TIMEOUT'],
+  [/^Connection terminated( unexpectedly)?$|^Client has encountered a connection error and is not queryable$|^Client was closed and is not queryable$/i, 'CRM_DATABASE_CONNECTION_LOST'],
+];
 function safeError(error) {
-  return { code: /^[A-Z0-9_]{1,64}$/.test(error?.code || '') ? error.code : 'CRM_PERSISTENCE_ERROR' };
+  if (/^[A-Z0-9_]{1,64}$/.test(error?.code || '')) return { code: error.code };
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const known = DRIVER_FAILURES.find(([pattern]) => pattern.test(message));
+  return { code: known ? known[1] : 'CRM_PERSISTENCE_ERROR' };
 }
 
-module.exports = { required, configuration, connectionStatus, safeError, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL };
+// Startup failures that retrying can fix: the database was slow, asleep, or
+// dropped the connection, or the previous instance still held the writer lock.
+// Integrity and configuration failures (schema, checksum, identity, missing
+// snapshot or URL) are not retried and stay blocked for manual repair.
+const TRANSIENT_CODES = new Set(['CRM_PERSISTENCE_ERROR', 'CRM_PRODUCTION_DATABASE_UNVERIFIED', 'CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE', 'CRM_PRODUCTION_LEASE_LOST', 'CRM_DATABASE_CONNECT_TIMEOUT', 'CRM_DATABASE_QUERY_TIMEOUT', 'CRM_DATABASE_CONNECTION_LOST']);
+function transientPersistenceCode(code) {
+  return TRANSIENT_CODES.has(code) || (typeof code === 'string' && !code.startsWith('CRM_'));
+}
+
+module.exports = { required, configuration, connectionStatus, safeError, transientPersistenceCode, assertProductionConnection, assessDurability, assessTransport, DURABILITY_SQL };
