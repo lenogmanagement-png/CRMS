@@ -4,7 +4,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
-const { required, safeError } = require('./persistence-config');
+const { required, safeError, transientPersistenceCode } = require('./persistence-config');
 
 if (isMainThread) {
   const fs = require('node:fs/promises');
@@ -20,28 +20,73 @@ if (isMainThread) {
   const configuredTimeout = Number(process.env.CRM_PROXY_IDLE_TIMEOUT_MS);
   const proxyIdleTimeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 100 ? configuredTimeout : 60000;
   let errorWindow = Date.now(), errorCount = 0;
-  // A fenced process (lost writer lease) or one blocked by a still-held lease can
-  // never recover in place. Exit after a grace period so the platform replaces it
-  // with a fresh instance that restores from PostgreSQL and re-acquires the lease.
-  // Unacknowledged mutations are never lost: success is only sent after a durable push.
-  const RESTARTABLE = new Set(['CRM_PRODUCTION_LEASE_LOST', 'CRM_PRODUCTION_INSTANCE_ALREADY_ACTIVE']);
+  // A fenced process can never recover in place: the durable snapshot moved on
+  // while it held unsaved changes. Exit after a grace period so the platform
+  // replaces it with a fresh instance that restores from PostgreSQL. A lost
+  // writer session that is merely reconnecting is not fenced and is never
+  // restarted: the worker reclaims it in place. Unacknowledged mutations are
+  // never lost: success is only sent after a durable push.
   const configuredRestart = Number(process.env.CRM_FENCED_RESTART_MS);
   const restartDelay = Number.isFinite(configuredRestart) && configuredRestart >= 1000 ? configuredRestart : 30000;
   let restartTimer;
-  // A startup blocked by a dropped or slow database connection (no code, a
-  // PostgreSQL/network code such as 57P01 or EPIPE, or an unverifiable session)
-  // is transient: retry with a fresh process instead of staying unavailable
-  // until someone republishes. Integrity and configuration failures (schema,
-  // checksum, identity, missing snapshot) stay blocked for manual repair.
-  const TRANSIENT_STARTUP = new Set(['CRM_PERSISTENCE_ERROR', 'CRM_PRODUCTION_DATABASE_UNVERIFIED']);
-  const transientStartup = code => RESTARTABLE.has(code) || TRANSIENT_STARTUP.has(code) || (typeof code === 'string' && !code.startsWith('CRM_'));
-  function scheduleRestart(code, retryable = RESTARTABLE.has(code)) {
-    if (restartTimer || stopping || !retryable) return;
+  function scheduleRestart(code) {
+    if (restartTimer || stopping) return;
     console.error('crm:', JSON.stringify({ event: 'restart-scheduled', code, delayMs: restartDelay }));
     restartTimer = setTimeout(() => {
+      restartTimer = null;
+      if (persistence?.status !== 'fenced') return; // recovered meanwhile
       console.error('crm:', JSON.stringify({ event: 'restarting', code }));
       process.exit(1);
     }, restartDelay);
+  }
+  // Autoscale gives the instance CPU only while a request is open. A request
+  // that is answered 503 at once ends that window, so a cold start or a health
+  // check after an idle spell never gets the time it needs, and the CRM can sit
+  // in "temporarily unavailable" until enough people keep refreshing. Instead a
+  // request waits (up to CRM_REQUEST_HOLD_MS) while the worker finishes starting
+  // or re-checks its database, and is then served normally.
+  const configuredHold = Number(process.env.CRM_REQUEST_HOLD_MS);
+  const requestHold = Number.isFinite(configuredHold) && configuredHold >= 0 ? configuredHold : (process.env.REPLIT_DEPLOYMENT ? 25000 : 0);
+  const waiters = new Set();
+  const notifyWaiters = () => { for (const wake of [...waiters]) wake(); };
+  let lastNudge = 0;
+  function nudge() {
+    if (!worker || Date.now() - lastNudge < 1000) return;
+    lastNudge = Date.now();
+    worker.postMessage({ type: 'probe-now' });
+  }
+  async function waitUntilServing(req, limit) {
+    const deadline = Date.now() + limit;
+    while (!available()) {
+      if (startupBlocked || stopping || persistence?.status === 'fenced' || req.destroyed) return false;
+      const left = deadline - Date.now();
+      if (left <= 0) return false;
+      nudge();
+      await new Promise(resolve => {
+        const wake = () => { clearTimeout(timer); waiters.delete(wake); resolve(); };
+        const timer = setTimeout(wake, Math.min(left, 1000));
+        waiters.add(wake);
+      });
+    }
+    return true;
+  }
+  // A person who opens a CRM link (for example the Portal sign-in) while it is
+  // starting gets a page that waits and continues by itself, not raw JSON.
+  // A form post (the Portal launch) gets the page too, but it continues to the
+  // CRM home rather than reloading, which would post the form again.
+  function wantsPage(req) {
+    const mode = String(req.headers['sec-fetch-mode'] || '');
+    if (mode) return mode === 'navigate';
+    return (req.method === 'GET' || req.method === 'HEAD') && /text\/html/i.test(String(req.headers.accept || ''));
+  }
+  function waitingPage(res, status, { title, message, reload = true }) {
+    const body = Buffer.from(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LENOG CRM</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#e2e8f0}main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .75rem}p{margin:.5rem 0;color:#94a3b8;line-height:1.5}.dot{display:inline-block;width:.6rem;height:.6rem;margin:1rem .2rem 0;border-radius:50%;background:#38bdf8;animation:b 1.2s infinite ease-in-out}.dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}a{color:#38bdf8}</style></head>
+<body><main><h1>${title}</h1><p>${message}</p><div><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><p><a href="${reload ? 'javascript:location.reload()' : '/'}">${reload ? 'Try again now' : 'Open the CRM'}</a></p></main>
+<script>(function(){var stop=Date.now()+600000;function go(){${reload ? 'location.reload()' : "location.href='/'"};}
+function poll(){if(Date.now()>stop)return;fetch('/api/ready?wait=1',{cache:'no-store',credentials:'same-origin'}).then(function(r){if(r.ok)go();else setTimeout(poll,1000);},function(){setTimeout(poll,3000);});}poll();})();</script></body></html>`);
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store', 'Retry-After': '5' });
+    return res.end(res.req?.method === 'HEAD' ? undefined : body);
   }
 
   function available() {
@@ -56,6 +101,7 @@ if (isMainThread) {
     if (!ready && backendPort && homepage) {
       ready = true;
       console.log('LENOG CRM ready');
+      notifyWaiters();
     }
   }
   // Compress text responses (HTML, scripts, styles, JSON) for browsers that
@@ -130,7 +176,18 @@ if (isMainThread) {
       if (errorCount % 5 === 0) console.error('crm:', JSON.stringify({ event: 'http-5xx-threshold', count: errorCount, windowMs: 60000 }));
     });
     const read = req.method === 'GET' || req.method === 'HEAD';
-    const serving = available();
+    let serving = available();
+    // Health stays instant. A readiness check waits only when asked (?wait=1),
+    // which the waiting page uses. The homepage waits only if the CRM was
+    // already serving and just re-checks its database: while it is still
+    // starting, the platform's health check on / needs a quick 200.
+    const health = read && pathname === '/api/health';
+    const readiness = read && pathname === '/api/ready';
+    if (!serving && requestHold > 0 && !health && (!readiness || /[?&]wait=1(&|$)/.test(req.url))) {
+      if (pathname !== '/') serving = await waitUntilServing(req, requestHold);
+      else if (ready) serving = await waitUntilServing(req, Math.min(requestHold, 8000));
+    }
+    if (req.destroyed) return;
     if (read && pathname === '/') {
       let body;
       if (serving) {
@@ -145,14 +202,16 @@ if (isMainThread) {
         }
         return sendHomepage(req, res, body);
       }
-      body = Buffer.from(startupBlocked || ready ? 'LENOG CRM is unavailable. Please try again later.' : 'LENOG CRM is starting. Please refresh in a moment.');
-      res.writeHead(200, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Content-Length': body.length,
-        'Cache-Control': 'no-store',
-        Refresh: '2',
-      });
-      return res.end(body);
+      if (startupBlocked) {
+        body = Buffer.from('LENOG CRM is unavailable. Please try again later.');
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store', Refresh: '30' });
+        return res.end(body);
+      }
+      // 200 so platform health checks pass while the CRM starts. The page keeps
+      // one request open (/api/ready?wait=1) so the instance has CPU to finish.
+      return waitingPage(res, 200, ready
+        ? { title: 'LENOG CRM is reconnecting', message: 'The CRM is checking its database. This page continues by itself.' }
+        : { title: 'LENOG CRM is starting', message: 'The CRM is starting up. This page continues by itself in a moment.' });
     }
     if (read && (pathname === '/api/health' || pathname === '/api/ready')) {
       return json(res, pathname === '/api/ready' && !serving ? 503 : 200, {
@@ -166,6 +225,9 @@ if (isMainThread) {
       });
     }
     if (!serving) {
+      if (!startupBlocked && wantsPage(req)) {
+        return waitingPage(res, 503, { title: 'LENOG CRM is starting', message: 'The CRM is not ready yet. This page continues by itself as soon as it is.', reload: read });
+      }
       res.setHeader('Retry-After', '2');
       return json(res, 503, { error: 'The CRM is temporarily unavailable. Please wait a moment and refresh.' });
     }
@@ -231,10 +293,12 @@ if (isMainThread) {
         persistenceCheckedAt = Date.now();
         if (persistence?.status === 'fenced') scheduleRestart(persistence.code);
       } else if (message.type === 'persistence-blocked') {
+        // Only errors that retrying cannot fix reach here (schema, checksum,
+        // identity, missing snapshot). They stay blocked for manual repair.
         startupBlocked = true;
-        scheduleRestart(message.error?.code, transientStartup(message.error?.code));
         console.error('CRM startup blocked: required persistence unavailable', JSON.stringify(message.error));
       } else if (message.type === 'startup-error') fail(message.error);
+      notifyWaiters();
     });
     worker.on('error', fail);
     worker.on('exit', code => {
@@ -255,12 +319,21 @@ if (isMainThread) {
     setTimeout(() => { console.error('CRM shutdown timed out before persistence flush completed'); process.exit(1); }, 10000).unref();
   });
 } else {
-  let persist, database, internalServer, probeTimer, shuttingDown = false;
+  let persist, database, internalServer, probeTimer, probing = false, shuttingDown = false, wakeStartup;
   // Keep the worker alive even while asynchronous database restore is pending.
   parentPort.on('message', async message => {
+    if (message.type === 'probe-now') {
+      // A request is waiting: re-check now instead of at the next timer, and
+      // cut a startup retry wait short. Autoscale may have paused this
+      // process for minutes, so the regular timers can be far behind.
+      if (wakeStartup) wakeStartup();
+      else if (probeTimer !== undefined && !probing && !shuttingDown) { clearTimeout(probeTimer); probe(); }
+      return;
+    }
     if (message.type !== 'shutdown' || shuttingDown) return;
     shuttingDown = true;
     clearTimeout(probeTimer);
+    if (wakeStartup) wakeStartup();
     try {
       if (internalServer) await new Promise(resolve => internalServer.close(resolve));
       if (persist?.close) await persist.close();
@@ -272,39 +345,63 @@ if (isMainThread) {
       process.exit(1);
     }
   });
+  async function probe() {
+    if (shuttingDown || probing) return;
+    probing = true;
+    try {
+      let health = { healthy: true, code: null };
+      try {
+        if (database?.prepare) database.prepare('SELECT 1 AS ready').get();
+      } catch (error) {
+        health = { healthy: false, ...safeError(error) };
+        console.error('crm:', JSON.stringify({ event: 'database-probe-failed', code: health.code }));
+      }
+      parentPort.postMessage({ type: 'database', status: health });
+      if (persist.enabled && persist.check) try { await persist.check(); } catch {}
+      if (!shuttingDown && persist.status) parentPort.postMessage({ type: 'persistence', status: persist.status() });
+    } finally {
+      probing = false;
+      if (!shuttingDown) { clearTimeout(probeTimer); probeTimer = setTimeout(probe, 2000); }
+    }
+  }
+  // A database that is slow to answer (a paused instance, a sleeping database)
+  // is retried in this process rather than by exiting: a restart repeats the
+  // whole slow start and, on Autoscale, ran in a loop for hours.
+  async function retrying(step) {
+    for (let attempt = 1; ; attempt++) {
+      try { return await step(); }
+      catch (error) {
+        const code = safeError(error).code;
+        if (shuttingDown || !persist?.enabled || !persist.status || !transientPersistenceCode(code)) throw error;
+        const delayMs = Math.min(30000, 1000 * 2 ** Math.min(attempt - 1, 5));
+        console.error('crm:', JSON.stringify({ event: 'startup-retry', code, attempt, delayMs }));
+        if (persist.reset) await persist.reset();
+        await new Promise(resolve => {
+          const timer = setTimeout(done, delayMs);
+          function done() { clearTimeout(timer); wakeStartup = null; resolve(); }
+          wakeStartup = done;
+        });
+        if (shuttingDown) throw error;
+      }
+    }
+  }
   (async () => {
     persist = require('./persist');
     if (persist.onStatus) persist.onStatus(status => parentPort.postMessage({ type: 'persistence', status }));
-    await persist.restore(path.join(__dirname, 'crm.db'));
+    await retrying(() => persist.restore(path.join(__dirname, 'crm.db')));
     const server = require('./server');
     database = server.db;
-    await persist.attach(database);
+    await retrying(() => persist.attach(database));
     internalServer = http.createServer(server.app);
     internalServer.on('error', error => { throw error; });
     internalServer.listen(0, '127.0.0.1', () => {
       parentPort.postMessage({ type: 'ready', port: internalServer.address().port, persisted: persist.enabled, persistence: persist.status?.() });
-      async function probe() {
-        if (shuttingDown) return;
-        let health = { healthy: true, code: null };
-        try {
-          if (database?.prepare) database.prepare('SELECT 1 AS ready').get();
-        } catch (error) {
-          health = { healthy: false, ...safeError(error) };
-          console.error('crm:', JSON.stringify({ event: 'database-probe-failed', code: health.code }));
-        }
-        parentPort.postMessage({ type: 'database', status: health });
-        if (persist.enabled && persist.check) try { await persist.check(); } catch {}
-        if (!shuttingDown) {
-          if (persist.status) parentPort.postMessage({ type: 'persistence', status: persist.status() });
-          probeTimer = setTimeout(probe, 2000);
-        }
-      }
       probeTimer = setTimeout(probe, 2000);
     });
   })().catch(error => {
     if (persist?.enabled && persist.status) {
       parentPort.postMessage({ type: 'persistence-blocked', error: safeError(error) });
-      return; // retain HTTP liveness, block every CRM API, require restart after repair
+      return; // retain HTTP liveness, block every CRM API, require repair
     }
     parentPort.postMessage({ type: 'startup-error', error: error.stack || String(error) });
     process.exit(1);
