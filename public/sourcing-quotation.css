@@ -75,3 +75,17 @@
  #sq-workspace .sq-panel{padding:13px}
  #sq-workspace .sq-bar-row{grid-template-columns:95px 1fr 26px}
 }
+#sq-workspace td.sq-remarks{min-width:190px;max-width:245px;line-height:1.45}
+.sq-remarks small{display:block;color:var(--sq-muted);margin:4px 0;font-size:11px}
+#sq-remark-dialog{width:min(520px,94vw);overflow-wrap:anywhere;line-height:1.5;padding:clamp(16px,4vw,26px)}
+#sq-remark-dialog .sq-row{justify-content:space-between}
+#sq-remark-dialog h3{margin:0;font-size:19px}
+#sq-remark-form{border-block:1px solid var(--sq-line);padding:16px 0;margin:16px 0 8px}
+#sq-remark-text{width:100%;resize:vertical;padding:10px;font:inherit;border:1px solid #bed6ca;border-radius:9px;margin:6px 0}
+#sq-remark-text:focus{outline:2px solid #03715a}
+#sq-remark-dialog small,#sq-remark-history time{color:var(--sq-muted)}
+#sq-remark-dialog h4{margin:16px 0 8px}
+#sq-remark-history{font-size:12px;max-height:35vh;overflow:auto}
+#sq-remark-history article{padding:12px;background:#f2f7f4;border-radius:10px;margin-bottom:8px}
+#sq-remark-history p{white-space:pre-wrap;font-size:14px;margin:6px 0 0}
+#sq-remark-history summary{cursor:pointer;color:#03715a;margin-bottom:8px}

@@ -182,7 +182,40 @@ module.exports=function install(app,db,admin){
  const base='/api/sourcing-quotation',view=admin.requirePerm('sourcing_quotation_performance','view'),edit=admin.requirePerm('sourcing_quotation_performance'),pending=new Map();let parsing=0;
  app.use(base,(req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
  const history=s=>s.imports.map(({changes,...r})=>({...r,changeCount:changes.length})).reverse();
- app.get(base,view,(req,res)=>{const s=read(db);res.json({records:s.records,sourcingRecords:s.sourcingRecords||[],version:s.version,today:m.today(),imports:history(s).slice(0,100)});});
+ app.get(base,view,(req,res)=>{
+  const s=read(db);
+  res.json({records:s.records,sourcingRecords:s.sourcingRecords||[],sourcingRemarks:s.sourcingRemarks||[],version:s.version,today:m.today(),imports:history(s).slice(0,100)});
+ });
+ // Keep notes in the protected collection, outside Excel rows and import history.
+ // Imports re-read this state in their transaction, so notes don't invalidate previews.
+ app.post(base+'/remarks',view,edit,(req,res)=>{
+  const body=req.body||{}, {quotation_no,note,requestId}=body;
+  if(Object.keys(body).some(k=>!['quotation_no','note','requestId'].includes(k))||
+     typeof quotation_no!=='string'||!quotation_no.trim()||quotation_no.length>250||
+     typeof requestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+   throw fail('Invalid quotation or remark request.');
+  if(typeof note!=='string'||!note.trim()||note.length>4000)throw fail('Enter a remark of 1 to 4,000 characters.');
+  const result=db.transaction(()=>{
+   const state=read(db),key=m.key(body);
+   const row=state.sourcingRecords?.find(r=>m.key(r)===key);
+   if(!row)throw fail('Sourcing quotation not found.',404);
+   const entries=state.sourcingRemarks??=[];
+   const prior=entries.find(n=>n.id===requestId);
+   if(prior){
+    if(m.key(prior)!==key||prior.updatedBy!==req.user.email||prior.note!==note.trim())
+     throw fail('This remark request was already used.',409);
+   }else{
+    if(row.status!=='Not Completed')throw fail('Only Not Completed sourcing tasks accept remarks. Refresh to see the current status.',409);
+    const updatedAt=new Date().toISOString();
+    const entry={id:requestId,quotation_no:row.quotation_no,note:note.trim(),updatedBy:req.user.email,updatedName:req.user.name||req.user.email,updatedAt};
+    entries.push(entry);
+    db.prepare('UPDATE kv_store SET value=?,updatedAt=? WHERE key=?').run(JSON.stringify(state),updatedAt,KEY);
+    admin.log(req.user,'sourcing_quotation_performance','update','Sourcing remark added',entry);
+   }
+   return {remarks:entries.filter(n=>m.key(n)===key),status:row.status};
+  }).immediate();
+  res.json(result);
+ });
  app.get(base+'/imports/:id',view,(req,res)=>{const r=read(db).imports.find(h=>h.id===req.params.id);if(!r)return res.status(404).json({error:'Import not found.'});res.json(r);});
  async function preview(req,res,reference=false){
   for(const [t,p]of pending)if(p.expires<Date.now())pending.delete(t);

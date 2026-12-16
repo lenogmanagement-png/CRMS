@@ -52,8 +52,78 @@ ${fold('Deadline monitoring',`<p id="sq-deadline-basis" class="sq-note"></p><div
 ${box('Upload Excel files',`<p class="sq-note">Upload each report separately, review the preview, then confirm to update the CRM.</p><div class="sq-actions">${btn('upload-sourcing','Sourcing upload',true)}${btn('upload-submission','Submission upload',true)}</div>`)}
 ${fold('Excel import history','<p class="sq-note" id="sq-latest"></p><p class="sq-note">Imports update or add quotations. Records absent from later workbooks are retained. Validation errors are shown before confirmation and prevent saving.</p><div id="sq-history" class="sq-table-wrap"></div>')}
 <dialog id="sq-import-dialog" class="sq-dialog" aria-labelledby="sq-import-title"><h3 id="sq-import-title">Upload / Update Excel</h3><p class="sq-note"><span id="sq-upload-view"></span> .xlsx only · Maximum 10 MB · Resolve invalid rows and duplicate quotation numbers before confirming. Missing quotations are retained.</p><label id="sq-drop" class="sq-drop">Drop one Excel workbook here or browse<input id="sq-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p>${btn('reference','Preview supplied reference workbook')}</p><div id="sq-import-message" class="sq-status-message" role="status" aria-live="polite"></div><div id="sq-preview"></div><div class="sq-actions sq-sticky">${btn('cancel','Close')}${btn('confirm','Confirm Import',true)}</div></dialog>
+<dialog id="sq-remark-dialog" class="sq-dialog" aria-labelledby="sq-remark-title" aria-describedby="sq-remark-reference">
+ <div class="sq-row"><h3 id="sq-remark-title">Sourcing remarks</h3>${btn('remark-close','Close')}</div>
+ <p id="sq-remark-reference" class="sq-note"></p>
+ <form id="sq-remark-form"><label class="sq-label" for="sq-remark-text">Add remark</label>
+ <textarea id="sq-remark-text" rows="4" maxlength="4000" required aria-describedby="sq-remark-limit"></textarea>
+ <div class="sq-row"><small id="sq-remark-limit">Up to 4,000 characters · Cannot be edited after saving</small><button type="submit" id="sq-remark-save" class="ten-act-btn primary">Save</button></div></form>
+ <p id="sq-remark-status" role="status" class="sq-note"></p>
+ <h4>Remark history</h4><div id="sq-remark-history" tabindex="0"></div>
+</dialog>
 <dialog id="sq-detail-dialog" class="sq-dialog" aria-labelledby="sq-detail-title"><h3 id="sq-detail-title">Quotation details</h3><div id="sq-detail-content"></div><div class="sq-actions sq-sticky">${btn('detail-close','Close')}</div></dialog></div>`;
  $('view').value=comparisonMode?'comparison':view;
+const remarkDialog=$('remark-dialog'),remarkInput=$('remark-text');
+const remarks=new Map();
+let currentRemark=null;
+function setRemarks(entries){
+ remarks.clear();
+ for(const entry of entries){
+  const key=m.key(entry);
+  if(!remarks.has(key))remarks.set(key,[]);
+  remarks.get(key).push(entry);
+ }
+}
+function remarkCell(row){
+ if(view!=='sourcing')return '';
+ const key=m.key(row),entries=remarks.get(key)||[],latest=entries.at(-1);
+ if(!latest&&row.status!=='Not Completed')return '<td>—</td>';
+ const action=latest||!canEdit()?'View remarks':'Add remark';
+ return `<td class="sq-remarks">${latest?`<span class="spp-remark-preview">${esc(latest.note)}</span><small>${esc(latest.updatedName)} · ${esc(when(latest.updatedAt))}</small>`:'No remarks yet.'}
+ <small>${entries.length} remark${entries.length===1?'':'s'} in history</small>
+ <button type="button" class="ten-act-btn" data-sq-remarks="${esc(key)}" aria-label="${action} for ${esc(row.quotation_no)}">${action}</button></td>`;
+}
+function showHistory(){
+ const {row}=currentRemark,entries=(remarks.get(m.key(row))||[]).slice().reverse();
+ const entry=n=>`<article><b>${esc(n.updatedName)}</b> · ${esc(n.updatedBy)}<br><time datetime="${esc(n.updatedAt)}">${esc(when(n.updatedAt))} MYT</time><p>${esc(n.note)}</p></article>`;
+ const older=$('remark-history').querySelector('details[open]');
+ $('remark-history').innerHTML=entries.length?entry(entries[0])+(entries.length>1?`<details ${older?'open':''}><summary>View older remarks (${entries.length-1})</summary>${entries.slice(1).map(entry).join('')}</details>`:''):'No remarks yet.';
+ $('remark-form').hidden=!canEdit()||row.status!=='Not Completed';
+ $('remark-reference').textContent=`${row.quotation_no} · ${row.status} · ${row.pic||'Unassigned'}`;
+}
+function openRemarks(button){
+ const row=datasets.sourcing.find(r=>m.key(r)===button.dataset.sqRemarks);
+ if(!row||view!=='sourcing'||!window.lenogCanView?.('sourcing_quotation_performance'))return;
+ generation++;currentRemark={row,table:button.closest('table').parentElement};
+ remarkInput.value='';$('remark-history').replaceChildren();
+ showHistory();status($('remark-form').hidden?'Read only.':'',false,'remark-status');
+ remarkDialog.showModal();($('remark-form').hidden?$('remark-history'):remarkInput).focus();
+}
+function closeRemarks(){
+ const session=currentRemark;currentRemark=null;remarkDialog.close();remarkInput.value='';$('remark-history').replaceChildren();
+ if(session)Array.from(session.table.querySelectorAll('[data-sq-remarks]')).find(b=>b.dataset.sqRemarks===m.key(session.row))?.focus({preventScroll:true});
+}
+$('remark-close').onclick=closeRemarks;
+remarkDialog.oncancel=e=>{e.preventDefault();if(!currentRemark?.saving)closeRemarks();};
+$('remark-form').onsubmit=async event=>{
+ event.preventDefault();
+ const session=currentRemark,note=remarkInput.value.trim();
+ if(!session||session.saving||session.row.status!=='Not Completed')return;
+ if(!canEdit()||identity!==(window.__LENOG_USER__?.email||''))return status('Edit permission required.',true,'remark-status');
+ if(!note||remarkInput.value.length>4000)return status('Enter a remark of 1 to 4,000 characters.',true,'remark-status');
+ if(session.request?.note!==note)session.request={quotation_no:session.row.quotation_no,note,requestId:crypto.randomUUID()};
+ const lockNote=locked=>{session.saving=remarkInput.disabled=$('remark-save').disabled=$('remark-close').disabled=locked;};
+ lockNote(true);status('Saving…',false,'remark-status');
+ try{
+  const result=await api('/remarks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(session.request)});
+  if(session!==currentRemark)return;
+  if(!result.remarks?.some(n=>n.id===session.request.requestId))throw Error('Save not confirmed. Retry to check.');
+  remarks.set(m.key(session.row),result.remarks);
+  session.row.status=result.status;
+  session.request=null;remarkInput.value='';render();showHistory();status('Remark saved.',false,'remark-status');
+ }catch(error){if(session===currentRemark)status(error.message+' Your draft is still here.',true,'remark-status');}
+ finally{if(session===currentRemark)lockNote(false);}
+};
 function filters(){return {view,...Object.fromEntries(['basis','year','month','from','to','customer','pic','rfx_type','status','categories','search'].map(k=>[k,$(k).value]))};}
 function selected(){return m.select(records,filters());}
 function bindRecords(){
@@ -86,7 +156,7 @@ function options(){
  $('filter-label-status').textContent=spec.statusLabel;
   $('basis-label').textContent=comparisonMode?'Sourcing date basis':'Date basis';
  if(head.dataset.view!==view){
-  head.innerHTML=spec.fields.map((field,i)=>`<th id="sq-sort-${field}" aria-sort="none"><button data-sq-sort="${field}">${field==='status'?spec.statusLabel:spec.labels[i]} ↕</button></th>`).join('')+`<th>${otherView().statusLabel}</th>`;
+  head.innerHTML=spec.fields.map((field,i)=>`<th id="sq-sort-${field}" aria-sort="none"><button data-sq-sort="${field}">${field==='status'?spec.statusLabel:spec.labels[i]} ↕</button></th>${view==='sourcing'&&i===0?'<th>Remarks</th>':''}`).join('')+`<th>${otherView().statusLabel}</th>`;
   head.dataset.view=view;
  }
   for(const [k]of filterFields){const old=$(k).value;let values;if(k==='year')values=[...new Set(records.map(r=>r[basis]?.slice(0,4)).filter(Boolean))].sort().reverse();else if(k==='month')values=Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0'));else values=[...new Set((comparisonMode&&k==='pic'?[...datasets.sourcing,...datasets.submission]:records).map(r=>r[k]||'__blank__'))].sort();
@@ -156,10 +226,10 @@ function groupTable(id,groups,field){
    picDetailPage=Math.min(picDetailPage,Math.max(0,Math.ceil(rows.length/50)-1));
    const visible=rows.slice(picDetailPage*50,picDetailPage*50+50),sourcing=view==='sourcing';
    $('pic-selection').textContent=`${sourcing?'Sourcing':'Submission'} PIC: ${group.label} · ${label} · ${rows.length} records under the current reporting filters. Past due evaluated at ${m.displayDate(now)}.`;
-   $('pic-detail-table').innerHTML=`<table class="sq-table"><thead><tr>${['Quotation No','Customer','Title','Sourcing PIC','Submission PIC','Sourcing Status','Submission Status','Sourcing Completed Date',sourcing?'Sourcing Due Date':'Submission Due Date','Past due'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${visible.map(row=>{
+   $('pic-detail-table').innerHTML=`<table class="sq-table"><thead><tr>${['Quotation No',...(sourcing?['Remarks']:[]),'Customer','Title','Sourcing PIC','Submission PIC','Sourcing Status','Submission Status','Sourcing Completed Date',sourcing?'Sourcing Due Date':'Submission Due Date','Past due'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${visible.map(row=>{
     const other=sourceRecord(row),source=sourcing?row:other,submission=sourcing?other:row,pastDue=!!row.due_date&&m.days(row.due_date,now)<0;
-    return `<tr><td><button type="button" class="sq-link" data-sq-detail="${esc(row.quotation_no)}">${esc(row.quotation_no)}</button></td><td>${esc(row.customer||'Unspecified')}</td><td>${esc(row.title||'—')}</td><td>${source?esc(source.pic||'Unassigned'):'No matching record'}</td><td>${submission?esc(submission.pic||'Unassigned'):'No matching record'}</td><td>${source?badge(source.status,m.viewOf('sourcing')):'No matching record'}</td><td>${submission?badge(submission.status,m.viewOf('submission')):'No matching record'}</td><td>${esc(m.displayDate(source?.completed_date))}</td><td>${esc(m.displayDate(row.due_date))}</td><td${pastDue?' class="sq-priority-overdue"':''}>${!row.due_date?'Unknown — no due date':pastDue?'Yes':'No'}</td></tr>`;
-   }).join('')||'<tr><td colspan="10">No quotations for this PIC and count under the current reporting filters. Select another count or adjust the filters.</td></tr>'}</tbody></table><p class="sq-note">Past due indicates the displayed due date is before today, regardless of status. The Past-Due Open count above additionally excludes completed/submitted records.</p>`;
+    return `<tr><td><button type="button" class="sq-link" data-sq-detail="${esc(row.quotation_no)}">${esc(row.quotation_no)}</button></td>${remarkCell(row)}<td>${esc(row.customer||'Unspecified')}</td><td>${esc(row.title||'—')}</td><td>${source?esc(source.pic||'Unassigned'):'No matching record'}</td><td>${submission?esc(submission.pic||'Unassigned'):'No matching record'}</td><td>${source?badge(source.status,m.viewOf('sourcing')):'No matching record'}</td><td>${submission?badge(submission.status,m.viewOf('submission')):'No matching record'}</td><td>${esc(m.displayDate(source?.completed_date))}</td><td>${esc(m.displayDate(row.due_date))}</td><td${pastDue?' class="sq-priority-overdue"':''}>${!row.due_date?'Unknown — no due date':pastDue?'Yes':'No'}</td></tr>`;
+   }).join('')||'<tr><td colspan="'+(sourcing?11:10)+'">No quotations for this PIC and count under the current reporting filters. Select another count or adjust the filters.</td></tr>'}</tbody></table><p class="sq-note">Past due indicates the displayed due date is before today, regardless of status. The Past-Due Open count above additionally excludes completed/submitted records.</p>`;
    $('pic-detail-pages').textContent=rows.length?`${picDetailPage*50+1}–${picDetailPage*50+visible.length} of ${rows.length} records · 50 per page`:'0 records';
    $('pic-detail-prev').disabled=picDetailPage===0;
    $('pic-detail-next').disabled=(picDetailPage+1)*50>=rows.length;
@@ -227,17 +297,20 @@ function groupTable(id,groups,field){
  $('deadlines').innerHTML=`<table class="sq-table"><thead><tr>${['Quotation No','Customer','Title','PIC','Due Date','Status','Days Remaining / Past Due'].map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>${priorities.slice(0,20).map(r=>{const d=m.days(r.due_date,now);return `<tr><td><button class="sq-link" data-sq-detail="${esc(r.quotation_no)}">${esc(r.quotation_no)}</button></td><td>${esc(r.customer)}</td><td>${esc(r.title)}</td><td>${esc(r.pic||'Unassigned')}</td><td>${m.displayDate(r.due_date)}</td><td>${badge(r.status)}</td><td class="${d<0?'sq-priority-overdue':''}">${d<0?Math.abs(d)+' days past due':d===0?'Due today':d+' days remaining'}</td></tr>`;}).join('')||'<tr><td colspan="7">No open deadlines in this selection.</td></tr>'}</tbody></table>`;
  rows.sort((a,b)=>String(a[sort]??'').localeCompare(String(b[sort]??''),undefined,{numeric:true})*direction);page=Math.min(page,Math.max(0,Math.ceil(rows.length/50)-1));const visible=rows.slice(page*50,page*50+50);
  for(const field of spec.fields)$('sort-'+field).setAttribute('aria-sort',sort===field?(direction===1?'ascending':'descending'):'none');
- $('register').innerHTML=visible.map(r=>`<tr>${spec.fields.map(field=>`<td>${field==='quotation_no'?`<button class="sq-link" data-sq-detail="${esc(r[field])}">${esc(r[field])}</button>`:field==='status'?badge(r[field]):field.endsWith('_date')?m.displayDate(r[field]):esc(r[field]||(field==='pic'?'Unassigned':'—'))}</td>`).join('')}<td>${sourceRecord(r)?badge(sourceRecord(r).status,other)+(differentStage(r,sourceRecord(r))?' <small>Different stage</small>':''):'—'}</td></tr>`).join('')||'<tr><td colspan="'+(spec.fields.length+1)+'">'+(loadError?'Data unavailable. Use Refresh to retry.':!loaded?'Loading RFx records…':records.length?'No RFx match the selected filters.':'No records imported yet.')+'</td></tr>';
+ $('register').innerHTML=visible.map(r=>`<tr>${spec.fields.map(field=>`<td>${field==='quotation_no'?`<button class="sq-link" data-sq-detail="${esc(r[field])}">${esc(r[field])}</button>`:field==='status'?badge(r[field]):field.endsWith('_date')?m.displayDate(r[field]):esc(r[field]||(field==='pic'?'Unassigned':'—'))}</td>${field==='quotation_no'?remarkCell(r):''}`).join('')}<td>${sourceRecord(r)?badge(sourceRecord(r).status,other)+(differentStage(r,sourceRecord(r))?' <small>Different stage</small>':''):'—'}</td></tr>`).join('')||'<tr><td colspan="'+(spec.fields.length+(sourcing?2:1))+'">'+(loadError?'Data unavailable. Use Refresh to retry.':!loaded?'Loading RFx records…':records.length?'No RFx match the selected filters.':'No records imported yet.')+'</td></tr>';
  $('register-count').textContent=rows.length+' filtered records';$('pages').textContent=rows.length?`${page*50+1}–${page*50+visible.length} of ${rows.length}`:'0 records';$('prev').disabled=page===0;$('next').disabled=(page+1)*50>=rows.length;
  $('history').innerHTML=`<table class="sq-table"><thead><tr>${['Filename','Performance View','Uploaded By','Malaysia Date & Time','Total','New','Updated','Unchanged','Failed','Status','Audit'].map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>${imports.map(h=>`<tr><td>${esc(h.filename)}</td><td>${m.viewOf(h.view).label}</td><td>${esc(h.uploadedBy)}</td><td>${esc(when(h.uploadedAt))}</td><td>${h.summary.total}</td><td>${h.summary.new}</td><td>${h.summary.updated}</td><td>${h.summary.unchanged}</td><td>${h.summary.invalid}</td><td>${esc(h.status)}</td><td><button class="sq-link" data-sq-history="${h.id}">View changes</button></td></tr>`).join('')||'<tr><td colspan="11">No completed imports yet.</td></tr>'}</tbody></table>`;lock();
 }
 async function load(afterImport=false){
- picSelection=null;picDetailPage=0;$('pic-details').hidden=true;
+ if(currentRemark){
+  if(identity===(window.__LENOG_USER__?.email||'')&&window.lenogCanView?.('sourcing_quotation_performance'))return;
+  closeRemarks();remarkInput.disabled=$('remark-save').disabled=$('remark-close').disabled=false;
+ }
  const email=window.__LENOG_USER__?.email||'',own=++generation;
- if(email!==identity){identity=email;datasets={submission:[],sourcing:[]};bindRecords();imports=[];preview=null;loaded=false;$('import-dialog').close();$('detail-dialog').close();}
+ if(email!==identity){remarks.clear();identity=email;picSelection=null;picDetailPage=0;datasets={submission:[],sourcing:[]};bindRecords();imports=[];preview=null;loaded=false;$('import-dialog').close();$('detail-dialog').close();}
  if(!window.lenogCanView?.('sourcing_quotation_performance')){datasets={submission:[],sourcing:[]};bindRecords();imports=[];loaded=false;loadError='View permission is required.';render();return;}
  loadError='';status('Refreshing RFx data…');
-  try{const data=await api();if(own!==generation)return;datasets={submission:data.records,sourcing:data.sourcingRecords||[]};bindRecords();imports=data.imports;now=data.today;if(!asOf)$('asof').value=now;loaded=true;options();render();return true;}catch(e){if(own!==generation)return;datasets={submission:[],sourcing:[]};bindRecords();imports=[];loaded=false;loadError=(afterImport===true?'Import saved. Use Refresh to reload the dashboard. ':'')+e.message;render();}
+  try{const data=await api();if(own!==generation)return;setRemarks(data.sourcingRemarks||[]);datasets={submission:data.records,sourcing:data.sourcingRecords||[]};bindRecords();imports=data.imports;now=data.today;if(!asOf)$('asof').value=now;loaded=true;options();render();return true;}catch(e){if(own!==generation)return;datasets={submission:[],sourcing:[]};bindRecords();imports=[];loaded=false;loadError=(afterImport===true?'Import saved. Use Refresh to reload the dashboard. ':'')+e.message;render();}
 }
  $('more').onclick=()=>{
   $('extra').hidden=!$('extra').hidden;
@@ -257,6 +330,7 @@ $('basis').onchange=()=>{options();refreshFilters();};$('period').onchange=rende
 $('reset').onclick=()=>{asOf='';$('asof').value=now;for(const k of Object.keys(filters()).filter(k=>k!=='view'))$(k).value=k==='basis'?'created_date':'';deadline='all';$('deadline-filter').value='all';options();refreshFilters();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('refresh').onclick=load;
 $('workspace').addEventListener('click',async event=>{
  const target=event.target.closest('button');if(!target)return;
+ if(target.hasAttribute('data-sq-remarks'))return openRemarks(target);
  if(target.hasAttribute('data-sq-pic-count')){
   const metric=target.dataset.sqPicCount;
   if(!['total','open','overdue',...m.viewOf(view).statuses.map(st=>'status:'+st)].includes(metric))return;
