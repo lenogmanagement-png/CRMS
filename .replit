@@ -19,7 +19,7 @@ localPort = 5911
 externalPort = 3000
 
 [workflows]
-runButton = "Start CRM"
+runButton = "Project"
 
 
 [[workflows.workflow]]

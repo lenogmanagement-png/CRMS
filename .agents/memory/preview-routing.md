@@ -36,3 +36,7 @@ Serve workspace HTML and its JavaScript from the same revision. Do not cache the
 Sign-in cannot complete inside the embedded preview panel. The CRM and LENOG Portal cookies are SameSite=Lax, and the browser drops them in a cross-site frame, so the Portal shows "redirected you too many times".
 **Why:** reported by the user on 30 Nov 2026 while the server was healthy (local and public URLs both returned 200).
 **How to apply:** tell the user to open the preview in a new browser tab. Don't loosen cookies to SameSite=None to make the frame work; that weakens CSRF protection.
+
+When scaffolding a design preview alongside this npm CRM, verify the original server dependencies and the preview dependencies separately.
+**Why:** Automatic preview creation ran pnpm at the repository root, replacing native SQLite bindings and leaving Vite missing from the nested preview.
+**How to apply:** Keep the original npm lockfile authoritative, use npm ci at root if needed, install the preview's dependencies from its directory, and check both workflows.
