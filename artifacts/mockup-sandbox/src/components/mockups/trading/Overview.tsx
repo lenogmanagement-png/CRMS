@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 import './_group.css';
+import './Overview.css';
 import snapshot from './_data.json';
 
 const money = (value: number) => new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', minimumFractionDigits: 2 }).format(value);
 const compact = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(2)}m` : value >= 1000 ? `${(value / 1000).toFixed(0)}k` : `${value.toFixed(0)}`;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 type Entity = keyof typeof snapshot;
+const marginSamples = [
+  { id: 'SAMPLE-PO-01', entity: 'lsb', client: 'Example client A', month: 'Dec', sales: 87450, cost: 64180, verified: true, supplier: 'SAMPLE-SPO-01' },
+  { id: 'SAMPLE-PO-02', entity: 'lsb', client: 'Example client B', month: 'Dec', sales: 52860, cost: 39380, verified: false, supplier: 'SAMPLE-SPO-02' },
+  { id: 'SAMPLE-PO-03', entity: 'lsb', client: 'Example client C', month: 'Nov', sales: 31280, cost: null, verified: false, supplier: '' },
+  { id: 'SAMPLE-PO-04', entity: 'lsk', client: 'Example client D', month: 'Dec', sales: 63820, cost: 48760, verified: true, supplier: 'SAMPLE-SPO-04' },
+  { id: 'SAMPLE-PO-05', entity: 'sp', client: 'Example client E', month: 'Nov', sales: 42670, cost: 44830, verified: false, supplier: 'SAMPLE-SPO-05' },
+];
 function Glyph({ name, size = 20 }: { name: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'chart' ? <><path d="M4 19h16M7 15V9m5 6V4m5 11v-7" /></> : name === 'arrow' ? <><path d="M5 12h14m-5-5 5 5-5 5" /></> : name === 'grid' ? <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></> : name === 'file' ? <><path d="M14 3H6v18h12V7zM14 3v5h4M9 12h6m-6 4h6" /></> : name === 'chevron' ? <path d="m8 10 4 4 4-4" /> : name === 'check' ? <path d="m5 12 4 4L19 6" /> : <><circle cx="12" cy="12" r="8" /><path d="M12 8v5m0 3h.01" /></>}</svg>;
 }
@@ -21,6 +29,20 @@ export function Overview() {
   useEffect(() => { setWeek('all'); }, [month]);
   const [panel, setPanel] = useState<'clients' | 'details' | 'tools' | null>(null);
   const [file, setFile] = useState('');
+  const [marginMode, setMarginMode] = useState<'estimated' | 'verified'>('estimated');
+  const [marginDemo, setMarginDemo] = useState(true);
+  const [marginSearch, setMarginSearch] = useState('');
+  const [marginDetails, setMarginDetails] = useState(false);
+  const [expandedPO, setExpandedPO] = useState<string | null>(null);
+  const marginRows = marginDemo && !weekly ? marginSamples.filter(row =>
+    (entity === 'all' || row.entity === entity) && (month === 'all' || row.month === month) &&
+    `${row.id} ${row.client} ${row.supplier}`.toLowerCase().includes(marginSearch.toLowerCase())
+  ) : [];
+  const eligible = marginRows.filter(row => row.cost !== null && (marginMode === 'estimated' || row.verified));
+  const marginSales = sum(eligible.map(row => row.sales));
+  const marginCost = sum(eligible.map(row => row.cost ?? 0));
+  const marginProfit = marginSales - marginCost;
+  const hasMargin = eligible.length > 0;
   const data = snapshot[entity];
   const annual = sum(data.value);
   const activeIndex = month === 'all' ? -1 : data.months.indexOf(month);
@@ -79,6 +101,30 @@ export function Overview() {
           </div>
           <div className="lo-chart-note"><span>Select a month to see details.</span><span>December through 16 Dec.</span></div>
         </section>
+        <section className="lo-margin" id="po-margin" aria-label="Trading PO margin analysis">
+          <div className="lo-margin-heading">
+            <div><div className="eyebrow muted">Profitability</div><h2>Trading PO margin analysis</h2><p>{label} · {period} · {marginMode === 'estimated' ? 'Provisional stored amounts' : 'Verified amounts only'}</p></div>
+            <div className="lo-margin-mode" role="group" aria-label="Margin reporting basis">
+              <button aria-pressed={marginMode === 'estimated'} onClick={() => setMarginMode('estimated')}>Estimated</button>
+              <button aria-pressed={marginMode === 'verified'} onClick={() => setMarginMode('verified')}><Glyph name="check" size={13} />Verified</button>
+            </div>
+          </div>
+          <div className="lo-margin-preview"><span><Glyph name="info" size={14} /><strong>{marginDemo ? 'Illustrative layout' : 'No cost data in snapshot'}</strong><span>{marginDemo ? 'Sample PO amounts, not your CRM figures.' : 'Actual margin is not calculated in this preview.'}</span></span><button onClick={() => setMarginDemo(!marginDemo)}>{marginDemo ? 'Hide sample data' : 'Explore sample data'}</button></div>
+          <div className="lo-margin-kpis">
+            <div><span>Eligible PO sales</span><strong>{hasMargin ? money(marginSales) : '—'}</strong><small>{hasMargin ? `${eligible.length} financially eligible orders` : 'No eligible amounts in preview'}</small></div>
+            <div><span>Linked supplier costs</span><strong>{hasMargin ? money(marginCost) : '—'}</strong><small>Matched to eligible Customer POs</small></div>
+            <div className={marginProfit < 0 ? 'lo-margin-loss' : 'lo-margin-profit'}><span>{marginMode === 'estimated' ? 'Estimated' : 'Verified'} gross {marginProfit < 0 ? 'loss' : 'profit'}</span><strong>{hasMargin ? money(marginProfit) : '—'}</strong><small>Sales less linked supplier costs</small></div>
+            <div className="lo-margin-percent"><span>Gross margin</span><strong>{hasMargin && marginSales ? `${(marginProfit / marginSales * 100).toFixed(1)}%` : '—'}</strong><small>{hasMargin ? `${marginRows.length - eligible.length} order${marginRows.length - eligible.length === 1 ? '' : 's'} excluded from totals` : weekly ? 'Weekly cost data unavailable' : 'Awaiting eligible PO data'}</small></div>
+          </div>
+          <div className="lo-margin-bottom"><span><Glyph name="info" size={13} />Only eligible sales and their linked costs are included.</span><button onClick={() => setMarginDetails(!marginDetails)} aria-expanded={marginDetails} aria-controls="lo-margin-records">{marginDetails ? 'Hide PO breakdown' : 'View PO breakdown'}<Glyph name={marginDetails ? 'chevron' : 'arrow'} size={15} /></button></div>
+          {marginDetails && <div id="lo-margin-records" className="lo-margin-records">
+            <div className="lo-margin-records-head"><div><h3>Customer PO breakdown</h3><p>Sample records · select a PO to see linked costs.</p></div><input type="search" aria-label="Search margin Customer POs" placeholder="Search PO or customer" value={marginSearch} onChange={e => setMarginSearch(e.target.value)} /></div>
+            {marginRows.length ? <div className="lo-margin-table-wrap"><table className="lo-margin-table"><thead><tr><th>Customer / PO</th><th>Sales</th><th>Supplier costs</th><th>Gross profit</th><th>Margin</th><th>Basis</th></tr></thead><tbody>{marginRows.map(row => {
+              const included = eligible.includes(row);
+              return <tr key={row.id}><td><strong>{row.client}</strong><button aria-expanded={expandedPO === row.id} onClick={() => setExpandedPO(expandedPO === row.id ? null : row.id)}>{row.id}<Glyph name="chevron" size={12} /></button>{expandedPO === row.id && <div className="lo-margin-po-note">{row.cost === null ? 'No linked supplier costs. Excluded until costs are resolved.' : `${row.supplier} · ${money(row.cost)}${!included ? ' · Awaiting verification; excluded from verified totals.' : ' · Included in this view.'}`}</div>}</td><td>{included ? money(row.sales) : <span className="muted">Excluded</span>}</td><td>{row.cost === null ? 'Missing costs' : money(row.cost)}</td><td className={included && row.sales < (row.cost ?? 0) ? 'lo-margin-negative' : ''}>{included ? money(row.sales - (row.cost ?? 0)) : '—'}</td><td>{included ? `${((row.sales - (row.cost ?? 0)) / row.sales * 100).toFixed(1)}%` : '—'}</td><td><span className={`lo-margin-status ${row.cost === null ? 'unresolved' : ''}`}>{row.cost === null ? 'Unresolved' : row.verified ? 'Verified' : 'Estimated'}</span></td></tr>;
+            })}</tbody></table></div> : <div className="lo-empty"><Glyph name="file" /><p>{weekly ? 'Weekly margin data is not included in this preview.' : marginDemo ? 'No sample POs match these filters.' : 'Customer PO costs are not included in this snapshot.'}</p><p>Choose another period or explore sample data to review the layout.</p></div>}
+          </div>}
+        </section>
         <div className="lo-discover">
           <button onClick={() => toggle('clients')} aria-expanded={panel === 'clients'} aria-controls="lo-expanded"><span className="lo-discover-icon"><Glyph name="grid" size={17} /></span><span><strong>Top clients</strong><small>Annual ranking by value</small></span><span className="lo-arr"><Glyph name="arrow" size={18} /></span></button>
           <button onClick={() => toggle('details')} aria-expanded={panel === 'details'} aria-controls="lo-expanded"><span className="lo-discover-icon"><Glyph name="chart" size={18} /></span><span><strong>Monthly breakdown</strong><small>Lost quotes, average deal & monthly details</small></span><span className="lo-arr"><Glyph name="arrow" size={18} /></span></button>
@@ -87,7 +133,7 @@ export function Overview() {
           <div className="lo-open-header"><div><h2>{panel === 'clients' ? 'Top clients' : panel === 'details' ? 'Performance details' : 'Data & reporting'}</h2><p>{label} · {panel === 'clients' ? 'Annual 2026 ranking by trading value' : panel === 'details' ? `${month === 'all' ? '2026 overview' : `${month} 2026`} · Full-month totals` : 'Snapshot as at 16 December 2026'}</p></div><button className="lo-close" onClick={() => setPanel(null)}>Close</button></div>
           {panel === 'clients' && <>{month !== 'all' && <p className="muted" style={{ fontSize: 11, marginBottom: 14 }}>Client rankings are available annually, not by month.</p>}{data.clients.map((client, i) => <div className="lo-client" key={client.client}><span>{String(i + 1).padStart(2, '0')}</span><span>{client.client}</span><div className="lo-client-track" title={`${client.pct}% of annual value`}><i style={{ width: `${client.value / data.clients[0].value * 100}%` }} /></div><b>{money(client.value)}</b></div>)}<p className="muted" style={{ fontSize: 10, marginTop: 13 }}>Top {data.clients.length} shown · Client names are anonymised in this snapshot.</p></>}
           {panel === 'details' && <><div className="lo-secondary"><div><p>Quotes lost</p><strong>{lost.toLocaleString()}</strong></div><div><p>Average won deal</p><strong>{won ? money(value / won) : '—'}</strong></div><div><p>Quotes closed</p><strong>{(won + lost).toLocaleString()}</strong></div></div><table className="lo-detail-table"><thead><tr><th>2026</th><th>Trading value</th><th>Won</th><th>Lost</th><th>Win rate</th></tr></thead><tbody>{data.months.map((m, i) => <tr key={m} className={m === month ? 'picked' : ''}><td><button onClick={() => setMonth(month === m ? 'all' : m)}>{m}{m === 'Dec' ? '*' : ''}</button></td><td>{money(data.value[i])}</td><td>{data.won[i]}</td><td>{data.lost[i]}</td><td>{data.won[i] + data.lost[i] ? (data.won[i] / (data.won[i] + data.lost[i]) * 100).toFixed(1) : '0.0'}%</td></tr>)}</tbody></table><p className="muted" style={{ fontSize: 10, marginTop: 12 }}>* December includes the snapshot through 16 December only.</p></>}
-          {panel === 'tools' && <div className="lo-tools"><div><h3>Excel reconciliation</h3><p>Attach a workbook for review. This mockup keeps the source snapshot unchanged; reconciliation is not connected.</p><input aria-label="Select Excel workbook for review" type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0]?.name ?? '')} />{file && <p className="lo-file-note">Selected: {file}. No records have been imported.</p>}</div><div><h3>Margin reporting</h3><div className="lo-empty"><Glyph name="info" /><p>Cost data isn’t included in this snapshot.</p><p>Margin is not calculated.</p></div></div></div>}
+          {panel === 'tools' && <div className="lo-tools"><div><h3>Excel reconciliation</h3><p>Attach a workbook for review. This mockup keeps the source snapshot unchanged; reconciliation is not connected.</p><input aria-label="Select Excel workbook for review" type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0]?.name ?? '')} />{file && <p className="lo-file-note">Selected: {file}. No records have been imported.</p>}</div><div><h3>Margin reporting</h3><p>Estimated and verified PO margins now have their own section in this overview.</p><a href="#po-margin" onClick={() => setMarginDetails(true)}>View Trading PO margin analysis</a></div></div>}
         </section>}
         <footer className="lo-footer" id="reporting"><span>Values in MYR · Won business only · As at 16 Dec 2026</span><button onClick={() => toggle('tools')} aria-expanded={panel === 'tools'}><Glyph name="file" size={13} />Data & reporting<Glyph name="chevron" size={13} /></button></footer>
       </main>
