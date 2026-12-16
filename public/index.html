@@ -1122,7 +1122,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
       <!-- DASHBOARD -->
       <div id="v-dashboard" class="view active">
-        <div class="ph"><div><h2 id="dash-title">Commercial overview — all entities</h2><p id="dash-sub">Consolidated · LSB + LSK + SP Pengerang</p></div><button class="btn btn-add" onclick="nav('opportunities');setTimeout(openAddOpp,100)"><i class="ti ti-plus"></i>New opportunity</button></div>
+        <div class="ph"><div><h2 id="dash-title">Commercial overview — all entities</h2><p id="dash-sub">Consolidated · LSB + LSK + SP Pengerang</p></div><button class="btn btn-add" onclick="openAddOpp()"><i class="ti ti-plus"></i>New opportunity</button></div>
         <div class="kgrid" id="dash-kpis"></div>
         <div class="g2">
           <div class="panel"><div class="ph2"><span class="pt2" id="dash-pipe-title">Active opportunities</span><span class="pm2" id="dash-pipe-meta"></span></div><table class="dt"><thead><tr><th>Opportunity</th><th>Entity</th><th>Client</th><th>Value</th><th>Prob</th><th>Stage</th></tr></thead><tbody id="dash-opps"></tbody></table></div>
@@ -2033,6 +2033,10 @@ input,select,button,textarea{font-family:var(--font-sans)}
   var MSET={}; MANAGED.forEach(function(k){MSET[k]=true;});
   var rawSet=localStorage.setItem.bind(localStorage);
   var rawRemove=localStorage.removeItem.bind(localStorage);
+  window.cacheSavedOpportunities=function(value,counter){
+    rawSet('lenog_crm_opps',value);
+    rawSet('lenog_crm_opps_ctr',String(counter));
+  };
   window.cacheSavedProposals=function(value,counter){
     rawSet('lenog_crm_proposals',value);
     rawSet('lenog_crm_pro_ctr',String(counter));
@@ -2194,10 +2198,31 @@ const LS_OPPS='lenog_crm_opps';
 const STAGE_CLS={'New':'bn','Contacted':'bn','Qualified':'bi','Proposal':'bs','Tender':'bw','Negotiation':'bs','Unqualified':'bn','Lost':'bd','Converted':'bs'};
 // Opportunities start empty; only saved records are loaded.
 let OPPS=[];
-let OPP_COUNTER=20;
-function saveOpps(){try{localStorage.setItem(LS_OPPS,JSON.stringify(OPPS));localStorage.setItem('lenog_crm_opps_ctr',String(OPP_COUNTER));}catch(e){}}
-function loadOpps(){try{const s=localStorage.getItem(LS_OPPS);const n=localStorage.getItem('lenog_crm_opps_ctr');if(s){const a=JSON.parse(s);if(Array.isArray(a))OPPS=a;}if(n)OPP_COUNTER=Math.max(parseInt(n)||20,OPP_COUNTER);}catch(e){}}
-loadOpps();
+let OPP_COUNTER=Number(localStorage.getItem('lenog_crm_opps_ctr')||0);
+let creatingOpp=false,oppSaving=false;
+const storedOpps=JSON.parse(localStorage.getItem(LS_OPPS)||'[]');
+if(Array.isArray(storedOpps))OPPS=storedOpps;
+async function saveOpps(next,counter){
+  if(oppSaving)return false;
+  oppSaving=true;
+  const button=document.querySelector('#od-edit-mode .primary');
+  if(button)button.disabled=true;
+  try{
+    if(!window.__LENOG_SYNC__.ok)throw Error('Refresh the CRM before saving.');
+    const value=JSON.stringify(next);
+    const response=await fetch('/api/store/'+LS_OPPS,{
+      method:'PUT',headers:{'Content-Type':'application/json','X-User-Email':window.__LENOG_USER__?.email||''},
+      body:JSON.stringify({value,expected:JSON.stringify(OPPS),expectedCounter:OPP_COUNTER})
+    });
+    if(!response.ok)throw Error((await response.json()).error||'Could not save the opportunity.');
+    OPPS=next;OPP_COUNTER=counter;
+    try{window.cacheSavedOpportunities(value,counter);}catch{window.lenogToast?.('Saved. Refresh to update the browser copy.','err');}
+    return true;
+  }catch(err){
+    window.lenogToast?.(err.message||'Save not confirmed. Refresh to check the register.','err');
+    return false;
+  }finally{oppSaving=false;if(button)button.disabled=false;}
+}
 const LS_PROS='lenog_crm_proposals';
 const PRO_ST_CLS={'Draft':'bn','Internal review':'bw','Submitted':'bs','Revised':'bi','Accepted':'bs','Rejected':'bd'};
 const PRO_APR_CLS={'Approved':'bs','In progress':'bw','Pending':'bn','Pending — blocked':'bw','Not submitted':'bn','Rejected':'bd'};
@@ -2574,10 +2599,11 @@ function renderOpps(){
 }
 function fmtDate(iso){if(!iso)return '—';const d=new Date(iso+'T00:00:00');return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
 function openOppDetail(id){
+  if(oppSaving)return;
   const o=OPPS.find(x=>x.id===id);if(!o)return;
-  curOppId=id;
+  creatingOpp=false;curOppId=id;
   document.getElementById('od-hd-name').textContent=o.name;
-  document.getElementById('od-hd-sub').textContent=o.client+' · '+o.svc;
+  document.getElementById('od-hd-sub').textContent=o.id+' · '+o.client+' · '+o.svc;
   document.getElementById('od-hd-badges').innerHTML=pill(o.eid)+'&nbsp;'+sb(o.st,o.sc||STAGE_CLS[o.st]||'bn')+'&nbsp;<span class="badge bn">'+o.own+'</span>';
   const sv=(id,val,cls)=>{const el=document.getElementById(id);if(!el)return;if(typeof val==='string'||typeof val==='number'){el.textContent=String(val)||'—';}else{el.innerHTML=val||'—';}if(cls)el.className='cd-fv'+(val?'':' empty');};
   sv('od-client',o.client); sv('od-svc',o.svc); sv('od-value','RM '+o.v+'M'); sv('od-prob',o.p+'%');
@@ -2593,7 +2619,7 @@ function openOppDetail(id){
   document.getElementById('opp-drawer').classList.add('open');
   renderOpps();
 }
-function closeOppDetail(){curOppId=null;document.getElementById('opp-drawer').classList.remove('open');renderOpps();}
+function closeOppDetail(){creatingOpp=false;curOppId=null;document.getElementById('opp-drawer').classList.remove('open');renderOpps();}
 function showODView(){
   document.getElementById('od-view-mode').style.cssText='display:flex;flex-direction:column;flex:1;overflow:hidden;';
   document.getElementById('od-edit-mode').style.display='none';
@@ -2604,6 +2630,7 @@ function onOppStageChange(){
   if(lossRow)lossRow.classList.toggle('show',st==='Lost');
 }
 function openOppEdit(){
+  document.querySelector('#od-edit-mode .cd-edit-banner').textContent='Edit opportunity — select Save changes to update this opportunity.';
   const o=OPPS.find(x=>x.id===curOppId);if(!o)return;
   // populate client dropdown from CLIENTS
   const csel=document.getElementById('oe-client');
@@ -2633,9 +2660,12 @@ function openOppEdit(){
   document.getElementById('od-view-mode').style.display='none';
   document.getElementById('od-edit-mode').style.cssText='display:flex;flex-direction:column;flex:1;overflow:hidden;';
 }
-function cancelOppEdit(){showODView();}
-function saveOppEdit(){
-  const o=OPPS.find(x=>x.id===curOppId);if(!o)return;
+function cancelOppEdit(){if(creatingOpp)closeOppDetail();else showODView();}
+async function saveOppEdit(){
+  if(oppSaving||document.getElementById('od-edit-mode').style.display==='none')return;
+  const fresh=creatingOpp,previous=OPPS.find(x=>x.id===curOppId);
+  if(!fresh&&!previous)return;
+  const o=fresh?{nc:''}:{...previous};
   const name=document.getElementById('oe-name').value.trim();
   const own=document.getElementById('oe-own').value;
   const st=document.getElementById('oe-stage').value;
@@ -2673,32 +2703,33 @@ function saveOppEdit(){
   o.nxtDate=document.getElementById('oe-nxtdate').value;
   o.desc=document.getElementById('oe-desc').value.trim();
   o.lossReason=lossReason;
-  saveOpps();
-  showODView();
-  openOppDetail(curOppId);
+  const counter=OPP_COUNTER+(fresh?1:0);
+  if(fresh)o.id='OPP-'+String(counter).padStart(3,'0');
+  const next=fresh?[...OPPS,o]:OPPS.map(item=>item===previous?o:item);
+  if(!await saveOpps(next,counter))return;
   renderOpps();
   renderDashboard();
+  if(!document.getElementById('opp-drawer').classList.contains('open'))return;
+  openOppDetail(o.id);
   const sm=document.getElementById('od-saved-msg');if(sm){sm.classList.add('show');setTimeout(()=>sm.classList.remove('show'),2500);}
 }
-function deleteOpp(){
+async function deleteOpp(){
+  if(oppSaving)return;
   const o=OPPS.find(x=>x.id===curOppId);if(!o)return;
   if(!confirm(`Delete opportunity:\n"${o.name}"?\n\nThis cannot be undone.`))return;
-  OPPS.splice(OPPS.findIndex(x=>x.id===curOppId),1);
-  saveOpps();closeOppDetail();closeProposalDetail();closeLetter();closeTSR();closeMMR();renderDashboard();
+  if(!await saveOpps(OPPS.filter(item=>item!==o),OPP_COUNTER))return;
+  closeOppDetail();closeProposalDetail();closeLetter();closeTSR();closeMMR();renderDashboard();
 }
 function openAddOpp(){
-  OPP_COUNTER++;
-  const newId='OPP-0'+String(OPP_COUNTER).padStart(2,'0');
+  if(oppSaving)return;
+  if(curModule!=='opportunities')nav('opportunities');
+  creatingOpp=true;curOppId=null;
   const eid=curEntity.opportunities==='all'?'lsb':curEntity.opportunities;
   const today=new Date().toISOString().split('T')[0];
-  OPPS.push({id:newId,name:'',eid,client:CLIENTS[0]?.name||'',svc:'',v:0,p:50,st:'New',sc:'bn',own:'Mars Tan',nxt:'',nxtDate:'',source:'Direct inquiry',dateReceived:today,urgency:'Medium',desc:'',lossReason:'',nc:''});
-  saveOpps();
-  curOppId=newId;
-  if(curModule!=='opportunities') nav('opportunities');
-  else renderOpps();
+  document.querySelector('#od-edit-mode .cd-edit-banner').textContent='New opportunity — select Save changes to register it.';
   // populate drawer header
   document.getElementById('od-hd-name').textContent='New opportunity';
-  document.getElementById('od-hd-sub').textContent='Fill in the details below and save';
+  document.getElementById('od-hd-sub').textContent='Reference number assigned on save';
   document.getElementById('od-hd-badges').innerHTML=pill(eid)+'&nbsp;<span class="badge bw">Draft</span>';
   // populate edit form directly — no setTimeout race
   const csel=document.getElementById('oe-client');
@@ -5134,6 +5165,7 @@ function updateTopbar(mod){
   document.querySelectorAll('.esp[data-e]').forEach(el=>{const a=el.dataset.e===e;const eid=el.dataset.e;el.classList.toggle('active',a);if(a){if(eid==='all'){el.style.background='var(--brand-dark)';el.style.color='#fff';el.style.borderColor='var(--brand-dark)';}else if(eid==='lsb'){el.style.background='#03715A';el.style.color='#fff';el.style.borderColor='#03715A';}else if(eid==='lsk'){el.style.background='#03B08C';el.style.color='#fff';el.style.borderColor='#03B08C';}else{el.style.background='#6DC6B0';el.style.color='#03715A';el.style.borderColor='#6DC6B0';}}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
 }
 function nav(v){
+  if(curModule==='opportunities'&&v!=='opportunities')closeOppDetail();
   if(curModule==='proposals'&&v!=='proposals')closeProposalDetail();
   curModule=v;
   // Close any open full-screen overlays when navigating

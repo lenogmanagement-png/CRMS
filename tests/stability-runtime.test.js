@@ -100,17 +100,17 @@ test('isolated CRM access, concurrency, SQLite lock handling, crash and restart 
   });
   await t.test('locked SQLite write returns safe 503 then recovers after lock release',async()=>{
     lock=new Database(path.join(folder,'crm.db'),{fileMustExist:true});lock.exec('BEGIN IMMEDIATE');
-    const r=await authed('/api/store/lenog_crm_opps_ctr',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:'901'})});
+    const r=await authed('/api/store/lenog_crm_visit_counter',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:'901'})});
     assert.equal(r.status,503);assert.equal(r.headers.get('retry-after'),'2');
     const body=await r.json();assert.equal(body.code,'SQLITE_BUSY');assert.equal(JSON.stringify(body).includes('INSERT'),false);
     lock.exec('ROLLBACK');lock.close();lock=null;
-    const retry=await authed('/api/store/lenog_crm_opps_ctr',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:'901'})});assert.equal(retry.status,200);
-    assert.equal((await(await authed('/api/store')).json()).data.lenog_crm_opps_ctr,'901');
+    const retry=await authed('/api/store/lenog_crm_visit_counter',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:'901'})});assert.equal(retry.status,200);
+    assert.equal((await(await authed('/api/store')).json()).data.lenog_crm_visit_counter,'901');
     assert.equal((await request('/api/ready')).status,200);
   });
   await t.test('committed write survives SIGKILL; graceful restart preserves users and records',async()=>{
     await stop('SIGKILL');await boot();
-    assert.equal((await(await authed('/api/store')).json()).data.lenog_crm_opps_ctr,'901');
+    assert.equal((await(await authed('/api/store')).json()).data.lenog_crm_visit_counter,'901');
     assert.equal((await stop())[0],0);await boot();
     const copy=new Database(path.join(folder,'crm.db'),{readonly:true,fileMustExist:true});
     try{

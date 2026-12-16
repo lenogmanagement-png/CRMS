@@ -276,6 +276,7 @@ app.get("/api/store", (req, res) => {
 });
 
 require("./proposal-register").install(app,db);
+require("./opportunity-register").install(app,db);
 app.put("/api/store/:key", (req, res) => {
   const v = req.body && req.body.value;
   const value = typeof v === "string" ? v : JSON.stringify(v == null ? null : v);
@@ -292,5 +293,5 @@ app.delete("/api/store/:key", (req, res) => {
 // ready, so health checks pass while startup finishes; it just needs the app.
 app.use(require('./runtime-errors'));
 if (process.env.REPLIT_DEPLOYMENT) db.pragma('query_only = OFF');
-module.exports = { app, db, resetApprovedDrafts: require("./proposal-register").resetApprovedDrafts };
+module.exports = { app, db, resetApprovedOpportunities: require("./opportunity-register").resetApprovedOpportunities, resetApprovedDrafts: require("./proposal-register").resetApprovedDrafts };
 }

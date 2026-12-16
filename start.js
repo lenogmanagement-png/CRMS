@@ -393,8 +393,10 @@ function poll(){if(Date.now()>stop)return;fetch('/api/ready?wait=1',{cache:'no-s
     database = server.db;
     await retrying(() => persist.attach(database));
     // Only after snapshot verification and writer attachment, before serving requests.
-    if (process.env.REPLIT_DEPLOYMENT && persist.enabled && server.resetApprovedDrafts?.(database)) {
-      await persist.save();
+    if (process.env.REPLIT_DEPLOYMENT && persist.enabled) {
+      const opportunitiesReset = server.resetApprovedOpportunities?.(database);
+      const proposalsReset = server.resetApprovedDrafts?.(database);
+      if (opportunitiesReset || proposalsReset) await persist.save();
     }
     internalServer = http.createServer(server.app);
     internalServer.on('error', error => { throw error; });
