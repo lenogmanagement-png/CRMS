@@ -18,7 +18,9 @@ const install=require('../sourcing-quotation'),m=require('../public/sourcing-quo
   assert.equal(await page.locator('[data-v="sourcing-quotation-performance"]').count(),1);assert.equal(await page.locator('#sq-workspace').isVisible(),true);assert.equal(await page.locator('#v-dashboard').isVisible(),false);
   await page.locator('#sq-upload-submission').click();await page.locator('#sq-file').setInputFiles(ref);await page.waitForFunction(()=>document.getElementById('sq-import-message').textContent.includes('Preview ready'));
   assert.equal(install.read(db).records.length,0);assert.deepEqual(await page.locator('#sq-preview .sq-summary b').allTextContents(),['123','123','0','0','0','11']);await page.locator('#sq-confirm').click();await page.waitForFunction(()=>document.querySelector('#sq-kpis strong').textContent==='123');
-  assert.deepEqual(await page.locator('#sq-kpis strong').allTextContents(),['123','34','36','52','27.6%','77','46',String(m.summary(parsed.rows.map(r=>r.record)).overdue)]);
+  assert.deepEqual(await page.locator('#sq-kpis strong').allTextContents(),['123','34','27.6%','36','52','77','46',String(m.summary(parsed.rows.map(r=>r.record)).overdue)]);
+  await page.locator('#sq-more').click();
+  for(const id of ['register','customer-chart','deadline-filter','history','pic-table'])await page.locator(`details:has(#sq-${id}) > summary`).click();
   assert.equal(await page.locator('#sq-register tr').count(),50);await page.locator('#sq-next').click();assert.equal(await page.locator('#sq-register tr').count(),50);await page.locator('#sq-next').click();assert.equal(await page.locator('#sq-register tr').count(),23);await page.locator('#sq-prev').click();
   for(const [field,value]of [['year','2026'],['month','11'],['rfx_type','RFQ'],['status','Submitted']])await page.locator('#sq-'+field).selectOption(value);
   assert.equal(await page.locator('#sq-kpis strong').first().innerText(),String(m.select(parsed.rows.map(r=>r.record),{rfx_type:'RFQ',status:'Submitted'}).length));
@@ -65,7 +67,7 @@ const install=require('../sourcing-quotation'),m=require('../public/sourcing-quo
   await page.unroute(dashboardUrl);
   await page.locator('#sq-refresh').click();
   await page.waitForFunction(()=>document.querySelector('#sq-kpis strong').textContent==='2');
-  assert.deepEqual((await page.locator('#sq-kpis strong').allTextContents()).slice(0,5),['2','1','1','0','50.0%']);
+  assert.deepEqual((await page.locator('#sq-kpis strong').allTextContents()).slice(0,5),['2','1','50.0%','1','0']);
   assert.match(await page.locator('#sq-pic-table').innerText(),/Sourcing PIC/);
   assert.match(await page.locator('#sq-trend').innerText(),/2026-11-18/);
   await page.locator('#sq-search').fill(paired.quotation_no);
@@ -81,7 +83,7 @@ const install=require('../sourcing-quotation'),m=require('../public/sourcing-quo
   assert.equal(await page.locator('#sq-basis').inputValue(),'created_date');
   assert.equal(await page.locator('#sq-from').inputValue(),'');
   assert.equal(await page.locator('#sq-status').inputValue(),'');
-  assert.deepEqual((await page.locator('#sq-kpis strong').allTextContents()).slice(0,5),['123','34','36','52','27.6%']);
+  assert.deepEqual((await page.locator('#sq-kpis strong').allTextContents()).slice(0,5),['123','34','27.6%','36','52']);
   await page.locator('#sq-view').selectOption('sourcing');
   await page.setViewportSize({width:1440,height:1000});
   await page.reload();

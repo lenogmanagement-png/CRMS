@@ -70,3 +70,17 @@ mtime_ms = 1797407190899
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/edd7077e-22fe-451d-9f3c-15ad9792bdc2/29f70a5f-ed25-4b4a-9ed4-52cee061f7e7"
 storage_version_token = "1797407202159412"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "on0vmk7VwJusKsSPsvRjT"
+uri = "file://generated-artifacts/sourcing-preview.jpg"
+type = "image"
+title = "Sourcing vs Quotation Performance"
+description = "Desktop preview with sample records, not live CRM figures."
+logical_id = "216060fd-fb5a-4953-bfd7-5fd43b66bbc3"
+content_hash = "sha256:085656812a3a215d262c344a5828264e732ebeb3922f6361de1168b412512382"
+size = 111725
+mtime_ms = 1797408833491
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/216060fd-fb5a-4953-bfd7-5fd43b66bbc3/7de55e3f-433f-4f17-95b6-30d6be75061b"
+storage_version_token = "1797408891314900"
+content_type = "image/jpeg"
