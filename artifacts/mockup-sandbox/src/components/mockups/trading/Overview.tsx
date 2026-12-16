@@ -35,8 +35,8 @@ export function Overview() {
   const weekly = week !== 'all';
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => { setWeek('all'); }, [month]);
-  const [panel, setPanel] = useState<'clients' | 'details' | 'tools' | null>(null);
-  const [file, setFile] = useState('');
+  const [panel, setPanel] = useState<'clients' | 'details' | null>(null);
+  const [reportingOpen, setReportingOpen] = useState(false);
   const [marginMode, setMarginMode] = useState<'estimated' | 'verified'>('estimated');
   const [marginDemo, setMarginDemo] = useState(true);
   const [marginSearch, setMarginSearch] = useState('');
@@ -94,7 +94,7 @@ export function Overview() {
       <div className="lo-mark" aria-label="Lenog">l</div>
       <a href="#performance" className="active" aria-label="Performance overview"><Glyph name="grid" /></a>
       <a href="#monthly" aria-label="Monthly trend"><Glyph name="chart" /></a>
-      <a href="#reporting" aria-label="Reporting tools" onClick={() => setPanel('tools')}><Glyph name="file" /></a>
+      <a href="#reporting" aria-label="Reporting tools" onClick={() => setReportingOpen(true)}><Glyph name="file" /></a>
       <div className="lo-avatar" title="Management workspace">LN</div>
     </aside>
     <div className="lo-shell">
@@ -152,7 +152,6 @@ export function Overview() {
           <div className="lo-open-header"><div><h2>{panel === 'clients' ? 'Top clients' : panel === 'details' ? 'Performance details' : 'Data & reporting'}</h2><p>{label} · {panel === 'clients' ? 'Annual 2026 ranking by trading value' : panel === 'details' ? `${month === 'all' ? '2026 overview' : `${month} 2026`} · Full-month totals` : 'Snapshot as at 16 December 2026'}</p></div><button className="lo-close" onClick={() => setPanel(null)}>Close</button></div>
           {panel === 'clients' && <>{month !== 'all' && <p className="muted" style={{ fontSize: 11, marginBottom: 14 }}>Client rankings are available annually, not by month.</p>}{data.clients.map((client, i) => <div className="lo-client" key={client.client}><span>{String(i + 1).padStart(2, '0')}</span><span>{client.client}</span><div className="lo-client-track" title={`${client.pct}% of annual value`}><i style={{ width: `${client.value / data.clients[0].value * 100}%` }} /></div><b>{money(client.value)}</b></div>)}<p className="muted" style={{ fontSize: 10, marginTop: 13 }}>Top {data.clients.length} shown · Client names are anonymised in this snapshot.</p></>}
           {panel === 'details' && <><div className="lo-secondary"><div><p>Quotes lost</p><strong>{lost.toLocaleString()}</strong></div><div><p>Average won deal</p><strong>{won ? money(value / won) : '—'}</strong></div><div><p>Quotes closed</p><strong>{(won + lost).toLocaleString()}</strong></div></div><table className="lo-detail-table"><thead><tr><th>2026</th><th>Trading value</th><th>Won</th><th>Lost</th><th>Win rate</th></tr></thead><tbody>{data.months.map((m, i) => <tr key={m} className={m === month ? 'picked' : ''}><td><button onClick={() => setMonth(month === m ? 'all' : m)}>{m}{m === 'Dec' ? '*' : ''}</button></td><td>{money(data.value[i])}</td><td>{data.won[i]}</td><td>{data.lost[i]}</td><td>{data.won[i] + data.lost[i] ? (data.won[i] / (data.won[i] + data.lost[i]) * 100).toFixed(1) : '0.0'}%</td></tr>)}</tbody></table><p className="muted" style={{ fontSize: 10, marginTop: 12 }}>* December includes the snapshot through 16 December only.</p></>}
-          {panel === 'tools' && <div className="lo-tools"><div><h3>Excel reconciliation</h3><p>Attach a workbook for review. This mockup keeps the source snapshot unchanged; reconciliation is not connected.</p><input aria-label="Select Excel workbook for review" type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0]?.name ?? '')} />{file && <p className="lo-file-note">Selected: {file}. No records have been imported.</p>}</div><div><h3>Margin reporting</h3><p>Estimated and verified PO margins now have their own section in this overview.</p><a href="#po-margin" onClick={() => setMarginDetails(true)}>View Trading PO margin analysis</a></div></div>}
         </section>}
         <section className="lo-quotes" aria-labelledby="lo-quotes-title">
           <button type="button" className="lo-quotes-toggle" aria-expanded={quotesOpen} aria-controls="lo-quotes-content" onClick={() => setQuotesOpen(!quotesOpen)}>
@@ -170,9 +169,39 @@ export function Overview() {
             <div className="lo-quotes-bottom">Sample records · Reporting date uses Customer PO Date for wins and Created Date for losses.</div>
           </div>
         </section>
-        <footer className="lo-footer" id="reporting"><span>Values in MYR · Won business only · As at 16 Dec 2026</span><button onClick={() => toggle('tools')} aria-expanded={panel === 'tools'}><Glyph name="file" size={13} />Data & reporting<Glyph name="chevron" size={13} /></button></footer>
+        <section className="lo-imports" id="reporting" aria-labelledby="lo-imports-title">
+          <button className="lo-quotes-toggle" aria-expanded={reportingOpen} aria-controls="lo-imports-content" onClick={() => setReportingOpen(!reportingOpen)}>
+            <span className="lo-quotes-heading"><span className="lo-discover-icon"><Glyph name="file" size={18} /></span><span><span id="lo-imports-title">Data Upload & Reconciliation</span><small>Excel imports, comparisons and templates</small></span></span>
+            <span className="lo-quotes-action">{reportingOpen ? 'Hide tools' : 'Show tools'}<span className={reportingOpen ? 'lo-quotes-chevron open' : 'lo-quotes-chevron'}><Glyph name="chevron" size={18} /></span></span>
+          </button>
+          <div id="lo-imports-content" hidden={!reportingOpen}>
+            <div className="lo-imports-notice"><Glyph name="info" size={15} /><span>Design preview only. File selection works locally; imports, comparisons and official templates require the live CRM connection.</span></div>
+            <UploadTool title="Upload RFx Sales Submitted" description="Update submitted quotations." mode="import" />
+            <UploadTool title="Upload RFQ Awarded" description="Update awarded quotations." mode="import" />
+            <UploadTool title="Excel Awarded Reconciliation" description="Compare a workbook against CRM records. Read-only; does not import or save records." mode="compare" />
+          </div>
+        </section>
+        <footer className="lo-footer"><span>Values in MYR · Won business only · As at 16 Dec 2026</span><span>Lenog CRM · Performance</span></footer>
       </main>
     </div>
+  </div>;
+}
+
+function UploadTool({ title, description, mode }: { title: string; description: string; mode: 'import' | 'compare' }) {
+  const [selected, setSelected] = useState<File | null>(null);
+  const [error, setError] = useState('');
+  const [uploadEntity, setUploadEntity] = useState('lsb');
+  const [inputVersion, setInputVersion] = useState(0);
+  const clear = () => { setSelected(null); setError(''); setInputVersion(v => v + 1); };
+  return <div className="lo-upload-tool">
+    <div className="lo-upload-title"><div><h3>{title}</h3><p>{description}</p></div><span className="lo-upload-badge">{mode === 'import' ? 'Import' : 'Read-only comparison'}</span></div>
+    <div className="lo-upload-options">
+      <label>Workbook entity<select value={uploadEntity} onChange={e => setUploadEntity(e.target.value)}><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
+      {mode === 'import' && <button disabled title="Official Excel templates are not connected in the design preview">Download template · Live CRM only</button>}
+    </div>
+    <label className={`lo-upload-drop${error ? ' has-error' : ''}`}><Glyph name="file" size={24} /><strong>{selected ? selected.name : 'Choose an Excel workbook'}</strong><span>{selected ? `${(selected.size / 1024).toFixed(1)} KB · Selected locally, not uploaded` : '.xlsx or .xls · Select a file to preview this control'}</span><input key={inputVersion} aria-label={`${title} workbook`} type="file" accept=".xlsx,.xls" onChange={e => { const next = e.target.files?.[0]; if (!next) return; if (!/\.(xlsx|xls)$/i.test(next.name)) { setSelected(null); setError('Choose an .xlsx or .xls workbook.'); return; } setSelected(next); setError(''); }} /></label>
+    {error && <p className="lo-upload-error" role="alert">{error} Choose another file to retry.</p>}
+    <div className="lo-upload-actions"><span role="status">{selected ? 'Selected only. No records changed.' : 'No workbook selected.'}</span>{(selected || error) && <button onClick={clear}>Clear selection</button>}<button disabled title="Requires the live CRM; no workbook data is processed in this preview">{mode === 'import' ? 'Import workbook' : 'Compare workbook'} · Live CRM only</button></div>
   </div>;
 }
 
