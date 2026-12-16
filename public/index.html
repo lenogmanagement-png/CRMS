@@ -2033,6 +2033,10 @@ input,select,button,textarea{font-family:var(--font-sans)}
   var MSET={}; MANAGED.forEach(function(k){MSET[k]=true;});
   var rawSet=localStorage.setItem.bind(localStorage);
   var rawRemove=localStorage.removeItem.bind(localStorage);
+  window.cacheSavedProposals=function(value,counter){
+    rawSet('lenog_crm_proposals',value);
+    rawSet('lenog_crm_pro_ctr',String(counter));
+  };
   window.__LENOG_ACCEPT_TENDERS__=function(records,counters){
     rawSet('lenog_crm_tenders',JSON.stringify(records));
     rawSet('lenog_crm_bb_counters',JSON.stringify(counters));
@@ -2198,10 +2202,31 @@ const LS_PROS='lenog_crm_proposals';
 const PRO_ST_CLS={'Draft':'bn','Internal review':'bw','Submitted':'bs','Revised':'bi','Accepted':'bs','Rejected':'bd'};
 const PRO_APR_CLS={'Approved':'bs','In progress':'bw','Pending':'bn','Pending — blocked':'bw','Not submitted':'bn','Rejected':'bd'};
 let PROPOSALS=[];
-let PRO_COUNTER=47;
-function saveProposals(){try{localStorage.setItem(LS_PROS,JSON.stringify(PROPOSALS));localStorage.setItem('lenog_crm_pro_ctr',String(PRO_COUNTER));}catch(e){}}
-function loadProposals(){try{const s=localStorage.getItem(LS_PROS);const n=localStorage.getItem('lenog_crm_pro_ctr');if(s){const a=JSON.parse(s);if(Array.isArray(a))PROPOSALS=a;}if(n)PRO_COUNTER=Math.max(parseInt(n)||47,PRO_COUNTER);}catch(e){}}
-loadProposals();
+let PRO_COUNTER=Number(localStorage.getItem('lenog_crm_pro_ctr')||0);
+let creatingProposal=false, proposalSaving=false;
+const storedProposals=JSON.parse(localStorage.getItem(LS_PROS)||'[]');
+if(Array.isArray(storedProposals))PROPOSALS=storedProposals;
+async function saveProposals(next,counter){
+  if(proposalSaving)return false;
+  proposalSaving=true;
+  const button=document.querySelector('#pd-edit-mode .primary');
+  if(button)button.disabled=true;
+  try{
+    if(!window.__LENOG_SYNC__.ok)throw Error('Refresh the CRM before saving.');
+    const value=JSON.stringify(next);
+    const response=await fetch('/api/store/'+LS_PROS,{
+      method:'PUT',headers:{'Content-Type':'application/json','X-User-Email':window.__LENOG_USER__?.email||''},
+      body:JSON.stringify({value,expected:JSON.stringify(PROPOSALS),expectedCounter:PRO_COUNTER})
+    });
+    if(!response.ok)throw Error((await response.json()).error||'Could not save the proposal.');
+    PROPOSALS=next;PRO_COUNTER=counter;
+    try{window.cacheSavedProposals(value,counter);}catch{window.lenogToast?.('Saved. Refresh to update the browser copy.','err');}
+    return true;
+  }catch(err){
+    window.lenogToast?.(err.message||'Save not confirmed. Refresh to check the register.','err');
+    return false;
+  }finally{proposalSaving=false;if(button)button.disabled=false;}
+}
 let TENDERS=[];
 const BB_COUNTERS={lsb:0,lsk:0,sp:0};
 const SUB_SC={'Submitted':'tsb-sub','In preparation':'tsb-prep','Not yet':'tsb-not','Withdrawn':'tsb-not'};
@@ -2730,6 +2755,8 @@ function renderProposals(){
   </tr>`).join('')||'<tr><td colspan="9" style="text-align:center;padding:20px;">No proposals available. Create a new proposal to get started.</td></tr>';
 }
 function openProposalDetail(ref){
+  if(proposalSaving)return;
+  creatingProposal=false;
   const p=PROPOSALS.find(x=>x.ref===ref);if(!p)return;
   curProRef=ref;
   document.getElementById('pd-hd-name').textContent=p.name;
@@ -2748,7 +2775,7 @@ function openProposalDetail(ref){
   document.getElementById('pro-drawer').classList.add('open');
   renderProposals();
 }
-function closeProposalDetail(){curProRef=null;document.getElementById('pro-drawer').classList.remove('open');renderProposals();}
+function closeProposalDetail(){creatingProposal=false;curProRef=null;document.getElementById('pro-drawer').classList.remove('open');renderProposals();}
 function showPDView(){
   document.getElementById('pd-view-mode').style.cssText='display:flex;flex-direction:column;flex:1;overflow:hidden;';
   document.getElementById('pd-edit-mode').style.display='none';
@@ -2798,6 +2825,8 @@ function onProStatusChange(){
   if(warn)warn.classList.toggle('show',st==='Submitted'&&apr!=='Approved');
 }
 function openProposalEdit(){
+  document.querySelector('#pd-edit-mode .cd-edit-banner').textContent='Edit proposal — select Save changes to update this proposal.';
+  document.getElementById('pe-name').classList.remove('error');
   const p=PROPOSALS.find(x=>x.ref===curProRef);if(!p)return;
   const csel=document.getElementById('pe-client');
   csel.innerHTML=CLIENTS.map(cl=>`<option value="${cl.name}"${p.client===cl.name?' selected':''}>${cl.name}</option>`).join('');
@@ -2823,9 +2852,12 @@ function openProposalEdit(){
   document.getElementById('pd-view-mode').style.display='none';
   document.getElementById('pd-edit-mode').style.cssText='display:flex;flex-direction:column;flex:1;overflow:hidden;';
 }
-function cancelProposalEdit(){showPDView();}
-function saveProposalEdit(){
-  const p=PROPOSALS.find(x=>x.ref===curProRef);if(!p)return;
+function cancelProposalEdit(){if(creatingProposal)closeProposalDetail();else showPDView();}
+async function saveProposalEdit(){
+  if(proposalSaving || document.getElementById('pd-edit-mode').style.display==='none')return;
+  const fresh=creatingProposal,previous=PROPOSALS.find(x=>x.ref===curProRef);
+  if(!fresh&&!previous)return;
+  const p=fresh?{}:{...previous};
   const name=document.getElementById('pe-name').value.trim();
   if(!name){document.getElementById('pe-name').classList.add('error');return;}
   document.getElementById('pe-name').classList.remove('error');
@@ -2851,24 +2883,27 @@ function saveProposalEdit(){
   p.apr=apr; p.aprc=PRO_APR_CLS[apr]||'bn';
   p.commNotes=document.getElementById('pe-commnotes').value.trim();
   p.techNotes=document.getElementById('pe-technotes').value.trim();
-  saveProposals();showPDView();openProposalDetail(curProRef);renderProposals();
+  const counter=PRO_COUNTER+(fresh?1:0);
+  if(fresh)p.ref=`PRO-${new Date().getFullYear()}-${String(counter).padStart(3,'0')}`;
+  const next=fresh?[...PROPOSALS,p]:PROPOSALS.map(item=>item===previous?p:item);
+  if(!await saveProposals(next,counter))return;
+  renderProposals();
+  if(!document.getElementById('pro-drawer').classList.contains('open'))return;
+  openProposalDetail(p.ref);
   const sm=document.getElementById('pd-saved-msg');if(sm){sm.classList.add('show');setTimeout(()=>sm.classList.remove('show'),2500);}
 }
-function deleteProposal(){
+async function deleteProposal(){
+  if(proposalSaving)return;
   const p=PROPOSALS.find(x=>x.ref===curProRef);if(!p)return;
   if(!confirm(`Delete proposal "${p.ref} — ${p.name}"?\n\nThis cannot be undone.`))return;
-  PROPOSALS.splice(PROPOSALS.findIndex(x=>x.ref===curProRef),1);
-  saveProposals();closeProposalDetail();
+  if(await saveProposals(PROPOSALS.filter(item=>item!==p),PRO_COUNTER))closeProposalDetail();
 }
 function openAddProposal(){
-  PRO_COUNTER++;
-  const yr=new Date().getFullYear().toString().slice(-2);
-  const newRef=`PRO-20${yr}-0${String(PRO_COUNTER).padStart(2,'0')}`;
+  if(proposalSaving)return;
+  creatingProposal=true;curProRef=null;
   const eid=curEntity.proposals==='all'?'lsb':curEntity.proposals;
-  PROPOSALS.push({ref:newRef,eid,name:'',client:CLIENTS[0]?.name||'',v:0,sub:'—',subDate:'',dl:'—',dlDate:'',dlw:false,rev:'Rev 0',st:'Draft',sc:'bn',apr:'Pending',aprc:'bn',own:'Mars Tan',linkedOppId:'',linkedVisitId:'',commNotes:'',techNotes:''});
-  saveProposals();curProRef=newRef;renderProposals();
-  // populate & open drawer in edit mode
-  const p=PROPOSALS.find(x=>x.ref===newRef);
+  document.getElementById('pe-name').classList.remove('error');
+  document.querySelector('#pd-edit-mode .cd-edit-banner').textContent='New proposal — select Save changes to register it.';
   const csel=document.getElementById('pe-client');
   csel.innerHTML=CLIENTS.map(cl=>`<option value="${cl.name}">${cl.name}</option>`).join('');
   populateProLinkDropdowns(null);
@@ -2886,7 +2921,7 @@ function openAddProposal(){
   setProLinkType('none');
   document.getElementById('pe-sub-warn')?.classList.remove('show');
   document.getElementById('pd-hd-name').textContent='New proposal';
-  document.getElementById('pd-hd-sub').textContent=newRef+' · Fill in the details below';
+  document.getElementById('pd-hd-sub').textContent='Reference number assigned on save';
   document.getElementById('pd-hd-badges').innerHTML=pill(eid)+'&nbsp;<span class="badge bw">Draft</span>';
   document.getElementById('pd-view-mode').style.display='none';
   document.getElementById('pd-edit-mode').style.cssText='display:flex;flex-direction:column;flex:1;overflow:hidden;';
@@ -5099,6 +5134,7 @@ function updateTopbar(mod){
   document.querySelectorAll('.esp[data-e]').forEach(el=>{const a=el.dataset.e===e;const eid=el.dataset.e;el.classList.toggle('active',a);if(a){if(eid==='all'){el.style.background='var(--brand-dark)';el.style.color='#fff';el.style.borderColor='var(--brand-dark)';}else if(eid==='lsb'){el.style.background='#03715A';el.style.color='#fff';el.style.borderColor='#03715A';}else if(eid==='lsk'){el.style.background='#03B08C';el.style.color='#fff';el.style.borderColor='#03B08C';}else{el.style.background='#6DC6B0';el.style.color='#03715A';el.style.borderColor='#6DC6B0';}}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
 }
 function nav(v){
+  if(curModule==='proposals'&&v!=='proposals')closeProposalDetail();
   curModule=v;
   // Close any open full-screen overlays when navigating
   ['tw-overlay','t-overlay'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
@@ -5116,7 +5152,7 @@ document.querySelectorAll('.ni[data-v]').forEach(n=>n.addEventListener('click',(
 document.addEventListener('click',function(ev){const el=ev.target.closest('.efp[data-fe]');if(!el)return;curEntity[curModule]=el.dataset.fe;updateTopbar(curModule);if(RENDERERS[curModule])RENDERERS[curModule]();});
 
 // ── KEYBOARD SHORTCUTS ───────────────────────────────────────────
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeTenderDetail();closeTradingView();closeTenderWinView();closeVisitDetail();closeRegisterVisit();closeRegisterTender();closeBDEdit();closeClientDetail();closeContactDetail();closeOppDetail();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(curModule==='proposals')closeProposalDetail();closeTenderDetail();closeTradingView();closeTenderWinView();closeVisitDetail();closeRegisterVisit();closeRegisterTender();closeBDEdit();closeClientDetail();closeContactDetail();closeOppDetail();}});
 
 // ── INIT ─────────────────────────────────────────────────────────
 loadTenders();

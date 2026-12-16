@@ -392,6 +392,10 @@ function poll(){if(Date.now()>stop)return;fetch('/api/ready?wait=1',{cache:'no-s
     const server = require('./server');
     database = server.db;
     await retrying(() => persist.attach(database));
+    // Only after snapshot verification and writer attachment, before serving requests.
+    if (process.env.REPLIT_DEPLOYMENT && persist.enabled && server.resetApprovedDrafts?.(database)) {
+      await persist.save();
+    }
     internalServer = http.createServer(server.app);
     internalServer.on('error', error => { throw error; });
     internalServer.listen(0, '127.0.0.1', () => {
