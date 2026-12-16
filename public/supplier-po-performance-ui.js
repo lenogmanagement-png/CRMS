@@ -1,44 +1,83 @@
 (function(){
   'use strict';
   const m=window.SupplierPOPerformance,el=id=>document.getElementById('spp-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const kpis=[['total','Total Supplier POs','Distinct PO numbers',''],['fully','Delivered','Delivery complete','Delivered'],['outstanding','Outstanding','Awaiting delivery','Outstanding'],['partial','Partially Delivered','Delivery in progress','Partially Delivered'],['overdue','Overdue POs','Open POs past Expected Date','Overdue']];
-  const colors=['#03715a','#3d7da5','#d79a29','#a6b1b8','#746784'];
-  const bandColors={within:'#3d7da5',past:'#e07b39',critical:'#c0392b',undated:'#9cc3dc'};
+  const kpis=[
+    ['total','Total Supplier POs','Distinct PO numbers',''],
+    ['fully','Delivered','Delivery complete','Delivered'],
+    ['overdue','Overdue POs','Past expected delivery','Overdue'],
+    ['outstanding','Outstanding','','Outstanding'],
+    ['partial','Partially Delivered','','Partially Delivered']
+  ];
+  const colors=['#03715a','#8ab7a4','#dca750','#a3b1b0','#796e86'];
+  const bandColors={within:colors[1],past:'#e48346',critical:'#bd4640',undated:'#7797af'};
   const canEdit=()=>!!window.lenogCanEdit?.('supplier_po_performance'),canView=()=>!!window.lenogCanView?.('supplier_po_performance');
   let editing=null,followUpEditing=null,savingDelivery=false,savingNote=false,savingFollowUp=false,noteRequest=null;
   let data=null,page=0,followUpPage=0,loadVersion=0,upload=null,busy=false,uploadVersion=0,waitingFile=null,entityChosen=false,selection='';
   async function api(path='',options={}){const r=await fetch('/api/supplier-po-performance'+path,{...options,headers:{'X-User-Email':window.__LENOG_USER__?.email||'',...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||'Supplier PO request failed ('+r.status+').');error.status=r.status;throw error;}return d;}
   const post=(path,b)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-  const note=(s,error=false)=>{el('upload-status').textContent=s;el('upload-status').classList.toggle('spp-error',error);};
+  const note=(s,error=false)=>{if(error)el('upload').open=true;el('upload-status').textContent=s;el('upload-status').classList.toggle('spp-error',error);};
   function options(){const year=el('year').value,years=m.years(data?.records||[]);el('year').innerHTML='<option value="all">All Years</option>'+years.map(y=>'<option value="'+y+'">'+y+'</option>').join('');el('year').value=years.includes(year)?year:'all';for(const [key,label]of [['pic','All PICs'],['supplier','All suppliers'],['customer','All customers']]){const value=el(key).value,values=[...new Set((data?.records||[]).map(r=>r[key]))].sort((a,b)=>a.localeCompare(b));el(key).innerHTML='<option value="">'+label+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');el(key).value=values.includes(value)?value:'';}}
+  const extraFilters={supplier:'Supplier',customer:'Customer',state:'Delivery',from:'PO date from',to:'PO date to'};
+  for(const option of el('entity').options){
+    const button=document.createElement('button');
+    button.type='button';button.dataset.entity=option.value;
+    button.textContent=option.value==='all'?'All':option.text;
+    button.onclick=()=>{el('entity').value=option.value;filterChanged();};
+    el('companies').append(button);
+  }
+  el('more').onclick=()=>{
+    const panel=el('advanced');panel.hidden=!panel.hidden;
+    el('more').setAttribute('aria-expanded',String(!panel.hidden));
+  };
+  function showFilters(filters,invalid){
+    for(const button of el('companies').children)button.setAttribute('aria-pressed',String(filters.entity===button.dataset.entity));
+    const applied=Object.keys(extraFilters).filter(id=>filters[id]);
+    el('more').textContent='More filters'+(applied.length?' ('+applied.length+')':'');
+    if(filters.search)applied.push('search');
+    el('applied').replaceChildren(...applied.map(id=>{
+      const chip=document.createElement('button');chip.type='button';
+      const label=(extraFilters[id]||'Search')+': '+(el(id).selectedOptions?.[0]?.text||filters[id]);
+      chip.textContent=label+' ×';chip.setAttribute('aria-label','Clear '+label);
+      chip.onclick=()=>{el(id).value='';filterChanged();el('more').focus();};
+      return chip;
+    }));
+    el('asof').textContent=data?'As of '+data.asOf+' UTC':'';
+    if(data)el('alert').classList.toggle('spp-error',Boolean(invalid));
+    if(data)el('alert').textContent=invalid?'Choose a PO Date end on or after the start.':'';
+  }
   function render(){
     const from=el('from').value,to=el('to').value,invalid=from&&to&&from>to;
     const f=Object.fromEntries(['year','entity','pic','supplier','customer','state','from','to','search'].map(k=>[k,el(k).value]));
     const rows=invalid?[]:m.filter(data?.records||[],f),s=m.summarize(rows);
-    el('kpis').innerHTML=kpis.map(([key,label,sub])=>'<button type="button" class="panel spp-kpi'+(selection==='kpi:'+key?' selected':'')+'" data-kpi="'+key+'" aria-pressed="'+(selection==='kpi:'+key)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><span>'+label+'</span><strong>'+(data?s[key].toLocaleString():'—')+'</strong><span>'+sub+'</span></button>').join('');
+    showFilters(f,invalid);
+    const reviews=rows.filter(r=>r.needsReview).length;
+    el('review-total').textContent=reviews?reviews+' require review':'';
+    el('kpis').innerHTML=kpis.map(([key,label,sub])=>'<button type="button" class="spp-kpi'+(selection==='kpi:'+key?' selected':'')+'" data-kpi="'+key+'" aria-pressed="'+(selection==='kpi:'+key)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><span>'+label+'</span><strong>'+(data?s[key].toLocaleString():'—')+'</strong><span>'+sub+'</span></button>').join('');
     const actions=data?m.actionSummary(rows,data.asOf):null;
     const actionButton=(id,value,label,count)=>'<button type="button" id="spp-'+id+'" class="spp-action-count" data-action="'+value+'" aria-pressed="'+(selection===value)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><span>'+label+'</span><strong>'+(data?count.toLocaleString():'—')+'</strong></button>';
     el('ageing-counts').innerHTML=['1-7','8-14','15-30','31+'].map(bucket=>actionButton('age-'+bucket.replace('+','plus'),'age:'+bucket,bucket.replace('-','–')+' days',actions?.ageing[bucket])).join('');
     el('upcoming-counts').innerHTML=[7,14].map(days=>actionButton('upcoming-'+days,'upcoming:'+days,'Today through next '+days+' days',actions?.['upcoming'+days])).join('');
     el('action-hint').textContent=data?'Date basis: '+data.asOf+' (UTC). '+actions.unknownDates+' POs with missing / invalid dates or unknown delivery status are excluded from dated counts; they are not classified as on time.':'Date-based accountability counts are unavailable until data loads.';
-    const active=kpis.find(([key])=>selection==='kpi:'+key),tableRows=active?(active[3]?m.filter(rows,{state:active[3]}):rows):rows.filter(r=>m.actionMatches(r,selection,data?.asOf));
-    const band=m.outstandingBands.find(([key])=>selection==='outstanding:'+key),actionLabel=band?band[1]:selection.startsWith('age:')?'Overdue '+selection.slice(4).replace('-','–')+' days':selection.startsWith('upcoming:')?'Upcoming · today through next '+selection.slice(9)+' days':'';
+    const active=kpis.find(([key])=>selection==='kpi:'+key);
+    const state=active?.[3] || (selection.startsWith('state:')?selection.slice(6):'');
+    const tableRows=state?m.filter(rows,{state}):active?rows:rows.filter(r=>m.actionMatches(r,selection,data?.asOf));
+    const band=m.outstandingBands.find(([key])=>selection==='outstanding:'+key),actionLabel=state|| (band?band[1]:selection.startsWith('age:')?'Overdue '+selection.slice(4).replace('-','–')+' days':selection.startsWith('upcoming:')?'Upcoming · today through next '+selection.slice(9)+' days':'');
     el('drilldown').hidden=!selection;
     el('active-filter').textContent=selection?'Active '+(active?'KPI filter: '+active[1]:'filter: '+actionLabel)+' · '+tableRows.length.toLocaleString()+' records within current filters':'';
     if(data)el('quality').textContent=invalid?'Choose a PO Date end on or after the start.':s.total+' distinct POs in this selection · '+s.unknown+' with unknown delivery state · '+rows.filter(r=>r.ambiguous).length+' with conflicting observations · '+rows.filter(r=>r.needsReview).length+' require review. '+(data.missing?data.missing+' observations without a PO number are excluded. ':'')+rows.filter(r=>r.overdue==null).length+' with unknown overdue status. Overdue: Expected Date before '+data.asOf+' (UTC), and Outstanding or Partially Delivered. Delivered and Cancelled POs are excluded. Missing or invalid dates on open POs and unknown delivery states show Unknown; PO Date filters exclude undated POs.';
     // The donut splits Outstanding into its date bands; other states keep their colours.
     const bands=data?m.outstandingSummary(rows,data.asOf):{within:0,past:0,critical:0,undated:0};
-    const slices=[['Delivered',s.fully,colors[0]],...m.outstandingBands.filter(([key])=>key!=='undated'||bands.undated).map(([key,label])=>[label,bands[key],bandColors[key],'outstanding:'+key]),['Partially Delivered',s.partial,colors[2]],['Unknown',s.unknown,colors[3]],['Cancelled',s.cancelled,colors[4]]];
+    const slices=[['Delivered',s.fully,colors[0],'kpi:fully'],...m.outstandingBands.filter(([key])=>key!=='undated'||bands.undated).map(([key,label])=>[label,bands[key],bandColors[key],'outstanding:'+key]),['Partially Delivered',s.partial,colors[2],'kpi:partial'],['Unknown',s.unknown,colors[3],'state:Unknown'],['Cancelled',s.cancelled,colors[4],'state:Cancelled']];
     let offset=0;
     const stops=slices.map(([,n,color])=>{const start=offset;offset+=s.total?n/s.total*100:0;return color+' '+start+'% '+offset+'%';});
     el('donut').style.background=s.total?'conic-gradient('+stops.join(',')+')':'#edf1ef';el('donut-total').textContent=data?s.total.toLocaleString():'—';
     el('donut').setAttribute('aria-label','Delivery status: '+slices.map(([label,n])=>label+' '+n).join(', '));
-    el('legend').innerHTML=slices.map(([label,n,color,action])=>action
-      ?'<button type="button" class="spp-legend-item spp-legend-band'+(selection===action?' selected':'')+'" data-action="'+action+'" aria-pressed="'+(selection===action)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><i style="background:'+color+'"></i>'+esc(label)+'<b>'+n+'</b></button>'
-      :'<span class="spp-legend-item"><i style="background:'+color+'"></i>'+esc(label)+'<b>'+n+'</b></span>').join('')
-      +'<p class="spp-sub spp-legend-note">Outstanding '+s.outstanding+': within time frame = Expected Date today or later; past time frame = 1–30 days late; Critical = more than 30 days late. Select one to list its POs.</p>';
+    el('legend').innerHTML=slices.map(([label,n,color,action])=>
+      '<button type="button" class="spp-legend-item spp-legend-band" data-action="'+action+'" aria-pressed="'+(selection===action)+'" aria-controls="spp-records-panel"'+(!data?' disabled':'')+'><i style="background:'+color+'"></i>'+esc(label)+'<b>'+n+'</b></button>').join('');
+    el('pic-key').innerHTML=m.chartStates.map((state,i)=>'<span><i style="background:'+colors[i]+'"></i>'+state+'</span>').join('');
+    if(data)el('quality').textContent+=' Outstanding: within time frame means due today or later; past time frame means 1–30 days late; critical means over 30 days late.';
     const pics=[...new Set(rows.map(r=>r.pic))].map(pic=>({pic,rows:rows.filter(r=>r.pic===pic)})).sort((a,b)=>b.rows.length-a.rows.length||a.pic.localeCompare(b.pic)),max=Math.max(1,...pics.map(p=>p.rows.length));
-    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown,v.cancelled],label=p.pic+': '+p.rows.length+' POs; '+m.chartStates.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<div class="spp-pic-row"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></div>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
+    el('pic-chart').innerHTML=pics.length?pics.map(p=>{const v=m.summarize(p.rows),counts=[v.fully,v.outstanding,v.partial,v.unknown,v.cancelled],label=p.pic+': '+p.rows.length+' POs; '+m.chartStates.map((state,i)=>state+' '+counts[i]).join(', ')+'; '+(v.overdue+' overdue');return '<button type="button" class="spp-pic-row" data-pic="'+esc(p.pic)+'" aria-controls="spp-records-panel" aria-label="View '+esc(label)+'"><span>'+esc(p.pic)+'<br><small>'+(v.overdue+' overdue')+'</small></span><div class="spp-stack" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+counts.map((n,i)=>'<i style="width:'+(n/max*100)+'%;background:'+colors[i]+'"></i>').join('')+'</div><b>'+p.rows.length+'</b></button>';}).join(''):'<p class="spp-sub">No POs match the selected filters.</p>';
     page=Math.min(page,Math.max(0,Math.ceil(tableRows.length/10)-1));const visible=tableRows.slice(page*10,page*10+10);
     el('count').textContent='('+tableRows.length+')';
     el('records').innerHTML=visible.length?visible.map((r,index)=>'<tr><td>'+(page*10+index+1)+'</td><td><b>'+esc(r.supplierPo)+'</b><br><span class="spp-sub">'+esc(r.entity.toUpperCase())+(r.ambiguous?' · '+r.observations+' observations':'')+'</span>'+(r.needsReview?'<br><span class="spp-badge">Review required</span><br><small>'+r.reviewFlags.map(f=>esc(f.message)).join('<br>')+'</small>':'')+'<br><button class="ten-act-btn" data-po-details="'+esc(r.id)+'">View details / notes</button></td><td>'+esc(r.supplier)+'</td><td>'+esc(r.customer)+'</td><td>'+esc(r.pic)+'</td><td>'+esc(r.poDate||'')+'</td><td>'+esc(r.expectedDate||'Unverified / missing')+(r.expectedDate&&!r.expectedDateVerified?'<br><small>Unverified</small>':'')+'</td><td><span class="spp-badge '+(m.delivered(r.deliveryState)?'fully':r.deliveryState==='Partially Delivered'?'partial':'')+'">'+esc(m.delivered(r.deliveryState)?'Delivered':r.deliveryState)+'</span>'+deliveryDetails(r)+(canEdit()&&!r.ambiguous?'<br><button class="ten-act-btn" data-delivery-edit="'+esc(r.id)+'">Edit delivery status</button>':'')+'</td><td class="spp-overdue-cell">'+(r.overdue?'<span class="spp-badge overdue">Yes</span>':r.overdue==null?'Unknown':'No')+'</td>'+remarksCell(r)+'</tr>').join(''):'<tr><td colspan="10">'+(data?data.records.length?'No Supplier POs match the selected filters.':'Upload a Supplier PO Monitoring workbook to start tracking delivery performance.':'Data unavailable. Use Refresh data to retry.')+'</td></tr>';
@@ -153,7 +192,7 @@
     }finally{savingFollowUp=false;dialogLock();}
   });
   setInterval(()=>{if(el('delivery-dialog').open&&!savingNote&&!savingDelivery&&!savingFollowUp)load();},15000);
-  async function load(){if(!canView()||savingDelivery||savingNote||savingFollowUp)return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;if(!entityChosen&&!el('upload-entity').value&&d.uploadEntity)el('upload-entity').value=d.uploadEntity;acceptRevisions(d);data=d;options();render();if(el('delivery-dialog').open)renderManagementNotes();}catch(e){if(own!==loadVersion)return;data=null;render();el('quality').textContent=e.message;}}
+  async function load(){if(!canView()||savingDelivery||savingNote||savingFollowUp)return;const own=++loadVersion;try{const d=await api();if(own!==loadVersion)return;if(!entityChosen&&!el('upload-entity').value&&d.uploadEntity)el('upload-entity').value=d.uploadEntity;acceptRevisions(d);data=d;options();render();if(el('delivery-dialog').open)renderManagementNotes();}catch(e){if(own!==loadVersion)return;data=null;render();el('alert').classList.add('spp-error');el('alert').textContent=e.message;el('quality').textContent=e.message;}}
   function lock(){el('file').disabled=busy||!canEdit();el('upload-entity').disabled=busy||!canEdit();el('review').querySelectorAll('input,select,button').forEach(c=>c.disabled=busy||!canEdit());}
   async function discard(){const token=upload?.token;upload=null;uploadVersion++;el('review').hidden=true;el('file').value='';if(token)await api('/preview/'+encodeURIComponent(token),{method:'DELETE'}).catch(()=>{});}
   const mapping=()=>Object.fromEntries([...el('mapping').querySelectorAll('select')].map(s=>[s.dataset.field,Number(s.value)]));
@@ -182,6 +221,7 @@
     statusMapping(config.statusMapping||{});entityMapping(config.entityMapping||{});
   }
   function showReview(d){
+    el('upload').open=true;
     upload=d;el('review-message').textContent=d.message;el('issues').textContent=(d.issues||[]).map(r=>'Row '+r.rowNumber+' ('+r.supplierPo+'): '+r.errors.join(' ')).join(' ')+(d.blocked>d.issues.length?' More rows need correction.':'');
     el('header').value=d.config.headerRow;el('date-format').value=d.config.dateFormat;el('import-entity').value=d.config.entityColumn!=null?'column':d.config.entity;
     columns(d.config);const q=d.clarifications||{columns:[],entity:!d.config.entity,dateFormat:!d.config.dateFormat,statuses:[],entityValues:[]};
@@ -219,25 +259,21 @@
   }
   function resetDrilldown(){selection='';page=0;followUpPage=0;render();}
   function filterChanged(){if(!selection.startsWith('kpi:'))selection='';page=0;followUpPage=0;render();}
-  ['year','entity','pic','supplier','customer','state','from','to'].forEach(id=>el(id).addEventListener('change',filterChanged));el('search').addEventListener('input',filterChanged);el('reset').addEventListener('click',()=>{for(const id of ['pic','supplier','customer','state','from','to','search'])el(id).value='';el('year').value='all';el('entity').value='all';resetDrilldown();});
-  el('kpis').addEventListener('click',event=>{
-    const button=event.target.closest('button[data-kpi]');if(!button||button.disabled)return;
-    selection='kpi:'+button.dataset.kpi;page=0;render();
-    el('kpis').querySelector('[data-kpi="'+button.dataset.kpi+'"]').focus({preventScroll:true});
-    el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;
-    el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  ['year','entity','pic','supplier','customer','state','from','to'].forEach(id=>el(id).addEventListener('change',filterChanged));el('search').addEventListener('input',()=>{if(el('search').value&&!el('followup-panel').open)el('records-panel').open=true;filterChanged();});el('reset').addEventListener('click',()=>{for(const id of ['pic','supplier','customer','state','from','to','search'])el(id).value='';el('year').value='all';el('entity').value='all';resetDrilldown();});
+  function openRecords(action){
+    selection=action;page=0;
+    const panel=el('records-panel');panel.open=true;render();
+    panel.querySelector('.spp-table-wrap').scrollTop=0;
+    panel.querySelector('summary').focus({preventScroll:true});
+    panel.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }
+  for(const id of ['kpis','legend','action-panels'])el(id).addEventListener('click',event=>{
+    const button=event.target.closest('button[data-kpi],button[data-action]');
+    if(button&&!button.disabled)openRecords(button.dataset.action||'kpi:'+button.dataset.kpi);
   });
-  el('legend').addEventListener('click',event=>{
-    const button=event.target.closest('button[data-action]');if(!button||button.disabled)return;
-    const action=button.dataset.action;selection=action;page=0;render();el('legend').querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
-    el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;
-    el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  });
-  el('action-panels').addEventListener('click',event=>{
-    const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
-    const id=button.id;selection=button.dataset.action;page=0;render();document.getElementById(id).focus({preventScroll:true});
-    el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;
-    el('records-panel').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  el('pic-chart').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-pic]');if(!button)return;
+    el('pic').value=button.dataset.pic;followUpPage=0;openRecords('');
   });
   el('clear-drilldown').addEventListener('click',()=>{selection='';page=0;render();el('records-panel').querySelector('.spp-table-wrap').scrollTop=0;});
   el('followup-prev').addEventListener('click',()=>{followUpPage--;render();});el('followup-next').addEventListener('click',()=>{followUpPage++;render();});

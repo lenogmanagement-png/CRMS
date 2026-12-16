@@ -253,6 +253,7 @@ Object.assign(PLAYS, {
     'open-spp': p => nav(p, 'supplier-po-performance'),
     'pic-filter': p => p.selectOption('#spp-pic', 'Lim Wei Ken'),
     'pic-count': p => choose(p, '2'),
+    'show-supplier-orders': p => p.click('#spp-records-panel > summary'),
     'open-details': p => p.locator('#spp-records tr', { hasText: 'SPO-DEMO-002' }).locator('[data-po-details]').click(),
     'add-remark': async p => {
       const { followUp } = await inputs(p);

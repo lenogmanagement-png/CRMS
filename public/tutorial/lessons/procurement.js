@@ -50,6 +50,14 @@
         answer: t('Two: ' + LATE_PO + ' and SPO-DEMO-004.', 'Dua: ' + LATE_PO + ' dan SPO-DEMO-004.')
       },
       {
+        id: 'show-supplier-orders',
+        title: t('Show the orders', 'Paparkan pesanan'),
+        body: t('Expand **Supplier PO records** to see the filtered orders.', 'Buka **Supplier PO records** untuk melihat pesanan yang ditapis.'),
+        target: '#spp-records-panel > summary',
+        page: 'supplier-po-performance',
+        check: { kind: 'dom', test: function () { return document.getElementById('spp-records-panel').open; } }
+      },
+      {
         id: 'open-details',
         title: t('Open a late PO', 'Buka PO yang lewat'),
         body: t('**' + LATE_PO + '** is past its expected delivery date. In **Supplier PO records**, press **View details / notes** on that row.', '**' + LATE_PO + '** telah melepasi tarikh jangkaan penghantaran. Dalam **Supplier PO records**, tekan **View details / notes** pada baris itu.'),
