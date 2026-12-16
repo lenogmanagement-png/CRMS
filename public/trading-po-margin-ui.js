@@ -49,7 +49,6 @@
     el('financial-audit').hidden=false;
     const verifiedIds=new Set(data.comparison.map(g=>g.customerId));
     const eligible=groups.filter(g=>provisional()?g.eligible:verifiedIds.has(g.customerId)).length;
-    if(groups.length&&!eligible)el('financial-audit').open=true;
     el('financial-audit-summary').textContent='Financial review: '+eligible+' of '+groups.length+' reference-matched groups '+(provisional()?'included in estimates':'verified')+'; outstanding verification checks below';
     const checks=new Map();
     for(const group of groups)for(const check of group.financialChecks||[]){
@@ -65,6 +64,7 @@
   }
   function clearView(message,preserveFilters=false){
     clearTotals();
+    el('view-label').textContent=message;
     clearDetails(message);
     for(const id of ['financial-audit','reconciliation'])el(id).hidden=true;
     for(const id of ['review-records','review-count','excluded','excluded-count','duplicates','financial-checks','reconciliation-rows'])el(id).textContent='';
@@ -75,6 +75,7 @@
     el('status').textContent=message;
   }
   function clearDetails(message){
+    el('pending').textContent='—';
     el('matched-count').textContent='';
     el('details-scope').textContent=message+' Reporting date basis: Customer PO Date.';
     el('matched').innerHTML='<tr><td colspan="8">'+esc(message)+'</td></tr>';
@@ -93,6 +94,7 @@
       unresolved:row=>row.status==='unresolved'&&!row.missingCosts
     };
     for(const key of Object.keys(matches))el('detail-'+key).textContent=rows.filter(matches[key]).length;
+    el('pending').textContent=el('detail-missing').textContent;
     el('details').querySelectorAll('[data-margin-detail-filter]').forEach(button=>{
       button.disabled=false;button.setAttribute('aria-pressed',String(button.dataset.marginDetailFilter===detailFilter));
     });
@@ -147,8 +149,8 @@
     if(!data)return;
     const view=provisional()?data.estimated:data;
     el('view-label').textContent=viewLabel()+(provisional()?' · MYR stored amounts; tax basis unconfirmed':' · MYR excluding identified SST');
-    el('profit-label').textContent=provisional()?'Estimated Gross Profit':'Verified Gross Profit';
-    el('percent-label').textContent=provisional()?'Estimated Margin %':'Verified Margin %';
+    el('profit-label').textContent='Gross Profit (RM)';
+    el('percent-label').textContent='Gross Margin (%)';
     const {customerRecords:allCustomers,supplierRecords:allSuppliers}=view;
     options('customer',[...allCustomers,...allSuppliers].map(row=>row.customer),'All customers');
     const customer=el('customer').value;
@@ -298,7 +300,10 @@
     finally{lock(false);}
   }
   el('entity').addEventListener('change',()=>window.setTradingEntity(el('entity').value));
-   el('view').addEventListener('change',()=>{resetDetailFilters();render();if(data)renderReconciliation();});
+   el('view').addEventListener('change',()=>{
+     document.querySelectorAll('[data-margin-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.marginView===el('view').value)));
+     resetDetailFilters();render();if(data)renderReconciliation();
+   });
    ['customer','po'].forEach(id=>el(id).addEventListener('change',()=>{resetDetailFilters();render();}));el('po-search').addEventListener('input',render);el('refresh').addEventListener('click',()=>window.loadTradingPOMargin());
    el('details').querySelectorAll('[data-margin-detail-filter]').forEach(button=>button.addEventListener('click',()=>{detailFilter=button.dataset.marginDetailFilter;detailPage=1;render();}));
    el('detail-search').addEventListener('input',()=>{detailPage=1;render();});

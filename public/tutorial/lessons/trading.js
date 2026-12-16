@@ -71,8 +71,8 @@
       {
         id: 'top-client',
         title: t('Top client', 'Pelanggan utama'),
-        body: t('Scroll to **Top trading clients / end users**. Which client brings the most won value?', 'Tatal ke **Top trading clients / end users**. Pelanggan manakah membawa nilai kemenangan tertinggi?'),
-        target: '#t-client-table-body',
+        body: t('Expand **Top clients**. Which client brings the most won value?', 'Buka **Top clients**. Pelanggan manakah membawa nilai kemenangan tertinggi?'),
+        target: '#sales-clients',
         page: TRADING,
         check: {
           kind: 'choice',

@@ -1,0 +1,74 @@
+#t-overlay{background:#f6f8f5;color:#173c35;font-family:'DM Sans',sans-serif}
+#t-overlay .t-body{padding:28px max(3.5vw,(100vw - 1320px)/2) 70px;scrollbar-gutter:stable}
+#t-overlay .t-topbar{background:#fff;color:#17453a;border-bottom:1px solid #dbe6df;height:60px}
+#t-overlay .t-topbar-sub,#t-overlay .t-back{color:#40655b}
+#t-overlay .t-back{background:#eaf2ed;border:0}
+#t-overlay .t-topbar-title{color:#03715a}
+.sales-header,.sales-controls,.sales-entities,.sales-plot{display:flex;align-items:center}
+.sales-header{justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+.sales-header h1{font:600 clamp(22px,2.1vw,32px)/1.2 'DM Sans',sans-serif;letter-spacing:-.04em;margin:0}
+.sales-controls{gap:8px;flex-wrap:wrap}
+.sales-entities{background:#e7efe9;padding:3px;border-radius:9px}
+.sales-controls select,.sales-entities button,#sales-months button{font:500 13px 'DM Sans',sans-serif;border:0;background:transparent;color:#36594f;cursor:pointer;padding:9px 13px;border-radius:7px}
+.sales-controls select{background:white;border:1px solid #d2e2d8;padding:10px}
+.sales-controls select:disabled{opacity:.65;cursor:default}
+.sales-entities button[aria-pressed=true]{background:white;color:#03715a;box-shadow:0 1px 4px #193a3020}
+.sales-score{display:grid;grid-template-columns:1.55fr 1fr 1fr;background:#e5efe8;border-radius:15px;overflow:hidden}
+.sales-score>div{display:grid;gap:12px;align-content:center;padding:clamp(18px,2.5vw,38px);min-width:0}
+.sales-score>div:first-child{background:#03715a;color:white}
+.sales-score>div:last-child{border-left:1px solid #cddfd3}
+.sales-score span,.sales-score small,#sales-year,#sales-highlight p{font-size:13px;opacity:.82}
+.sales-score>div:first-child span,#sales-highlight span{font-size:11px;text-transform:uppercase;letter-spacing:.11em}
+#t-kpis .t-kv{font:500 clamp(28px,3.4vw,52px)/1.14 'DM Sans',sans-serif;letter-spacing:-.055em;color:inherit;overflow-wrap:anywhere}
+#t-kpis>div:first-child .t-kv{font-size:clamp(23px,2.85vw,44px)}
+.sales-trend,#t-overlay #trading-po-margin,.sales-fold{border:1px solid #dce7df;background:white;border-radius:15px;margin-top:18px;box-shadow:none;min-width:0}
+.sales-trend{padding:24px 28px}
+.sales-trend h2,#trading-po-margin .pt2{font:600 18px 'DM Sans',sans-serif;letter-spacing:-.025em;margin:0 0 6px;color:#163f36}
+.sales-plot{display:grid;grid-template-columns:minmax(0,1fr) 230px;margin:26px 0 0;gap:28px}
+.sales-canvas{position:relative;height:clamp(210px,27vh,300px);cursor:pointer}
+#sales-highlight{border-left:1px solid #e0eae3;padding-left:24px}
+#sales-highlight h3{font-size:20px;margin:20px 0 8px}
+#sales-highlight span{color:#13634c;background:#e8f3ed;display:inline-block;padding:5px;border-radius:5px}
+#sales-highlight strong{font-size:21px;color:#03715a;letter-spacing:-.03em}
+#sales-highlight p{margin:12px 0}
+#sales-months{display:grid;grid-template-columns:repeat(12,1fr);margin-right:258px}
+#sales-months button{padding:8px 0;font-size:12px}
+#sales-months button:hover,.sales-entities button:hover,.sales-fold>summary:hover{background:#f0f6f2}
+#sales-months button[aria-pressed=true]{background:#03715a;color:white}
+#t-overlay #trading-po-margin{padding:10px 12px 14px}
+#trading-po-margin .ph2,#sales-quotes .ph2{height:auto;flex-wrap:wrap;gap:10px}
+#trading-po-margin .po-margin-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#trading-po-margin .po-margin-card{border:0;background:#f4f7f4;border-radius:10px;padding:16px 12px}
+#trading-po-margin .po-margin-card:nth-child(3),#trading-po-margin .po-margin-card:nth-child(4){background:#e5f2eb}
+#trading-po-margin .po-margin-card strong{font-size:clamp(15px,1.35vw,21px);overflow-wrap:anywhere;white-space:normal}
+#trading-po-margin .po-margin-filters>*{min-width:0;max-width:100%}
+#trading-po-margin select,#trading-po-margin input{max-width:100%}
+#trading-po-margin summary,.sales-quote summary{cursor:pointer;color:#07634f;font-weight:500}
+.sales-method{padding:8px 14px;font-size:13px}
+.sales-method summary{margin-bottom:8px}
+.sales-fold{margin-top:10px}
+.sales-fold>summary{display:flex;align-items:center;padding:18px 22px;cursor:pointer;font-size:15px;font-weight:600;border-radius:14px;gap:10px}
+.sales-fold>summary::-webkit-details-marker{display:none}
+.sales-fold>summary span{margin-left:auto;color:#03715a;font-size:13px;font-weight:500}
+.sales-fold>summary:after{content:'';width:7px;height:7px;border:solid #03715a;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.sales-fold[open]>summary:after{transform:rotate(225deg)}
+.sales-fold[open]>summary .sales-open,.sales-fold:not([open])>summary .sales-close{display:none}
+.sales-fold>.panel,.sales-fold>.t-upload-wrap,.sales-scroll,#t-mom-wrap,#sales-secondary,#t-overlay #t-source-note{margin:12px!important;max-width:calc(100% - 24px)}
+.sales-scroll{overflow-x:auto}
+.sales-quote div{white-space:normal;width:220px;line-height:1.6;margin:8px 0;font-weight:400}
+@media(max-width:960px){#trading-po-margin .po-margin-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-plot{grid-template-columns:minmax(0,1fr) 195px;gap:12px}#sales-months{margin-right:207px}#sales-highlight{padding-left:12px}}
+@media(max-width:720px){
+ #t-overlay .t-body{padding:20px 12px 42px;scrollbar-gutter:auto}
+ #t-overlay .t-topbar-sub{display:none}.sales-controls{width:100%;gap:6px}.sales-entities{width:100%}.sales-entities button{flex:1}.sales-controls select{flex:1;min-width:0;font-size:12px;padding:9px 3px}#sales-week{flex:1.45}
+ .sales-score{grid-template-columns:1fr 1fr}.sales-score>div:first-child{grid-column:1/-1}.sales-score>div{padding:16px;gap:7px}.sales-score small{font-size:11px}
+ #t-kpis>div:first-child .t-kv{font-size:clamp(24px,7vw,34px)}
+ .sales-trend{padding:16px 10px;display:flex;flex-direction:column}.sales-plot{display:contents}.sales-canvas{margin-top:18px;height:185px}#sales-months{margin:0}#sales-months button{font-size:10px;min-width:0}
+ #sales-highlight{order:4;border:none;padding:12px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}#sales-highlight h3,#sales-highlight p{margin:0}#sales-highlight h3,#sales-highlight strong{font-size:15px}#sales-highlight span{font-size:9px}
+ #t-overlay #trading-po-margin{padding:6px 0}#trading-po-margin .po-margin-card{padding:12px 8px}.sales-fold>summary{padding:16px 12px;font-size:14px}.sales-fold>summary span{font-size:11px}.sales-fold>.panel{overflow-x:auto}
+}
+.sales-entities .t-efp{justify-content:center}
+#trading-po-margin .po-margin-filters{margin-bottom:8px;gap:12px}
+#trading-po-margin .po-margin-filters select{max-width:min(185px,55vw)}
+#trading-po-margin .po-margin-filters .sales-entities{width:auto}
+#trading-po-margin .po-margin-card span{display:block;min-height:2.6em;font-size:12px}
+#sales-quotes .ph2 select{width:auto}

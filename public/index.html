@@ -745,6 +745,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
 @media (prefers-reduced-motion:reduce){.sidebar,.crm .sidebar,.ni{transition:none}}
 </style>
 <link rel="stylesheet" href="/admin-access.css">
+<link rel="stylesheet" href="/trading-overview.css">
+<script src="/trading-overview.js"></script>
 </head>
 <body>
 
@@ -1575,71 +1577,44 @@ input,select,button,textarea{font-family:var(--font-sans)}
 </div>
 
 <div class="t-overlay" id="t-overlay">
-  <div class="t-topbar"><button class="t-back" onclick="closeTradingView()"><i class="ti ti-arrow-left" style="font-size:14px;"></i>Back to dashboard</button><span class="t-topbar-title">Trading Sales Performance</span><span class="t-topbar-sub" id="t-section-label">All entities — consolidated</span></div>
+  <div class="t-topbar"><button class="t-back" onclick="closeTradingView()"><i class="ti ti-arrow-left" style="font-size:14px;"></i>Back to dashboard</button><span class="t-topbar-title">Lenog CRM</span><span class="t-topbar-sub" id="t-section-label">All entities — consolidated</span></div>
   <div class="t-body">
-    <div class="t-efilt t-performance-filters"><span class="t-efilt-lbl">Filter entity:</span>
-      <div class="t-efp active te-all" data-te="all" onclick="setTradingEntity('all')">All entities</div>
-      <div class="t-efp" data-te="lsb" onclick="setTradingEntity('lsb')"><span style="width:6px;height:6px;border-radius:50%;background:#03715A;display:inline-block;"></span>LSB</div>
-      <div class="t-efp" data-te="lsk" onclick="setTradingEntity('lsk')"><span style="width:6px;height:6px;border-radius:50%;background:#03B08C;display:inline-block;"></span>LSK</div>
-      <div class="t-efp" data-te="sp" onclick="setTradingEntity('sp')"><span style="width:6px;height:6px;border-radius:50%;background:#6DC6B0;display:inline-block;"></span>SP</div>
-      <label class="t-efilt-lbl" for="t-year" style="margin-left:12px;">Filter year:</label>
-      <select class="t-year-select" id="t-year" onchange="setTradingYear(this.value)"><option value="all">All years</option></select>
-    </div>
-    <div id="t-month-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0 8px;"><span class="t-efilt-lbl">Filter month:</span><div id="t-month-pills" style="display:flex;gap:4px;flex-wrap:wrap;"><div class="t-mfp active" data-tm="all" style="background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);" onclick="setTradingMonth('all')">All months</div></div></div>
-    <div class="t-week-row" id="t-week-row"><span class="t-efilt-lbl" id="t-week-label">Filter week:</span><div class="t-week-pills" id="t-week-pills" role="group" aria-labelledby="t-week-label" aria-describedby="t-week-hint">
-      <button type="button" class="t-mfp active" data-tw="all" aria-pressed="true" onclick="setTradingWeek('all')">All weeks</button>
-      <button type="button" class="t-mfp" data-tw="1" aria-pressed="false" disabled onclick="setTradingWeek('1')">Week 1 (1–7)</button>
-      <button type="button" class="t-mfp" data-tw="2" aria-pressed="false" disabled onclick="setTradingWeek('2')">Week 2 (8–14)</button>
-      <button type="button" class="t-mfp" data-tw="3" aria-pressed="false" disabled onclick="setTradingWeek('3')">Week 3 (15–21)</button>
-      <button type="button" class="t-mfp" data-tw="4" aria-pressed="false" disabled onclick="setTradingWeek('4')">Week 4 (22–28)</button>
-      <button type="button" class="t-mfp" data-tw="5" aria-pressed="false" disabled onclick="setTradingWeek('5')">Week 5 (29–end)</button>
-    </div><span class="t-week-hint" id="t-week-hint" role="status">Choose a month first to filter by week.</span></div>
-    <div class="t-kgrid" id="t-kpis"></div>
-    <p id="t-source-note" style="font-size:12px;color:var(--c-text-secondary);margin:0 0 16px;"></p>
-    <div id="t-mom-wrap"></div>
-    <div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-bottom:16px;">
-      <div class="panel" style="margin-bottom:0;"><div class="ph2"><span class="pt2">Monthly deal performance — won vs lost &amp; win rate</span></div><div style="padding:16px;height:240px;"><canvas id="t-chart-main"></canvas></div></div>
-      <div class="panel" style="margin-bottom:0;"><div class="ph2"><span class="pt2">Monthly trading value</span></div><div style="padding:16px;height:240px;"><canvas id="t-chart-value"></canvas></div></div>
-    </div>
-    <div class="panel" style="margin-bottom:16px;"><div class="ph2"><span class="pt2">Monthly breakdown</span></div><table class="t-monthly-table"><thead><tr><th>Month</th><th>Won</th><th>Lost</th><th>Value</th><th>Win rate</th><th>Trend</th></tr></thead><tbody id="t-table-body"></tbody></table></div>
-    <div class="panel" style="margin-bottom:16px;border-top:3px solid var(--brand-primary);">
-      <div class="ph2"><span class="pt2" id="t-client-section-title">Top trading clients / end users</span></div>
-      <div class="t-client-grid" style="padding:16px;gap:20px;">
-        <div class="t-client-chart-wrap"><div class="t-client-donut"><canvas id="t-client-donut"></canvas><div class="t-donut-center"><div class="t-donut-val" id="t-donut-center-val">—</div><div class="t-donut-lbl" id="t-donut-center-lbl">Total won</div></div></div><div id="t-donut-legend" style="margin-top:12px;display:flex;flex-direction:column;gap:5px;width:100%;"></div></div>
-        <div style="overflow-x:auto;"><table class="t-client-table"><thead><tr><th>Rank</th><th>Client</th><th>Won value</th><th>Deals</th><th>%</th></tr></thead><tbody id="t-client-table-body"></tbody></table></div>
-      </div>
-    </div>
-    <section class="panel tex-panel" id="trading-excel-reconciliation" aria-label="Excel awarded reconciliation"></section>
+    <div class="sales-header"><h1>Trading Sales Performance</h1>
+    <div class="sales-controls">
+      <div class="sales-entities" role="group" aria-label="Entity"><button type="button" class="t-efp" data-te="lsb" onclick="setTradingEntity('lsb')">LSB</button><button type="button" class="t-efp" data-te="lsk" onclick="setTradingEntity('lsk')">LSK</button><button type="button" class="t-efp" data-te="sp" onclick="setTradingEntity('sp')">SP</button><button type="button" class="t-efp" data-te="all" onclick="setTradingEntity('all')">All</button></div>
+      <select aria-label="Year" id="t-year" onchange="setTradingYear(this.value)"></select>
+      <select aria-label="Month" id="sales-month" onchange="setTradingMonth(this.value)"></select>
+      <select aria-label="Week" id="sales-week" onchange="setTradingWeek(this.value)"></select>
+    </div></div>
+    <div class="sales-score" id="t-kpis"></div>
+    <section class="sales-trend">
+      <h2>Monthly trading value</h2><div id="sales-year"></div>
+      <div class="sales-plot"><div class="sales-canvas"><canvas id="t-chart-value"></canvas></div><div id="sales-highlight"></div></div>
+      <div id="sales-months" aria-label="Select a month"></div>
+    </section>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
       <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Estimated Margin · provisional stored amounts</span></div>
       <div class="po-margin-filters">
-        <label for="po-margin-view">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Estimated Margin (Provisional)</option><option value="verified">Verified Margin</option></select></label>
+        <div class="sales-entities" role="group" aria-label="Margin view"><button type="button" data-margin-view="provisional" aria-pressed="true" onclick="selectSalesMargin(this)">Estimated</button><button type="button" data-margin-view="verified" aria-pressed="false" onclick="selectSalesMargin(this)">Verified</button></div>
+        <label for="po-margin-view" style="display:none">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Estimated</option><option value="verified">Verified</option></select></label>
         <label for="po-margin-entity">Entity <select class="reg-sel" id="po-margin-entity"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
         <label for="po-margin-customer">Customer <select class="reg-sel" id="po-margin-customer"><option value="">All customers</option></select></label>
         <div class="po-margin-po-picker"><label for="po-margin-po-search">Search Customer PO Number</label><input class="reg-inp" id="po-margin-po-search" type="search" placeholder="Search PO number…" aria-controls="po-margin-po"><label for="po-margin-po">Customer PO Number</label><select class="reg-sel" id="po-margin-po"><option value="">All Customer POs</option></select><span id="po-margin-po-results" role="status" aria-live="polite"></span></div>
         <button class="ten-act-btn" id="po-margin-refresh">Refresh</button>
       </div>
-      <div id="po-margin-doughnut" class="po-margin-doughnut" aria-label="Supplier costs versus estimated profit"></div>
-      <details id="po-margin-financial-audit" class="po-margin-financial-audit" hidden>
-        <summary id="po-margin-financial-audit-summary">Financial eligibility review</summary>
-        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Outstanding check</th><th>Groups affected</th><th>Minimum information required</th></tr></thead><tbody id="po-margin-financial-checks"></tbody></table></div>
-        <p class="cpo-note">Counts overlap because a group may need several checks. Customer PO details and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
-      </details>
       <div class="po-margin-cards">
-        <div class="po-margin-card"><span>Eligible Customer PO Sales</span><strong id="po-margin-sales">—</strong></div>
-        <div class="po-margin-card"><span>Eligible Supplier PO Costs</span><strong id="po-margin-cost">—</strong></div>
-        <div class="po-margin-card"><span id="po-margin-profit-label">Estimated Gross Profit</span><strong id="po-margin-rm">—</strong></div>
-        <div class="po-margin-card"><span id="po-margin-percent-label">Estimated Margin %</span><strong id="po-margin-percent">—</strong></div>
+        <div class="po-margin-card"><span>Matched Customer PO Value</span><strong id="po-margin-sales">—</strong></div>
+        <div class="po-margin-card"><span>Total Supplier PO Cost</span><strong id="po-margin-cost">—</strong></div>
+        <div class="po-margin-card"><span id="po-margin-profit-label">Gross Profit (RM)</span><strong id="po-margin-rm">—</strong></div>
+        <div class="po-margin-card"><span id="po-margin-percent-label">Gross Margin (%)</span><strong id="po-margin-percent">—</strong></div>
+        <div class="po-margin-card"><span>POs Pending Cost Matching</span><strong id="po-margin-pending">—</strong></div>
       </div>
+      <details class="sales-method"><summary>Margin basis &amp; cost breakdown</summary>
       <div id="po-margin-status" class="cpo-note" role="status" aria-live="polite" style="padding:0 14px 10px;">Retrieving stored PO records…</div>
-      <details class="po-margin-financial-audit" id="po-margin-reconciliation" hidden open>
-        <summary>Trading value reconciliation</summary>
-        <p class="cpo-note">Uses the shared entity, year and month filters. Customer and PO selections refine the margin cards and review tables. Register awards and stored Customer PO amounts come from separate sources.</p>
-        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Measure</th><th>Records</th><th>Amount (RM)</th><th>Reconciliation reason</th></tr></thead><tbody id="po-margin-reconciliation-rows"></tbody></table></div>
-        <p class="cpo-note">Register reference checks explain source coverage. Supplier costs enter margin through the PO matching and financial eligibility rules.</p>
-      </details>
+      <div id="po-margin-doughnut" class="po-margin-doughnut" aria-label="Supplier costs versus estimated profit"></div>
       <div class="po-margin-chart" id="po-margin-chart-empty" role="img" aria-label="Verified Customer PO sales versus Supplier PO costs"></div>
-      <details class="po-margin-details" id="po-margin-details" open><summary>Customer PO details <span id="po-margin-matched-count"></span></summary>
+      </details>
+      <details class="po-margin-details" id="po-margin-details"><summary>Customer PO details <span id="po-margin-matched-count"></span></summary>
         <p class="po-margin-detail-note" id="po-margin-details-scope">Counts cover the current entity, customer, PO and reporting-period filters.</p>
         <div class="po-margin-detail-counts" aria-label="Filter Customer PO details">
           <button type="button" data-margin-detail-filter="all" aria-pressed="true" disabled>All POs <b id="po-margin-detail-all">—</b></button>
@@ -1655,6 +1630,17 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <p class="po-margin-detail-note">List filters and search affect only these details, not the eligible-only totals above. Missing costs are unavailable, never zero. Margin covers recorded Supplier PO costs only; additional freight, duties and transport are not separately guaranteed to be included. Candidate suppliers are not confirmed allocations.</p>
         <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Entity</th><th>Customer / Job</th><th>Customer PO / Quote</th><th>Sales / source (MYR)</th><th>Linked costs (MYR)</th><th>Gross profit</th><th>Margin %</th><th>Supplier POs / status / review</th></tr></thead><tbody id="po-margin-matched"></tbody></table></div>
         <div class="po-margin-detail-pagination"><span id="po-margin-detail-page" role="status" aria-live="polite">Retrieving Customer POs…</span><button class="ten-act-btn" id="po-margin-detail-prev" type="button" disabled>Previous</button><button class="ten-act-btn" id="po-margin-detail-next" type="button" disabled>Next</button></div>
+      </details>
+      <details id="po-margin-financial-audit" class="po-margin-financial-audit" hidden>
+        <summary id="po-margin-financial-audit-summary">Financial eligibility review</summary>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Outstanding check</th><th>Groups affected</th><th>Minimum information required</th></tr></thead><tbody id="po-margin-financial-checks"></tbody></table></div>
+        <p class="cpo-note">Counts overlap because a group may need several checks. Customer PO details and excluded observations below show specific PO review reasons. Record confirmations through the existing review workflow; original observations remain unchanged.</p>
+      </details>
+      <details class="po-margin-financial-audit" id="po-margin-reconciliation" hidden>
+        <summary>Trading value reconciliation</summary>
+        <p class="cpo-note">Uses the shared entity, year and month filters. Customer and PO selections refine the margin cards and review tables. Register awards and stored Customer PO amounts come from separate sources.</p>
+        <div class="po-margin-table-wrap"><table class="t-client-table"><thead><tr><th>Measure</th><th>Records</th><th>Amount (RM)</th><th>Reconciliation reason</th></tr></thead><tbody id="po-margin-reconciliation-rows"></tbody></table></div>
+        <p class="cpo-note">Register reference checks explain source coverage. Supplier costs enter margin through the PO matching and financial eligibility rules.</p>
       </details>
       <details id="po-margin-review-list" style="padding:0 14px 12px;"><summary>Review stored PO values and matching references <span id="po-margin-review-count"></span></summary>
         <p class="cpo-note">Imports preserve original values. Separate reviews confirm active status, final amounts, currency, identified SST and allocations. New related supplier sources or changed observations require renewed verification.</p>
@@ -1705,9 +1691,35 @@ input,select,button,textarea{font-family:var(--font-sans)}
         </form>
       </dialog>
     </section>
+    <details class="sales-fold" id="sales-clients"><summary>Top clients<span class="sales-open">View</span><span class="sales-close">Hide</span></summary>
+    <div class="panel" style="margin-bottom:16px;border-top:3px solid var(--brand-primary);">
+      <div class="ph2"><span class="pt2" id="t-client-section-title">Top trading clients / end users</span></div>
+      <div class="t-client-grid" style="padding:16px;gap:20px;">
+        <div class="t-client-chart-wrap"><div class="t-client-donut"><canvas id="t-client-donut"></canvas><div class="t-donut-center"><div class="t-donut-val" id="t-donut-center-val">—</div><div class="t-donut-lbl" id="t-donut-center-lbl">Total won</div></div></div><div id="t-donut-legend" style="margin-top:12px;display:flex;flex-direction:column;gap:5px;width:100%;"></div></div>
+        <div style="overflow-x:auto;"><table class="t-client-table"><thead><tr><th>Rank</th><th>Client</th><th>Won value</th><th>Deals</th><th>%</th></tr></thead><tbody id="t-client-table-body"></tbody></table></div>
+      </div>
+    </div>
+    </details>
+    <details class="sales-fold" id="sales-breakdown"><summary>Monthly breakdown<span class="sales-open">View</span><span class="sales-close">Hide</span></summary>
+<div id="sales-secondary"></div>
+    <div id="t-mom-wrap"></div>
+      <div class="panel" style="margin-bottom:0;"><div class="ph2"><span class="pt2">Monthly deal performance — won vs lost &amp; win rate</span></div><div style="padding:16px;height:240px;"><canvas id="t-chart-main"></canvas></div></div>
+<div class="sales-scroll">
+    <div class="panel" style="margin-bottom:16px;"><div class="ph2"><span class="pt2">Monthly breakdown</span></div><table class="t-monthly-table"><thead><tr><th>Month</th><th>Won</th><th>Lost</th><th>Value</th><th>Win rate</th><th>Trend</th></tr></thead><tbody id="t-table-body"></tbody></table></div>
+</div>
+    <p id="t-source-note" style="font-size:12px;color:var(--c-text-secondary);margin:0 0 16px;"></p>
+    </details>
+    <details class="sales-fold" id="sales-suppliers"><summary>Supplier PO records<span class="sales-open">View</span><span class="sales-close">Hide</span></summary>
+    <div class="panel" id="t-spo-directory" style="margin-top:16px;">
+      <div class="ph2"><span class="pt2">Supplier PO records</span><label>Entity <select class="reg-sel" id="t-spo-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
+      <div class="spo-tools"><label for="t-spo-search">Search <input class="reg-inp" type="search" id="t-spo-search" placeholder="PO, supplier, customer, reference or currency"></label><button class="ten-act-btn" id="t-spo-refresh">Refresh</button><span id="t-spo-count" class="cpo-note" role="status" aria-live="polite">Loading Supplier PO records…</span></div>
+      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th scope="col">No.</th><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th><th scope="col">Remarks</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
+    </div>
+    </details>
+    <details class="sales-fold" id="sales-quotes"><summary>Trading Quotes<span class="sales-open">View table</span><span class="sales-close">Hide</span></summary>
     <div class="panel" style="margin-bottom:16px;">
       <div class="ph2">
-        <span class="pt2">Trading quotes</span><span class="pm2" id="t-quotes-count" role="status"></span><button class="t-quote-clear" id="t-quotes-clear" type="button" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button>
+        <select class="reg-sel" id="sales-status" aria-label="Quote status" onchange="changeQuoteStatus(this.value)"></select><span class="pm2" id="t-quotes-count" role="status"></span><button class="t-quote-clear" id="t-quotes-clear" type="button" style="display:none;" onclick="clearTradingQuoteFilters()">Clear filters</button>
         <label style="margin-left:auto;">Entity <select class="reg-sel" id="t-quotes-entity" style="width:auto;" onchange="setTradingQuoteEntity(this.value)"><option value="all">All Entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
       </div>
       <div id="t-quotes-drilldown" role="status" hidden></div>
@@ -1715,11 +1727,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div class="t-quote-scroll" id="t-quotes-scroll" role="region" aria-label="Trading quotes table" tabindex="0"><table class="t-client-table" id="t-quotes-table"><thead><tr id="t-quotes-head"></tr></thead><tbody id="t-quotes-body"></tbody></table></div>
       <div class="t-quote-scroll-hint" id="t-quotes-scroll-hint" style="display:none;">Scroll inside the table to see more quotes.</div>
     </div>
-    <div class="panel" id="t-spo-directory" style="margin-top:16px;">
-      <div class="ph2"><span class="pt2">Supplier PO records</span><label>Entity <select class="reg-sel" id="t-spo-list-entity" style="width:auto;"><option value="all">All entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
-      <div class="spo-tools"><label for="t-spo-search">Search <input class="reg-inp" type="search" id="t-spo-search" placeholder="PO, supplier, customer, reference or currency"></label><button class="ten-act-btn" id="t-spo-refresh">Refresh</button><span id="t-spo-count" class="cpo-note" role="status" aria-live="polite">Loading Supplier PO records…</span></div>
-      <div style="max-height:360px;overflow:auto;"><table class="t-client-table"><thead><tr><th scope="col">No.</th><th>Entity</th><th>Supplier PO</th><th>Supplier</th><th>Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Review</th><th>History</th><th scope="col">Remarks</th></tr></thead><tbody id="t-spo-records"></tbody></table></div>
-    </div>
+    </details>
+    <details class="sales-fold" id="sales-uploads"><summary>Data Upload &amp; Reconciliation<span class="sales-open">Show tools</span><span class="sales-close">Hide</span></summary>
     <div class="t-upload-wrap">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
         <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload RFx Sales Submitted</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Upload your submitted quotes. Matching Quote Nos. update automatically. Awarded amounts already recorded are kept.<br>Reporting month comes from Created Date. Amounts are treated as RM.</div></div>
@@ -1754,6 +1763,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
       </div>
       <div class="t-upload-status" id="t-rfq-status" role="status"></div>
     </div>
+    <section class="panel tex-panel" id="trading-excel-reconciliation" aria-label="Excel awarded reconciliation"></section>
     <div class="t-upload-wrap" id="t-spo-upload">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
         <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload Supplier PO Masterlist</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Store original Supplier PO observations. Review column mappings, validation and possible duplicates before confirming.<br>Amounts, currencies and references are preserved. PO status, tax treatment and allocations remain unverified; no financial adjustments are made.</div></div>
@@ -1784,6 +1794,8 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-spo-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-spo-confirm" disabled>Confirm Supplier PO import</button></div>
       </div>
     </div>
+    </details>
+
     <dialog id="t-spo-history" class="spo-history" aria-labelledby="t-spo-history-title">
       <div class="ph2"><span class="pt2" id="t-spo-history-title">Supplier PO observation history</span><button class="ten-act-btn" id="t-spo-history-close">Close</button></div>
       <div id="t-spo-history-content"></div>
@@ -3430,18 +3442,11 @@ function setTradingWeek(week){
   if(week!=='all'&&(tradingMonth==='all'||!TRADING_WEEK_RANGES[week]))return;
   tradingWeek=week;renderTradingView(tradingEntity);
 }
-function renderTradingWeekControls(){
-  document.querySelectorAll('#t-week-pills [data-tw]').forEach(button=>{
-    const active=button.dataset.tw===tradingWeek;
-    button.disabled=tradingMonth==='all'&&button.dataset.tw!=='all';
-    button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);
-  });
-  document.getElementById('t-week-hint').textContent=tradingMonth==='all'?'Choose a month first to filter by week.':'Fixed day ranges · Won: Customer PO Date · Other quotes: Created Date';
-}
+
 function setTradingYear(year){tradingYear=String(year);tradingMonth='all';tradingWeek='all';renderTradingView(tradingEntity);}
 function setTradingMonth(m){
   tradingMonth=m;tradingWeek='all';
-  document.querySelectorAll('.t-mfp[data-tm]').forEach(el=>{const active=el.dataset.tm===m;el.classList.toggle('active',active);if(active){if(m==='all'){el.style.background='var(--brand-dark)';el.style.color='#fff';el.style.borderColor='var(--brand-dark)';}else{el.style.background='var(--brand-primary)';el.style.color='#fff';el.style.borderColor='var(--brand-primary)';}}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
+
   renderTradingView(tradingEntity);
 }
 function openTradingView(){
@@ -3458,8 +3463,8 @@ function openTradingView(){
 function closeTradingView(){closeTradingQuoteFilter();const el=document.getElementById('t-overlay');if(el)el.style.display='none';document.getElementById('nav-trading')?.classList.remove('active');}
 function highlightNavTrading(){document.querySelectorAll('.ni').forEach(n=>n.classList.remove('active'));document.getElementById('nav-trading')?.classList.add('active');}
 function setTradingEntity(e){
-  tradingEntity=e;
-  document.querySelectorAll('.t-efp[data-te]').forEach(el=>{const a=el.dataset.te===e;el.classList.toggle('active',a);el.classList.toggle('te-all',a&&e==='all');if(a&&e!=='all'){const cfg={lsb:['#03715A','#fff'],lsk:['#03B08C','#fff'],sp:['#6DC6B0','#03715A']};const[bg,col]=cfg[e]||['#03715A','#fff'];el.style.background=bg;el.style.color=col;el.style.borderColor=bg;}else{el.style.background='';el.style.color='';el.style.borderColor='';}});
+  tradingEntity=e;tradingWeek='all';
+
   renderTradingView(e);
 }
 function renderTradingYearOptions(poYears=tradingPOYears){
@@ -3475,7 +3480,7 @@ function renderTradingView(entity){
   closeTradingQuoteFilter();
   entity=entity||'all';
   if(tradingMonth==='all')tradingWeek='all';
-  renderTradingWeekControls();
+  syncSalesControls(entity,tradingMonth,tradingWeek);
   if(window.renderTradingExcelReconciliation)window.renderTradingExcelReconciliation(TDEALS,{entity,year:tradingYear,month:tradingMonth,week:tradingWeek});
   const kpiDeals=TradingPerformance.filterTradingRecords(TDEALS,{entity,year:tradingYear,month:tradingMonth,week:tradingWeek});
   const legacyCount=kpiDeals.filter(TradingPerformance.isLegacyRecord).length;
@@ -3488,12 +3493,12 @@ function renderTradingView(entity){
   md.value=md.value.map((value,i)=>valuedMonths.has(md.months[i])?value:null);
   renderTradingYearOptions();
   const winRates=md.months.map((_,i)=>{const w=md.won[i],l=md.lost[i];return w+l>0?Math.round((w/(w+l))*100):0;});
-  const pillsWrap=document.getElementById('t-month-pills');
-  if(pillsWrap)pillsWrap.innerHTML=[`<div class="t-mfp${tradingMonth==='all'?' active':''}" data-tm="all" style="${tradingMonth==='all'?'background:var(--brand-dark);color:#fff;border-color:var(--brand-dark);':''}" onclick="setTradingMonth('all')">All months</div>`].concat(TradingPerformance.monthOrder.map(m=>`<div class="t-mfp${tradingMonth===m?' active':''}" data-tm="${m}" style="${tradingMonth===m?'background:var(--brand-primary);color:#fff;border-color:var(--brand-primary);':''}" onclick="setTradingMonth('${m}')">${m}</div>`)).join('');
+
+
   if(window.loadTradingPOMargin)window.loadTradingPOMargin(entity,{year:tradingYear,month:tradingMonth,week:tradingWeek},kpiDeals);
   const clients=computeClients(kpiDeals);const tot=tradingTotals(kpiDeals);
   renderTradingQuotes(kpiDeals);
-  const avgDeal=TradingPerformance.tradingKpis(kpiDeals).average/1e6;const topClient=clients.length>0?clients[0].client.split(' ').slice(0,2).join(' '):'—';
+  const avgDeal=TradingPerformance.tradingKpis(kpiDeals).average;
   const entityNames={lsb:'Lenog Sdn Bhd (LSB)',lsk:'Lenog Sarawak (LSK)',sp:'SP Pengerang (SP)'};
   const entLabel=entity==='all'?'All entities':(entityNames[entity]||entity);
   const yearLabel=tradingYear==='all'?'All years':tradingYear;
@@ -3502,7 +3507,7 @@ function renderTradingView(entity){
   document.getElementById('t-chart-main').setAttribute('aria-label','Deal performance — '+monLabel);
   document.getElementById('t-chart-value').setAttribute('aria-label','Trading value — '+monLabel);
   const el=document.getElementById('t-section-label');if(el)el.textContent=entLabel+' — '+monLabel;
-  document.getElementById('t-kpis').innerHTML=`<div class="t-kc val"><div class="t-kl">Total trading value</div><div class="t-kv">${valuedMonths.size?"RM "+(tot.value*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Register awarded value · ${monLabel}</div></div><div class="t-kc won" style="border-top-color:var(--brand-primary);"><div class="t-kl">Deals won</div><div class="t-kv">${tot.won}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc lost"><div class="t-kl">Deals lost</div><div class="t-kv" style="color:#dc2626;">${tot.lost}</div><div class="t-ks">${monLabel}</div></div><div class="t-kc rate"><div class="t-kl">Trading win rate</div><div class="t-kv" style="color:var(--brand-primary);">${tot.winrate}%</div><div class="t-ks">${monLabel}</div></div><div class="t-kc"><div class="t-kl">Avg deal value</div><div class="t-kv" style="font-size:16px;">${valuedMonths.size?"RM "+(avgDeal*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div><div class="t-ks">Per won deal</div></div><div class="t-kc" style="border-top-color:var(--brand-light);"><div class="t-kl">Top client</div><div class="t-kv" style="font-size:14px;">${escT(topClient)}</div><div class="t-ks">${clients.length>0?clients[0].pct+'% of won value':'—'}</div></div>`;
+  renderSalesSummary(tot,valuedMonths.size,avgDeal,monLabel);
   document.getElementById('t-table-body').innerHTML=md.months.map((m,i)=>{const wr=winRates[i];const prev=i>0?winRates[i-1]:null;const diff=prev!==null?wr-prev:null;const trend=diff===null?'<span style="color:var(--c-text-tertiary);">—</span>':diff>0?`<span style="color:var(--brand-primary);font-weight:500;">↑ +${diff}pp</span>`:diff<0?`<span style="color:#dc2626;font-weight:500;">↓ ${diff}pp</span>`:'<span style="color:var(--c-text-tertiary);">—</span>';const isSel=tradingMonth!=='all'&&tradingMonth===m;const rowBg=isSel?'background:var(--brand-pale);':'';return `<tr style="${rowBg}"><td style="font-weight:${isSel?700:500};">${m} ${tradingYear==='all'?'(all years)':tradingYear}${isSel?' <span style="font-size:9px;background:var(--brand-primary);color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;">SELECTED</span>':''}</td><td style="color:var(--brand-primary);font-weight:500;">${md.won[i]}</td><td style="color:#dc2626;">${md.lost[i]}</td><td style="font-weight:500;">${md.value[i]==null?'—':"RM "+(md.value[i]*1e6).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px;"><div class="t-win-bar" style="flex:1;"><div class="t-win-fill" style="width:${wr}%"></div></div><span style="font-size:11px;font-weight:500;color:var(--brand-dark);width:30px;">${wr}%</span></div></td><td>${trend}</td></tr>`;}).join('');
   document.querySelectorAll('#t-table-body tr').forEach((row,i)=>{
     const month=md.months[i];
@@ -3523,7 +3528,9 @@ function renderTradingView(entity){
   // Render month-over-month panel
   const momWrap=document.getElementById('t-mom-wrap');
   if(momWrap) momWrap.innerHTML=renderMoMPanel(entity,tradingMonth,tradingYear,tradingWeek);
-  renderTradingCharts(md,winRates,tradingMonth);renderClientDonut(clients.filter(c=>valuedClients.has(c.client)));
+  renderTradingCharts(md,winRates,tradingMonth);
+  renderSalesTrend(entity,tradingYear,tradingMonth);
+  renderClientDonut(clients.filter(c=>valuedClients.has(c.client)));
 }
 function renderTradingCharts(md,winRates,selectedMonth){
   if(tradingChart){tradingChart.destroy();tradingChart=null;}if(tradingValChart){tradingValChart.destroy();tradingValChart=null;}
@@ -3533,11 +3540,11 @@ function renderTradingCharts(md,winRates,selectedMonth){
   const lostColors=md.months.map(m=>sel==='all'||m===sel?'#fca5a5':'rgba(252,165,165,0.18)');
   const ptColors=md.months.map(m=>sel==='all'||m===sel?'#03715A':'rgba(3,113,90,0.25)');
   const ptRadii=md.months.map(m=>sel==='all'?5:m===sel?9:4);
-  const valColors=md.months.map(m=>sel==='all'?(m===md.months[md.months.length-1]?'#6DC6B0':'#03715A'):m===sel?'#03B08C':'rgba(3,113,90,0.18)');
+
   const ctx1=document.getElementById('t-chart-main')?.getContext('2d');
   if(ctx1)tradingChart=new Chart(ctx1,{data:{labels:md.months,datasets:[{type:'bar',label:'Won',data:md.won,backgroundColor:wonColors,borderRadius:4,borderSkipped:false,yAxisID:'yCount',order:2},{type:'bar',label:'Lost',data:md.lost,backgroundColor:lostColors,borderRadius:4,borderSkipped:false,yAxisID:'yCount',order:2},{type:'line',label:'Win rate %',data:winRates,borderColor:'#03715A',backgroundColor:'rgba(3,113,90,0.07)',pointBackgroundColor:ptColors,pointRadius:ptRadii,borderWidth:2.5,tension:0.35,fill:true,yAxisID:'yRate',order:1}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{font:{family:font,size:11},boxWidth:12,padding:14}},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6}},scales:{x:{grid:{display:false},ticks:{font:{family:font,size:11}}},yCount:{position:'left',title:{display:true,text:'Deals',font:{family:font,size:11},color:'#3d6b61'},ticks:{stepSize:1,font:{family:font,size:11}},grid:{color:'#e6f5f1'}},yRate:{position:'right',min:0,max:100,title:{display:true,text:'Win rate %',font:{family:font,size:11},color:'#03715A'},ticks:{callback:v=>v+'%',font:{family:font,size:11}},grid:{display:false}}}}});
-  const ctx2=document.getElementById('t-chart-value')?.getContext('2d');
-  if(ctx2)tradingValChart=new Chart(ctx2,{type:'bar',data:{labels:md.months,datasets:[{label:'Trading value',data:md.value,backgroundColor:valColors,borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#03715A',titleFont:{family:font,size:12},bodyFont:{family:font,size:11},padding:10,cornerRadius:6,callbacks:{label:ctx=>` RM ${(ctx.raw*1e6).toLocaleString('en-MY',{maximumFractionDigits:0})}`}}},scales:{x:{grid:{display:false},ticks:{font:{family:font,size:11}}},y:{title:{display:true,text:'RM (Raw)',font:{family:font,size:11},color:'#3d6b61'},ticks:{callback:v=>'RM '+(v*1e6>=1000000?(v*1e6/1e6).toFixed(2)+'M':v*1e6>=1000?(v*1e6/1000).toFixed(0)+'K':v*1e6),font:{family:font,size:11}},grid:{color:'#e6f5f1'}}}}});
+
+
 }
 function renderClientDonut(clients){
   if(clientDonut){clientDonut.destroy();clientDonut=null;}
@@ -3703,6 +3710,7 @@ function showTradingMonthlyLost(month){
 }
 function showTradingMonthlyStatus(month,status){
   if(status!=='Won'&&status!=='Lost')return;
+  document.getElementById('sales-quotes').open=true;
   tradingQuoteDrilldown={status,month};
   tradingQuoteFilters.clear();tradingQuoteSearch='';tradingQuoteEntity='all';
   document.getElementById('t-quotes-search').value='';
@@ -3860,13 +3868,14 @@ function renderTradingQuotes(deals){
   }
   ['Won','Lost'].forEach(status=>document.querySelectorAll('[data-'+status.toLowerCase()+'-month]').forEach(button=>button.setAttribute('aria-pressed',String(tradingQuoteDrilldown?.status===status&&button.dataset[status.toLowerCase()+'Month']===tradingQuoteDrilldown.month))));
   document.getElementById('t-quotes-entity').value=tradingQuoteEntity;
+  syncQuoteStatus(deals);
   const hasFilters=tradingQuoteEntity!=='all'||tradingQuoteFilters.size||tradingQuoteSearch.trim();
   document.getElementById('t-quotes-count').textContent=(hasFilters?records.length+' of '+total:total)+' imported quotes'+(tradingWeek==='all'?'':' · '+tradingWeekLabel(tradingWeek));
   document.getElementById('t-quotes-clear').style.display=hasFilters||drilldown?'':'none';
   document.getElementById('t-quotes-scroll-hint').style.display='none';
   const money=v=>v==null?'—':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
   body.innerHTML=records.length?records.map((d,index)=>`<tr><td>${index+1}</td>
-    <td style="white-space:nowrap;font-weight:600;">${escT(d.no)}</td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
+    <td><details class="sales-quote"><summary>${escT(d.no)}</summary><div>${escT(d.client)}<br>${escT(d.title)}<br>${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}<br>${escT(d.status)}${d.status!=='Lost'&&d.customerPo?' · PO '+escT(d.customerPo):''}</div></details></td><td>${escT(d.jobNo||'—')}</td><td>${pill(d.entity)}</td>
     <td class="t-quote-client"><div title="${escT(d.client)}">${escT(d.client)}</div><div class="cs" title="${escT(d.title||'')}">${escT(d.title||'')}</div><div class="cs" title="${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}">${escT([d.type,d.category,d.brand].filter(Boolean).join(' · '))}</div></td>
     <td>${escT(d.pic||'—')}</td><td style="white-space:nowrap;">${fmtTDate(d.createdDate)}</td><td style="white-space:nowrap;">${fmtTDate(d.dueDate)}</td>
     <td>${d.status==='Lost'?'':escT(d.customerPo||'—')}</td><td style="white-space:nowrap;">${d.status==='Lost'?'':fmtTDate(d.poDate)}</td><td>${money(d.quotationAmount)}</td><td>${money(d.awardedAmount)}</td><td>${escT(d.status)}</td>
@@ -5527,7 +5536,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-model.js"></script>
 <script src="/supplier-po-ui.js"></script>
 <script src="/po-margin-details-model.js?v=20261119"></script>
-<script src="/trading-po-margin-ui.js?v=20261119"></script>
+<script src="/trading-po-margin-ui.js?v=20261216"></script>
 <script src="/trading-excel-reconciliation-ui.js?v=20261120"></script>
 <script src="/equipment-rates-ui.js"></script>
 <script src="/bapteec-bom-model.js"></script>
