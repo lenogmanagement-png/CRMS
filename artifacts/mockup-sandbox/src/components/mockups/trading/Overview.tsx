@@ -7,6 +7,14 @@ const money = (value: number) => new Intl.NumberFormat('en-MY', { style: 'curren
 const compact = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(2)}m` : value >= 1000 ? `${(value / 1000).toFixed(0)}k` : `${value.toFixed(0)}`;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 type Entity = keyof typeof snapshot;
+const quoteSamples = [
+  { ref: 'DEMO-QT-026', entity: 'lsb', client: 'Example client A', title: 'Valve replacement package', date: '2026-12-03', amount: 87450, status: 'Won', po: 'DEMO-PO-014', owner: 'Sales team' },
+  { ref: 'DEMO-QT-025', entity: 'lsb', client: 'Example client B', title: 'Instrumentation supply', date: '2026-12-09', amount: 52860, status: 'Won', po: 'DEMO-PO-013', owner: 'Sales team' },
+  { ref: 'DEMO-QT-024', entity: 'lsb', client: 'Example client C', title: 'Pump maintenance spares', date: '2026-12-11', amount: 23680, status: 'Lost', po: '', owner: 'Sales team' },
+  { ref: 'DEMO-QT-023', entity: 'lsb', client: 'Example client D', title: 'Industrial filtration elements', date: '2026-11-18', amount: 31280, status: 'Won', po: 'DEMO-PO-012', owner: 'Sales team' },
+  { ref: 'DEMO-QT-022', entity: 'lsk', client: 'Example client E', title: 'Mechanical equipment supply', date: '2026-12-08', amount: 63820, status: 'Won', po: 'DEMO-PO-011', owner: 'Sales team' },
+  { ref: 'DEMO-QT-021', entity: 'sp', client: 'Example client F', title: 'Process piping components', date: '2026-11-20', amount: 42670, status: 'Lost', po: '', owner: 'Sales team' },
+];
 const marginSamples = [
   { id: 'SAMPLE-PO-01', entity: 'lsb', client: 'Example client A', month: 'Dec', sales: 87450, cost: 64180, verified: true, supplier: 'SAMPLE-SPO-01' },
   { id: 'SAMPLE-PO-02', entity: 'lsb', client: 'Example client B', month: 'Dec', sales: 52860, cost: 39380, verified: false, supplier: 'SAMPLE-SPO-02' },
@@ -34,6 +42,17 @@ export function Overview() {
   const [marginSearch, setMarginSearch] = useState('');
   const [marginDetails, setMarginDetails] = useState(false);
   const [expandedPO, setExpandedPO] = useState<string | null>(null);
+  const [quotesOpen, setQuotesOpen] = useState(false);
+  const [quoteSearch, setQuoteSearch] = useState('');
+  const [quoteStatus, setQuoteStatus] = useState('all');
+  const [expandedQuote, setExpandedQuote] = useState<string | null>(null);
+  const quoteRows = quoteSamples.filter(row =>
+    (entity === 'all' || row.entity === entity) &&
+    (month === 'all' || new Date(row.date + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short' }) === month) &&
+    (!weekly || Math.ceil(Number(row.date.slice(-2)) / 7) === Number(week)) &&
+    (quoteStatus === 'all' || row.status === quoteStatus) &&
+    `${row.ref} ${row.client} ${row.title} ${row.po}`.toLowerCase().includes(quoteSearch.toLowerCase())
+  );
   const marginRows = marginDemo && !weekly ? marginSamples.filter(row =>
     (entity === 'all' || row.entity === entity) && (month === 'all' || row.month === month) &&
     `${row.id} ${row.client} ${row.supplier}`.toLowerCase().includes(marginSearch.toLowerCase())
@@ -135,8 +154,35 @@ export function Overview() {
           {panel === 'details' && <><div className="lo-secondary"><div><p>Quotes lost</p><strong>{lost.toLocaleString()}</strong></div><div><p>Average won deal</p><strong>{won ? money(value / won) : '—'}</strong></div><div><p>Quotes closed</p><strong>{(won + lost).toLocaleString()}</strong></div></div><table className="lo-detail-table"><thead><tr><th>2026</th><th>Trading value</th><th>Won</th><th>Lost</th><th>Win rate</th></tr></thead><tbody>{data.months.map((m, i) => <tr key={m} className={m === month ? 'picked' : ''}><td><button onClick={() => setMonth(month === m ? 'all' : m)}>{m}{m === 'Dec' ? '*' : ''}</button></td><td>{money(data.value[i])}</td><td>{data.won[i]}</td><td>{data.lost[i]}</td><td>{data.won[i] + data.lost[i] ? (data.won[i] / (data.won[i] + data.lost[i]) * 100).toFixed(1) : '0.0'}%</td></tr>)}</tbody></table><p className="muted" style={{ fontSize: 10, marginTop: 12 }}>* December includes the snapshot through 16 December only.</p></>}
           {panel === 'tools' && <div className="lo-tools"><div><h3>Excel reconciliation</h3><p>Attach a workbook for review. This mockup keeps the source snapshot unchanged; reconciliation is not connected.</p><input aria-label="Select Excel workbook for review" type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0]?.name ?? '')} />{file && <p className="lo-file-note">Selected: {file}. No records have been imported.</p>}</div><div><h3>Margin reporting</h3><p>Estimated and verified PO margins now have their own section in this overview.</p><a href="#po-margin" onClick={() => setMarginDetails(true)}>View Trading PO margin analysis</a></div></div>}
         </section>}
+        <section className="lo-quotes" aria-labelledby="lo-quotes-title">
+          <button type="button" className="lo-quotes-toggle" aria-expanded={quotesOpen} aria-controls="lo-quotes-content" onClick={() => setQuotesOpen(!quotesOpen)}>
+            <span className="lo-quotes-heading"><span className="lo-discover-icon"><Glyph name="file" size={18} /></span><span><span id="lo-quotes-title">Trading quotes</span><small>Quotation register · {label}</small></span></span>
+            <span className="lo-quotes-action">{quotesOpen ? 'Hide table' : 'View table'}<span className={quotesOpen ? 'lo-quotes-chevron open' : 'lo-quotes-chevron'}><Glyph name="chevron" size={18} /></span></span>
+          </button>
+          <div id="lo-quotes-content" hidden={!quotesOpen}>
+            <div className="lo-quotes-note"><Glyph name="info" size={14} />Illustrative quotes only. Individual quotations are not included in the sales snapshot; these rows do not contribute to the dashboard totals.</div>
+            <div className="lo-quotes-tools">
+              <label><span>Search quotes</span><input type="search" placeholder="Quote, customer, title or PO" value={quoteSearch} onChange={e => setQuoteSearch(e.target.value)} /></label>
+              <label><span>Status</span><select value={quoteStatus} onChange={e => setQuoteStatus(e.target.value)}><option value="all">All statuses</option><option value="Won">Won</option><option value="Lost">Lost</option></select></label>
+              <span className="lo-quotes-count" role="status">{quoteRows.length} sample {quoteRows.length === 1 ? 'quote' : 'quotes'} · {month === 'all' ? 'All months' : month + ' 2026'}{weekly ? ` · Week ${week}` : ''}</span>
+            </div>
+            {quoteRows.length ? <div className="lo-quotes-scroll" role="region" aria-label="Trading quotes table" tabIndex={0}><table className="lo-quotes-table"><thead><tr><th>Quote / description</th><th>Customer</th><th>Entity</th><th>Reporting date</th><th>Quotation value</th><th>Status</th><th><span className="lo-quotes-sr">Details</span></th></tr></thead><tbody>{quoteRows.map(row => <QuoteRow key={row.ref} row={row} expanded={expandedQuote === row.ref} toggle={() => setExpandedQuote(expandedQuote === row.ref ? null : row.ref)} />)}</tbody></table></div> : <div className="lo-quotes-empty"><Glyph name="file" size={25} /><h3>No sample quotes match</h3><p>Try another entity or reporting period, or clear the table filters.</p><button type="button" onClick={() => { setQuoteSearch(''); setQuoteStatus('all'); }}>Clear table filters</button></div>}
+            <div className="lo-quotes-bottom">Sample records · Reporting date uses Customer PO Date for wins and Created Date for losses.</div>
+          </div>
+        </section>
         <footer className="lo-footer" id="reporting"><span>Values in MYR · Won business only · As at 16 Dec 2026</span><button onClick={() => toggle('tools')} aria-expanded={panel === 'tools'}><Glyph name="file" size={13} />Data & reporting<Glyph name="chevron" size={13} /></button></footer>
       </main>
     </div>
   </div>;
+}
+
+function QuoteRow({ row, expanded, toggle }: { row: typeof quoteSamples[number]; expanded: boolean; toggle: () => void }) {
+  const detailId = 'detail-' + row.ref;
+  return <><tr>
+    <td><button type="button" className="lo-quote-ref" onClick={toggle} aria-expanded={expanded} aria-controls={detailId}>{row.ref}</button><small>{row.title}</small></td>
+    <td>{row.client}</td><td><span className="lo-quote-entity">{row.entity.toUpperCase()}</span></td>
+    <td>{new Date(row.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+    <td className="lo-quote-amount">{money(row.amount)}</td><td><span className={'lo-quote-status ' + row.status.toLowerCase()}>{row.status}</span></td>
+    <td><button type="button" className="lo-quote-expand" aria-label={`${expanded ? 'Hide' : 'Show'} ${row.ref} details`} onClick={toggle} aria-expanded={expanded} aria-controls={detailId}><span className={expanded ? 'lo-quotes-chevron open' : 'lo-quotes-chevron'}><Glyph name="chevron" size={16} /></span></button></td>
+  </tr><tr id={detailId} hidden={!expanded} className="lo-quote-details"><td colSpan={7}><dl><div><dt>Customer PO</dt><dd>{row.po || '—'}</dd></div><div><dt>Owner</dt><dd>{row.owner}</dd></div><div><dt>Reporting date basis</dt><dd>{row.status === 'Won' ? 'Customer PO Date' : 'Created Date'}</dd></div><div><dt>Source</dt><dd>Illustrative preview record</dd></div></dl></td></tr></>;
 }
