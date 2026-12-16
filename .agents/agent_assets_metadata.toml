@@ -56,3 +56,17 @@ mtime_ms = 1796346921643
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/3e6b9eae-3822-4f7a-a5cc-adbe2e502349/e7f80835-1e1a-4b87-b6a2-ac562ffa1768"
 storage_version_token = "1796347156849421"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "mxT9lSFkkQ1dD5WhBXLur"
+uri = "file://generated-artifacts/supplier-po.jpg"
+type = "image"
+title = "Supplier PO Performance preview"
+description = "The redesigned CRM dashboard shown with sample orders and fictional PIC names."
+logical_id = "edd7077e-22fe-451d-9f3c-15ad9792bdc2"
+content_hash = "sha256:b22b2c0c5befd233c802d30f9ddc9b5a196bd7040ac5c7c6ea0921b4c6e2cb40"
+size = 98188
+mtime_ms = 1797407190899
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/edd7077e-22fe-451d-9f3c-15ad9792bdc2/29f70a5f-ed25-4b4a-9ed4-52cee061f7e7"
+storage_version_token = "1797407202159412"
+content_type = "image/jpeg"
