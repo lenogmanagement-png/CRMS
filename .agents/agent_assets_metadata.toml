@@ -84,3 +84,17 @@ mtime_ms = 1797408833491
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/216060fd-fb5a-4953-bfd7-5fd43b66bbc3/7de55e3f-433f-4f17-95b6-30d6be75061b"
 storage_version_token = "1797408891314900"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "bQR4T_N_pCjBtbt8o_vCD"
+uri = "file://generated-artifacts/customer-po-preview.jpg"
+type = "image"
+title = "Customer PO Performance"
+description = "Desktop preview using sample Trading awards and delivery statuses, not live CRM data."
+logical_id = "863635c4-c1a9-407a-be1f-ea4bcc6c287c"
+content_hash = "sha256:2065e645dab815d9fe4b82c0f339e189f184885667f720769b3c9b4517859bc5"
+size = 96459
+mtime_ms = 1797410264231
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:e6329760-cc86-4a33-a0b4-0010016e34e3/863635c4-c1a9-407a-be1f-ea4bcc6c287c/75dec281-8493-40ae-9233-9ef40de92f47"
+storage_version_token = "1797410285766813"
+content_type = "image/jpeg"
