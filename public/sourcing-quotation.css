@@ -24,7 +24,7 @@
 #sq-workspace h3{font-size:17px;color:inherit;margin-bottom:5px;letter-spacing:-.02em;font-weight:600}
 #sq-workspace .sq-panel{border-radius:15px;margin:14px 0}
 #sq-workspace .sq-controls{padding:14px 16px}
-#sq-workspace .sq-filters{grid-template-columns:1.1fr .76fr 1fr 1.3fr 1.3fr auto auto;align-items:end;gap:10px}
+#sq-workspace .sq-filters{grid-template-columns:1.1fr 1fr .8fr .9fr 1.2fr 1.2fr auto auto;align-items:end;gap:10px}
 #sq-workspace #sq-extra{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px}
 #sq-workspace #sq-extra label:last-child{grid-column:span 2}
 #sq-workspace :is(.sq-filters label,.sq-label){min-width:0;max-width:100%}
@@ -89,3 +89,7 @@
 #sq-remark-history article{padding:12px;background:#f2f7f4;border-radius:10px;margin-bottom:8px}
 #sq-remark-history p{white-space:pre-wrap;font-size:14px;margin:6px 0 0}
 #sq-remark-history summary{cursor:pointer;color:#03715a;margin-bottom:8px}
+
+#sq-workspace .sq-company{display:block;color:var(--sq-muted);font-size:11px;margin-top:4px}
+#sq-import-dialog #sq-upload-entity{width:min(230px,100%);display:block;margin:5px 0 14px}
+#sq-import-dialog .sq-drop:has(input:disabled){opacity:.6;cursor:default}

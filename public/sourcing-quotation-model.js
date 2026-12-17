@@ -11,10 +11,15 @@ const viewOf=name=>views[name==='sourcing'?'sourcing':'submission'];
 const dateBasis=(name,basis)=>basis==='due_date'||(name==='sourcing'&&basis==='completed_date')?basis:'created_date';
 const isOpen=(row,name)=>row.status!==viewOf(name).statuses[0];
 const colors=['#20834b','#d99b21','#cc5050','#84948e'];
-const key=r=>r.quotation_no.trim().toLowerCase();
+const entities=['lsb','lsk','sp'];
+// Missing ownership stays isolated from every named company, including on re-import.
+const entityOf=r=>entities.includes(r.entity)?r.entity:'unassigned';
+const entityLabel=r=>entityOf(r)==='unassigned'?'Unassigned':r.entity.toUpperCase();
+const key=r=>entityOf(r)+':'+r.quotation_no.trim().toLowerCase();
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function days(date,now=today()){return date?Math.round((Date.parse(date+'T00:00:00Z')-Date.parse(now+'T00:00:00Z'))/86400000):null;}
 function select(records,f={}){const basis=dateBasis(f.view,f.basis),fields=viewOf(f.view).fields;return records.filter(r=>{
+ if(f.entity&&f.entity!=='all'&&entityOf(r)!==f.entity)return false;
  const d=r[basis];if(f.year&&(!d||d.slice(0,4)!==f.year))return false;if(f.month&&(!d||d.slice(5,7)!==f.month))return false;
  if(f.from&&(!d||d<f.from))return false;if(f.to&&(!d||d>f.to))return false;
  for(const field of ['customer','pic','rfx_type','status','categories'])if(f[field]&&r[field]!== (f[field]==='__blank__'?'':f[field]))return false;
@@ -86,5 +91,5 @@ function picOutstanding(sourcing,submission,filters={},asOf=today()){
  }
  return {groups:[...groups.values()].sort((a,b)=>a.pic.localeCompare(b.pic)),items};
 }
-return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,key,today,days,select,summary,groups,trend,displayDate,comparison,comparisonBreakdown,yearToDateComparison,picOutstanding};
+return {fields,labels,statuses,colors,views,viewOf,dateBasis,isOpen,entities,entityLabel,entityOf,key,today,days,select,summary,groups,trend,displayDate,comparison,comparisonBreakdown,yearToDateComparison,picOutstanding};
 });

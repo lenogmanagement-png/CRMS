@@ -55,7 +55,7 @@ function newCustomers(records,p,rfx){
   result.customers=[...inPeriod.values()].map(c=>({name:c.name,value:+c.value.toFixed(2),count:c.count,firstWon:c.firstWon,entities:[...c.entities].filter(Boolean).sort().join(', ')})).sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name));
   result.total=+result.customers.reduce((s,c)=>s+c.value,0).toFixed(2);
  }
- if(rfx&&p.entity==='all'){
+ if(rfx){
   const first=new Map();for(const r of rfx){const key=customerKey(r.customer);if(!key||!r.created_date)continue;if(!first.has(key)||r.created_date<first.get(key).date)first.set(key,{date:r.created_date,name:String(r.customer).trim()});}
   const counts=new Map();for(const r of rfx){const key=customerKey(r.customer),f=first.get(key);if(!f||f.date<p.start||f.date>p.end||!r.created_date||r.created_date<p.start||r.created_date>p.end)continue;counts.set(key,{name:f.name,count:(counts.get(key)?.count||0)+1});}
   result.rfxCustomers=[...counts.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
@@ -66,7 +66,7 @@ function newCustomers(records,p,rfx){
  const n=result.customers.length,m=result.rfxCustomers.length;
  if(n){result.tone='green';result.label=n+' new customer'+(n===1?'':'s');}else if(m){result.tone='amber';result.label='No new wins yet';}
  result.headline=n?`${n} first-time customer${n===1?'':'s'} won, worth ${money(result.total)}`:'No first-time customers won this period';
- result.detail=(n?'Largest: '+result.customers.slice(0,3).map(c=>c.name).join(', ')+'. ':'')+(rfx&&p.entity==='all'?(result.rfxHistoryStarts!==undefined?'Quote-request records start in this period, so first-time requests can be compared from the next period.':`${m} customer${m===1?'':'s'} asked us to quote for the first time.`):'First-time quote requests are only available for All Entities.');
+ result.detail=(n?'Largest: '+result.customers.slice(0,3).map(c=>c.name).join(', ')+'. ':'')+(rfx?(result.rfxHistoryStarts!==undefined?'Quote-request records start in this period, so first-time requests can be compared from the next period.':`${m} customer${m===1?'':'s'} asked us to quote for the first time.`):'Quote-request history is unavailable.');
  return result;
 }
 

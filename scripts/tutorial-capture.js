@@ -137,9 +137,9 @@ async function seed(crm) {
     const s = b.addWorksheet(view === 'sourcing' ? 'RFx Sourcing' : 'RFx Submission');
     s.addRow(spec.labels);
     rows.forEach(r => s.addRow(r));
-    const p = await crm.raw('POST', '/api/sourcing-quotation/preview' + (view === 'sourcing' ? '?view=sourcing' : ''), Buffer.from(await b.xlsx.writeBuffer()), { 'Content-Type': 'application/octet-stream', 'X-Filename': 'RFx-' + view + '-DEMO.xlsx' });
+    const p = await crm.raw('POST', '/api/sourcing-quotation/preview?entity=lsb&view=' + view, Buffer.from(await b.xlsx.writeBuffer()), { 'Content-Type': 'application/octet-stream', 'X-Filename': 'RFx-' + view + '-DEMO.xlsx' });
     if (!p.token) throw new Error('Sourcing preview refused: ' + JSON.stringify(p.errors).slice(0, 500));
-    await api('POST', '/api/sourcing-quotation/import', { token: p.token, confirm: true });
+    await api('POST', '/api/sourcing-quotation/import', { token: p.token, entity: p.entity, confirm: true });
   }
 }
 

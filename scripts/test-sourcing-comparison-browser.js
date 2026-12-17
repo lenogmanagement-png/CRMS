@@ -22,7 +22,7 @@ const model=require('../public/sourcing-quotation-model');
   await page.goto(base);await page.locator('[data-v="sourcing-quotation-performance"]').click();
   await page.waitForFunction(()=>document.getElementById('sq-coverage').textContent.includes('missing or empty'));
   async function upload(dataset,file){
-   await page.locator('#sq-upload-'+dataset).click();
+   await page.locator('#sq-upload-'+dataset).click();await page.locator('#sq-upload-entity').selectOption('lsb');
    await page.locator('#sq-file').setInputFiles(path.join(__dirname,'../attached_assets',file));
    await page.waitForFunction(()=>document.getElementById('sq-import-message').textContent.includes('Preview ready'));
    await page.locator('#sq-confirm').click();await page.waitForFunction(()=>!document.getElementById('sq-import-dialog').open);

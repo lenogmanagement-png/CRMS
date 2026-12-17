@@ -93,7 +93,7 @@ function findTables(workbook,view){
  }
  return {tables,issue,identified};
 }
-async function parse(buffer,view='submission'){
+async function parse(buffer,view='submission',entity){
  if(!Buffer.isBuffer(buffer)||!buffer.length||buffer.length>10*1024*1024)throw fail('Select one .xlsx workbook up to 10 MB.');
  try{const zip=await require('unzipper').Open.buffer(buffer);if(zip.files.length>512||zip.files.reduce((n,f)=>n+f.uncompressedSize,0)>40*1024*1024)throw Error();}catch{throw fail('Invalid or oversized Excel archive (maximum 40 MB expanded).');}
  let workbook;try{workbook=await new ExcelJS.Workbook().xlsx.load(buffer);}catch{throw fail('The file is not a readable .xlsx workbook.');}
@@ -115,12 +115,19 @@ async function parse(buffer,view='submission'){
   throw fail('Expected exactly one source table with all '+fields.length+' unique template headers: '+labels.join(', ')+'.');
  }
  const {sheet,n,cols}=tables[0],rows=[],errors=[],warnings=[],seen=new Map();let total=0;
+ const entityCols=[];
+ sheet.getRow(n).eachCell((cell,i)=>{if(norm(cell.text)==='entity')entityCols.push(i);});
+ if(entityCols.length>1)throw fail('Duplicate Entity columns.');
  if(view==='submission'&&(norm(sheet.name).includes('sourcing')||sheet.getRow(n).values.some(value=>[...completionHeaders,...sourcingStatusHeaders].includes(norm(value)))))throw fail('Select Sourcing Performance to preview a sourcing workbook.');
  sheet.eachRow((row,rowNumber)=>{
   if(rowNumber<=n||cols.every(c=>!c||row.getCell(c).value==null||row.getCell(c).value===''))return;
   total++;if(total>20000)throw fail('Maximum 20,000 quotation records.');
   try{
-   const raw={},record={};fields.forEach((field,i)=>{if(!cols[i]){record[field]=field.endsWith('_date')?null:'';return;}const value=plain(row.getCell(cols[i]));if(!field.endsWith('_date')&&value instanceof Date)throw fail(labels[i]+' must be text, not a date.');if(['quotation_no','reference_no'].includes(field)&&typeof value==='number'&&!Number.isSafeInteger(value))throw fail(labels[i]+' must be text or a safe whole number.');if(typeof value==='string'&&value.length>20000)throw fail(labels[i]+' exceeds 20,000 characters.');raw[field]=value instanceof Date?value.toISOString():String(value);record[field]=field.endsWith('_date')?date(value,workbook.properties.date1904):String(value);});
+   if(entity&&entityCols.length){
+    const value=String(plain(row.getCell(entityCols[0]))??'').trim().toLowerCase();
+    if(value&&value!==entity)throw fail('Entity differs from the selected company. Upload one entity at a time.');
+   }
+   const raw={},record=entity?{entity}:{};fields.forEach((field,i)=>{if(!cols[i]){record[field]=field.endsWith('_date')?null:'';return;}const value=plain(row.getCell(cols[i]));if(!field.endsWith('_date')&&value instanceof Date)throw fail(labels[i]+' must be text, not a date.');if(['quotation_no','reference_no'].includes(field)&&typeof value==='number'&&!Number.isSafeInteger(value))throw fail(labels[i]+' must be text or a safe whole number.');if(typeof value==='string'&&value.length>20000)throw fail(labels[i]+' exceeds 20,000 characters.');raw[field]=value instanceof Date?value.toISOString():String(value);record[field]=field.endsWith('_date')?date(value,workbook.properties.date1904):String(value);});
    for(const field of requiredFields)if(!record[field].trim())throw fail(labels[fields.indexOf(field)]+' is required.');
    if(record.quotation_no.length>250)throw fail('Quotation No exceeds 250 characters.');
    record.rfx_type=['RFQ','Punchout'].find(s=>s.toLowerCase()===record.rfx_type.trim().toLowerCase());if(!record.rfx_type)throw fail('Type must be RFQ or Punchout.');
@@ -135,7 +142,7 @@ async function parse(buffer,view='submission'){
  });
  if(!total)throw fail('The source table has no quotation records.');
  const refs=new Map();for(const r of rows){if(r.record.reference_no){const ref=r.record.reference_no.trim();if(refs.has(ref))warnings.push({row:r.row,quotation_no:r.record.quotation_no,message:'Reference No also occurs at row '+refs.get(ref)+'. Kept as a separate quotation.'});else refs.set(ref,r.row);}}
- return {sheet:sheet.name,view,total,rows,errors,warnings};
+ return {sheet:sheet.name,entity,view,total,rows,errors,warnings};
 }
 function read(db){const row=db.prepare('SELECT value FROM kv_store WHERE key=?').get(KEY);return row?JSON.parse(row.value):{version:0,records:[],imports:[]};}
 const recordField=view=>view==='sourcing'?'sourcingRecords':'records';
@@ -145,12 +152,12 @@ function requestedView(value){
  throw fail('Invalid performance view.');
 }
 function compare(parsed,state){
- const current=state[recordField(parsed.view)]||[],fields=m.viewOf(parsed.view).fields;
+ const current=(state[recordField(parsed.view)]||[]).filter(r=>m.entityOf(r)===m.entityOf(parsed)),fields=m.viewOf(parsed.view).fields;
  const existing=new Map(current.map(r=>[m.key(r),r])),bad=new Set(parsed.errors.map(e=>e.row));
  const rows=parsed.rows.filter(r=>!bad.has(r.row)).map(r=>{
   const before=existing.get(m.key(r.record));
   const record=parsed.view==='sourcing'&&before
-   ?Object.fromEntries(fields.map(field=>[field,Object.hasOwn(r.raw,field)?r.record[field]:before[field]??r.record[field]]))
+   ?{entity:parsed.entity,...Object.fromEntries(fields.map(field=>[field,Object.hasOwn(r.raw,field)?r.record[field]:before[field]??r.record[field]]))}
    :r.record;
   const changed=fields.filter(f=>before&&before[f]!==record[f]);
   return {...r,record,before:before||null,changed,action:!before?'new':changed.length?'updated':'unchanged'};
@@ -170,11 +177,11 @@ function commit(db,parsed,filename,user,expectedVersion,admin,fileHash){
   const changes=[];for(const r of rows){if(r.action==='unchanged')continue;
    const after={...r.record,raw:r.raw,qualityWarnings:r.warnings,importId:id,updatedAt:now};records.set(m.key(after),after);changes.push({quotation_no:after.quotation_no,before:r.before,after,fields:r.changed});
   }
-  const history={id,filename,view:parsed.view,uploadedBy:user.email,uploadedAt:now,summary,status:'Completed',sha256:fileHash,changes};
+  const history={id,filename,entity:parsed.entity,view:parsed.view,uploadedBy:user.email,uploadedAt:now,summary,status:'Completed',sha256:fileHash,changes};
   state[field]=[...records.values()];state.imports.push(history);state.version++;
   db.prepare('INSERT INTO kv_store(key,value,updatedAt) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt').run(KEY,JSON.stringify(state),now);
-  if(admin)admin.log(user,'tenders','import','Sourcing & Quotation Excel import: '+filename,{id,summary});
-  return {id,summary};
+  if(admin)admin.log(user,'sourcing_quotation_performance','import',m.entityLabel(parsed)+' · Sourcing & Quotation Excel import: '+filename,{id,summary,entity:parsed.entity});
+  return {id,summary,entity:parsed.entity};
  })();
 }
 function referenceFile(){const dir=path.join(__dirname,'reference_files/sourcing_quotation'),exact='Executive_Dashboard_Total_RFx_Submission_2026-11-11_153403.xlsx';if(fs.existsSync(path.join(dir,exact)))return path.join(dir,exact);const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>/\.xlsx$/i.test(f)&&!f.startsWith('~$')):[];if(files.length!==1)throw fail('Reference workbook is unavailable or ambiguous. Browse an updated template workbook.',404);return path.join(dir,files[0]);}
@@ -190,7 +197,7 @@ module.exports=function install(app,db,admin){
  // Imports re-read this state in their transaction, so notes don't invalidate previews.
  app.post(base+'/remarks',view,edit,(req,res)=>{
   const body=req.body||{}, {quotation_no,note,requestId}=body;
-  if(Object.keys(body).some(k=>!['quotation_no','note','requestId'].includes(k))||
+  if(![...m.entities,'unassigned'].includes(body.entity)||Object.keys(body).some(k=>!['entity','quotation_no','note','requestId'].includes(k))||
      typeof quotation_no!=='string'||!quotation_no.trim()||quotation_no.length>250||
      typeof requestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
    throw fail('Invalid quotation or remark request.');
@@ -207,7 +214,7 @@ module.exports=function install(app,db,admin){
    }else{
     if(row.status!=='Not Completed')throw fail('Only Not Completed sourcing tasks accept remarks. Refresh to see the current status.',409);
     const updatedAt=new Date().toISOString();
-    const entry={id:requestId,quotation_no:row.quotation_no,note:note.trim(),updatedBy:req.user.email,updatedName:req.user.name||req.user.email,updatedAt};
+    const entry={id:requestId,entity:m.entityOf(row),quotation_no:row.quotation_no,note:note.trim(),updatedBy:req.user.email,updatedName:req.user.name||req.user.email,updatedAt};
     entries.push(entry);
     db.prepare('UPDATE kv_store SET value=?,updatedAt=? WHERE key=?').run(JSON.stringify(state),updatedAt,KEY);
     admin.log(req.user,'sourcing_quotation_performance','update','Sourcing remark added',entry);
@@ -226,9 +233,11 @@ module.exports=function install(app,db,admin){
    if(!/\.xlsx$/i.test(filename))throw fail('Only .xlsx Excel files are supported (maximum 10 MB).');
    const dataset=!reference&&req.query.view==null?'auto':requestedView(req.query.view);
    if(reference&&dataset==='sourcing')throw fail('The supplied reference preview is a quotation submission workbook.');
-   const parsed=await parse(buffer,dataset),state=read(db),result=compare(parsed,state),token=parsed.errors.length?null:randomUUID();
+   const entity=req.query.entity;
+   if(!m.entities.includes(entity))throw fail('Choose LSB, LSK or SP before uploading.');
+   const parsed=await parse(buffer,dataset,entity),state=read(db),result=compare(parsed,state),token=parsed.errors.length?null:randomUUID();
    if(token)pending.set(token,{parsed,filename,email:req.user.email,version:state.version,hash:hash(buffer),expires:Date.now()+15*60*1000});
-   res.json({token,filename,view:parsed.view,sheet:parsed.sheet,...result,errors:parsed.errors,warnings:parsed.warnings});
+   res.json({token,filename,entity,view:parsed.view,sheet:parsed.sheet,...result,errors:parsed.errors,warnings:parsed.warnings});
   }catch(e){res.status(e.status||400).json({error:e.message});}finally{parsing--;}
  }
  app.post(base+'/preview',edit,express.raw({type:'application/octet-stream',limit:'10mb'}),(req,res)=>preview(req,res));
@@ -238,14 +247,16 @@ module.exports=function install(app,db,admin){
   const p=pending.get(req.body?.token);if(!p||p.email!==req.user.email||p.expires<Date.now())return res.status(409).json({error:'Preview expired. Select the workbook again.'});
   if(req.body.confirm!==true)return res.status(400).json({error:'Review and confirm the import first.'});
   if(req.body.view!=null&&req.body.view!==p.parsed.view)return res.status(409).json({error:'The selected performance view differs from the preview. Preview the workbook again.'});
+  if(req.body.entity!==p.parsed.entity)return res.status(409).json({error:'Entity differs from preview. Select the workbook again.'});
   if(p.result)return res.json(p.result);
   try{p.result=commit(db,p.parsed,p.filename,req.user,p.version,admin,p.hash);res.json(p.result);}catch(e){res.status(e.status||400).json({error:e.message});}
  });
  app.get(base+'/export.xlsx',view,async(req,res)=>{
   try{const dataset=requestedView(req.query.view),{labels,fields}=m.viewOf(dataset);
    const rows=m.select(read(db)[recordField(dataset)]||[],req.query),w=new ExcelJS.Workbook(),s=w.addWorksheet(dataset==='sourcing'?'RFx Sourcing':'Total RFx Submission');w.creator='LENOG CRM';s.columns=labels.map((header,i)=>({header,key:fields[i],width:i===5||i===6?50:22}));
-   for(const r of rows)s.addRow(Object.fromEntries(fields.map(f=>[f,f.endsWith('_date')?(r[f]?m.displayDate(r[f]):''):safeCell(r[f])])));
-   s.views=[{state:'frozen',ySplit:1}];s.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,rows.length+1),column:fields.length}};s.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};s.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF185C40'}};
+   s.getColumn(fields.length+1).header='Entity';s.getColumn(fields.length+1).width=18;
+   for(const r of rows)s.addRow([...fields.map(f=>f.endsWith('_date')?(r[f]?m.displayDate(r[f]):''):safeCell(r[f])),m.entityLabel(r)]);
+   s.views=[{state:'frozen',ySplit:1}];s.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,rows.length+1),column:fields.length+1}};s.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};s.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF185C40'}};
    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('LENOG-RFx-'+m.today()+'.xlsx');res.send(Buffer.from(await w.xlsx.writeBuffer()));
   }catch(e){res.status(400).json({error:e.message});}
  });
@@ -259,17 +270,18 @@ function pdf(res,rows,filters){
  const logo=path.join(__dirname,'public/lenog-logo.png');if(fs.existsSync(logo))doc.image(logo,42,32,{fit:[100,45]});
  doc.fontSize(18).fillColor('#185c40').text(spec.label,150,38,{width:400});doc.y=92;doc.x=42;
  const text=(v,size=10,color='#263e33')=>{doc.fontSize(size).fillColor(color).text(v,42,doc.y,{width:510});doc.moveDown(.35);};
- const filterLabels={basis:'Date basis',year:'Year',month:'Month',from:'From',to:'To',search:'Search',...Object.fromEntries(spec.fields.map((f,i)=>[f,spec.labels[i]]))};
+ const filterLabels={entity:'Entity',basis:'Date basis',year:'Year',month:'Month',from:'From',to:'To',search:'Search',...Object.fromEntries(spec.fields.map((f,i)=>[f,spec.labels[i]]))};
  text('LENOG Group | Reporting date: '+now+' (Malaysia)');
  text('Period / filters: '+(Object.entries(filters).filter(([k,v])=>v&&Object.hasOwn(filterLabels,k)).map(([k,v])=>filterLabels[k]+' = '+(k==='basis'?filterLabels[m.dateBasis(view,v)]:v==='__blank__'?(k==='pic'?'Unassigned':'Unspecified'):v)).join(' | ')||'All records; Created Date basis'));
  const statusTotals=g=>`${done} ${g[spec.done]} | ${progress} ${g.progress} | ${incomplete} ${g[spec.incomplete]}${sourcing?'':' | Pending '+g.pending}`;
+ text('Entities: '+[...new Set(rows.map(m.entityLabel))].join(', '));
  text('Executive overview',14);text(`Total RFx: ${s.total} | ${statusTotals(s)}`);
  text(`${spec.rate}: ${s.rate.toFixed(1)}%   RFQ: ${s.rfq}   Punchout: ${s.punchout}   Past-Due Open: ${s.overdue}`);
  text(spec.statusLabel,14);spec.statuses.forEach((status,i)=>{const count=rows.filter(r=>r.status===status).length;const y=doc.y;doc.rect(42,y,Math.max(1,s.total?count/s.total*300:0),12).fill(m.colors[i]);doc.fontSize(9).fillColor('#263e33').text(`${status}: ${count} (${s.total?(count/s.total*100).toFixed(1):'0.0'}%)`,350,y,{width:200});doc.y=y+23;});
  function table(title,groups,customer=false){text(title,14);for(const g of groups){if(doc.y>710){doc.addPage();doc.x=42;}text(`${g.label} | Total ${g.total} | ${statusTotals(g)} | Rate ${g.rate.toFixed(1)}% | Past Due ${g.overdue}${customer?' | RFQ '+g.rfq+' | Punchout '+g.punchout:''}`,9);}}
  table('PIC workload and status',m.groups(rows,'pic',now,view));table('Top customers',m.groups(rows,'customer',now,view).slice(0,10),true);
  text(sourcing?'Sourcing completions (monthly)':'RFx created volume (monthly)',14);for(const t of m.trend(rows,'monthly',view))text(`${t.label}: RFQ ${t.RFQ} · Punchout ${t.Punchout}`,9);
- text('Deadline priorities — '+(sourcing?'completion unconfirmed':'submission unconfirmed'),14);const deadlines=rows.filter(r=>m.isOpen(r,view)&&r.due_date).sort((a,b)=>a.due_date.localeCompare(b.due_date)).slice(0,20);for(const r of deadlines){if(doc.y>710){doc.addPage();doc.x=42;}text(`${r.quotation_no} | ${r.customer} | ${r.pic||'Unassigned'} | Due ${m.displayDate(r.due_date)} | ${m.days(r.due_date)} days | ${r.status}`,9);}
+ text('Deadline priorities — '+(sourcing?'completion unconfirmed':'submission unconfirmed'),14);const deadlines=rows.filter(r=>m.isOpen(r,view)&&r.due_date).sort((a,b)=>a.due_date.localeCompare(b.due_date)).slice(0,20);for(const r of deadlines){if(doc.y>710){doc.addPage();doc.x=42;}text(`${m.entityLabel(r)} | ${r.quotation_no} | ${r.customer} | ${r.pic||'Unassigned'} | Due ${m.displayDate(r.due_date)} | ${m.days(r.due_date)} days | ${r.status}`,9);}
  text(sourcing?'The completion trend uses Completed Date from the sourcing dataset. Completed rows without a date are excluded from the trend.':'Submission dates are unavailable. The trend uses RFx Created Date.',9);
  const range=doc.bufferedPageRange();for(let i=range.start;i<range.start+range.count;i++){doc.switchToPage(i);const bottom=doc.page.margins.bottom;doc.page.margins.bottom=0;doc.fontSize(8).fillColor('#6b7e73').text(`LENOG CRM · ${now} · Page ${i+1} of ${range.count}`,42,doc.page.height-38,{width:510,lineBreak:false});doc.page.margins.bottom=bottom;}doc.end();
 }

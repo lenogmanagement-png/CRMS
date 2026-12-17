@@ -15,14 +15,14 @@ test('full CRM starts and restarts with database RFx data, without the reference
  async function start(){child=spawn(process.execPath,[path.join(folder,'start.js')],{cwd:folder,env:{...process.env,PORT:String(port),ADMIN_EMAILS:'',CRM_PERSIST:'0',REPLIT_DEPLOYMENT:'',DATABASE_URL:'',CRM_SNAPSHOT_DATABASE_URL:''},stdio:['ignore','pipe','pipe']});let output='';child.stdout.on('data',s=>output+=s);child.stderr.on('data',s=>output+=s);for(let n=0;n<100;n++){if(child.exitCode!==null)throw Error(output);try{if((await fetch(base+'/api/ready')).ok)return;}catch{}await new Promise(r=>setTimeout(r,30));}throw Error(output);}
  async function request(route='',body){const binary=Buffer.isBuffer(body),r=await fetch(base+'/api/sourcing-quotation'+route,{method:body?'POST':'GET',headers:{'X-User-Email':'sourcing-runtime@example.test','Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'Reference.xlsx'},body:binary?body:body?JSON.stringify(body):undefined});const data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data;}
  function preserved(){const copy=new Database(path.join(folder,'crm.db'),{readonly:true});try{return copy.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('activity_log','sqlite_sequence') ORDER BY name").all().map(({name})=>{const rows=copy.prepare('SELECT * FROM "'+name.replaceAll('"','""')+'" ORDER BY rowid').all().filter(r=>name!=='kv_store'||r.key!==install.KEY);return [name,createHash('sha256').update(JSON.stringify(rows)).digest('hex')];});}finally{copy.close();}}
- await start();const before=preserved();assert.equal((await request()).records.length,0);const p=await request('/preview',fs.readFileSync(path.join(root,'reference_files/sourcing_quotation/Executive_Dashboard_Total_RFx_Submission_2026-11-11_153403.xlsx')));const result=await request('/import',{token:p.token,confirm:true});assert.equal(result.summary.new,123);const first=await request();assert.equal(first.records.length,123);assert.deepEqual(preserved(),before);
+ await start();const before=preserved();assert.equal((await request()).records.length,0);const p=await request('/preview?entity=lsb',fs.readFileSync(path.join(root,'reference_files/sourcing_quotation/Executive_Dashboard_Total_RFx_Submission_2026-11-11_153403.xlsx')));const result=await request('/import',{entity:'lsb',token:p.token,confirm:true});assert.equal(result.summary.new,123);const first=await request();assert.equal(first.records.length,123);assert.deepEqual(preserved(),before);
  const original=first.records.find(row=>row.status==='Not Submitted');
  const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('RFx Sourcing'),spec=model.views.sourcing;
  const sourcingFixture={...original,status:'Completed',completed_date:'2026-11-12'};
  sheet.addRow(spec.labels);sheet.addRow(spec.fields.map(field=>sourcingFixture[field]));
- const sourcingPreview=await request('/preview?view=sourcing',Buffer.from(await workbook.xlsx.writeBuffer()));
+ const sourcingPreview=await request('/preview?entity=lsb&view=sourcing',Buffer.from(await workbook.xlsx.writeBuffer()));
  assert.equal(sourcingPreview.view,'sourcing');
- await request('/import',{token:sourcingPreview.token,confirm:true});
+ await request('/import',{entity:'lsb',token:sourcingPreview.token,confirm:true});
  const saved=await request();
  assert.deepEqual(saved.records,first.records);
  assert.equal(saved.sourcingRecords.length,1);

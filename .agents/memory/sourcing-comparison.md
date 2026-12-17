@@ -6,7 +6,11 @@ Count sourcing versus quotation submission per quotation, not per sourcing line 
 
 **Why:** The user said reporting is usually per quotation and explicitly excluded submission date.
 
-**How to apply:** Match the two uploaded report types by quotation number. Completed sourcing marked explicitly Not Submitted is outstanding; an absent submission record is a missing match, not evidence of non-submission.
+**How to apply:** Match the two uploaded report types by entity and quotation number. Completed sourcing marked explicitly Not Submitted is outstanding; an absent submission record is a missing match, not evidence of non-submission.
+
+Keep existing sourcing and submission records and remarks **Unassigned for review** until ownership is confirmed.
+
+**Why:** The user chose not to assume a company for historical records. A matching quotation number in a new company upload is not proof of ownership.
 
 Maintain the previous PIC workload & performance section alongside the comparison.
 

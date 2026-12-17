@@ -15,8 +15,8 @@ async function fixture(t){
   const binary=Buffer.isBuffer(body);const res=await fetch(base+'/api/sourcing-quotation'+route,{method,headers:{'X-User-Email':email,'Content-Type':binary?'application/octet-stream':'application/json','X-Filename':'RFx.xlsx'},body:binary?body:body===undefined?undefined:JSON.stringify(body)});
   return {status:res.status,data:res.headers.get('content-type')?.includes('application/json')?await res.json():Buffer.from(await res.arrayBuffer())};
  }
- const preview=async rows=>{const r=await request('/preview',Buffer.isBuffer(rows)?rows:await workbook(rows));assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
- const commit=(p,extra={})=>request('/import',{token:p.token,confirm:true,...extra});return {db,app,base,request,preview,commit};
+ const preview=async rows=>{const r=await request('/preview?entity=lsb',Buffer.isBuffer(rows)?rows:await workbook(rows));assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+ const commit=(p,extra={})=>request('/import',{token:p.token,entity:p.entity,confirm:true,...extra});return {db,app,base,request,preview,commit};
 }
 test('actual reference reconciles every count; preserves revisions, duplicate references, raw dates and optional blanks',async()=>{
  const p=await install.parse(reference);assert.equal(p.total,123);assert.deepEqual(p.errors,[]);assert.equal(p.rows.length,123);assert.equal(p.warnings.length,11);
@@ -50,8 +50,8 @@ test('upserts changed statuses, retains missing quotations, adds revisions and r
 });
 test('invalid headers, duplicates, formulas, unsupported formats and invalid dates block writes',async t=>{
  const f=await fixture(t);
- assert.equal((await f.request('/preview',await workbook([item()],s=>s.getCell('A1').value='Wrong Header'))).status,400);
- assert.equal((await f.request('/preview',Buffer.from('not a workbook'))).status,400);
+ assert.equal((await f.request('/preview?entity=lsb',await workbook([item()],s=>s.getCell('A1').value='Wrong Header'))).status,400);
+ assert.equal((await f.request('/preview?entity=lsb',Buffer.from('not a workbook'))).status,400);
  for(const rows of [[item(),item({quotation_no:' qt-001_r1 '})],[item({due_date:'31/02/2026'})],[item({status:'Approved'})],[item({customer:''})]]){const p=await f.preview(rows);assert.ok(p.errors.length);assert.equal(p.token,null);assert.equal((await f.commit(p)).status,409);assert.equal(install.read(f.db).records.length,0);}
  const duplicate=await f.preview([item(),item()]);assert.equal(duplicate.summary.invalid,2);assert.equal(duplicate.rows.length,0);
  const formula=await f.preview(await workbook([item()],s=>s.getCell('F2').value={formula:'1+1',result:2}));assert.match(formula.errors[0].message,/Formula/);
@@ -63,7 +63,7 @@ test('permissions cover reads, uploads, previews, confirmation, histories, expor
  const f=await fixture(t),p=await f.preview([item()]);await f.commit(p);
  for(const email of ['denied@sq.test','unknown@sq.test',''])for(const route of ['','/export.xlsx','/export.pdf','/imports/'+(await f.request()).data.imports[0].id])assert.ok([401,403].includes((await f.request(route,undefined,'GET',email)).status));
  assert.equal((await f.request('',undefined,'GET','viewer@sq.test')).status,200);
- for(const email of ['viewer@sq.test','denied@sq.test','unknown@sq.test']){assert.ok([401,403].includes((await f.request('/preview',reference,'POST',email)).status));assert.ok([401,403].includes((await f.request('/reference-preview',{},'POST',email)).status));assert.ok([401,403].includes((await f.request('/import',{token:p.token,confirm:true},'POST',email)).status));}
+ for(const email of ['viewer@sq.test','denied@sq.test','unknown@sq.test']){assert.ok([401,403].includes((await f.request('/preview?entity=lsb',reference,'POST',email)).status));assert.ok([401,403].includes((await f.request('/reference-preview',{},'POST',email)).status));assert.ok([401,403].includes((await f.request('/import',{token:p.token,confirm:true},'POST',email)).status));}
  const store=await fetch(f.base+'/api/store',{headers:{'X-User-Email':'viewer@sq.test'}});assert.equal(store.status,200);assert.equal(Object.hasOwn((await store.json()).data,install.KEY),false);
  const bypass=await fetch(f.base+'/api/store/'+install.KEY,{method:'DELETE',headers:{'X-User-Email':'editor@sq.test'}});assert.equal(bypass.status,403);
  const privateFile=await fetch(f.base+'/reference_files/sourcing_quotation/Executive_Dashboard_Total_RFx_Submission_2026-11-11_153403.xlsx');assert.equal(privateFile.status,404);
@@ -90,13 +90,13 @@ test('sourcing imports keep independent statuses, dates and PICs for matching qu
   item({quotation_no:'IN-PROGRESS',status:'In Progress',due_date:'14/11/2026'})
  ])sheet.addRow(spec.fields.map(field=>r[field]??null));
  const bytes=Buffer.from(await book.xlsx.writeBuffer());
- assert.equal((await f.request('/preview?view=submission',bytes)).status,400);
- const wrongWorkbook=await f.request('/preview?view=sourcing',reference);
+ assert.equal((await f.request('/preview?entity=lsb&view=submission',bytes)).status,400);
+ const wrongWorkbook=await f.request('/preview?entity=lsb&view=sourcing',reference);
  assert.equal(wrongWorkbook.status,400);
  assert.match(wrongWorkbook.data.error,/quotation submission workbook.*Completed Date/);
  assert.deepEqual(install.read(f.db).records,submission);
- assert.equal((await f.request('/preview?view=sourcing',bytes,'POST','viewer@sq.test')).status,403);
- const p=(await f.request('/preview?view=sourcing',bytes)).data;
+ assert.equal((await f.request('/preview?entity=lsb&view=sourcing',bytes,'POST','viewer@sq.test')).status,403);
+ const p=(await f.request('/preview?entity=lsb&view=sourcing',bytes)).data;
  assert.equal(p.summary.new,4);assert.equal(p.view,'sourcing');assert.ok(p.warnings.some(w=>/Completed Date missing/.test(w.message)));
  assert.equal(install.read(f.db).sourcingRecords,undefined);
  assert.equal((await f.commit(p)).status,200);
@@ -120,13 +120,13 @@ test('sourcing exports without a completion-date column can be imported as suppl
  const input=[item({status:'Completed'}),item({quotation_no:'Q-2',status:'In Progress'})];
  const original=await workbook(input,s=>{s.name='RFx Sourcing All';});
  const originalBytes=Buffer.from(original);
- const upload=await f.request('/preview?view=sourcing',original);
+ const upload=await f.request('/preview?entity=lsb&view=sourcing',original);
  assert.equal(upload.status,200);
  assert.equal(upload.data.summary.new,2);
  assert.equal(upload.data.rows[0].record.completed_date,null);
  assert.equal(Object.hasOwn(upload.data.rows[0].raw,'completed_date'),false);
  assert.deepEqual(original,originalBytes);
- assert.equal((await f.request('/preview?view=submission',original)).status,400);
+ assert.equal((await f.request('/preview?entity=lsb&view=submission',original)).status,400);
  await f.commit(upload.data);
  const state=install.read(f.db);
  assert.equal(state.records.length,0);
@@ -139,7 +139,7 @@ test('sourcing exports without a completion-date column can be imported as suppl
  const duplicate=await workbook(input,s=>{s.name='RFx Sourcing';s.getCell('L1').value='Completed Date';s.getCell('M1').value='Completion Date';});
  await assert.rejects(()=>install.parse(duplicate,'sourcing'),/multiple Completed Date columns/);
  const dated={...state,sourcingRecords:[{...state.sourcingRecords[0],completed_date:'2026-11-12'},state.sourcingRecords[1]]};
- const parsed=await install.parse(original,'sourcing');
+ const parsed=await install.parse(original,'sourcing','lsb');
  assert.equal(install.compare(parsed,dated).rows[0].record.completed_date,'2026-11-12');
 });
 test('sourcing uses named export columns and the confirmation keeps the preview dataset',async t=>{
@@ -154,9 +154,9 @@ test('sourcing uses named export columns and the confirmation keeps the preview 
  sheet.addRow(['Completed Date','Customer Name','Quotation Number','RFx Type','RFx Title','Status','Sourcing Status','Sourcing PIC']);
  sheet.addRow(['12/11/2026','Client A','QT-001_R1','RFQ','Valve enquiry','Not Submitted','Completed','Sourcing PIC']);
  const bytes=Buffer.from(await book.xlsx.writeBuffer()),original=Buffer.from(bytes);
- assert.equal((await f.request('/preview?view=submission',bytes)).status,400);
- const explicit=await f.request('/preview?view=sourcing',bytes);
- const automatic=await f.request('/preview',bytes);
+ assert.equal((await f.request('/preview?entity=lsb&view=submission',bytes)).status,400);
+ const explicit=await f.request('/preview?entity=lsb&view=sourcing',bytes);
+ const automatic=await f.request('/preview?entity=lsb',bytes);
  assert.equal(explicit.status,200);assert.equal(automatic.status,200);
  assert.equal(automatic.data.view,'sourcing');assert.equal(automatic.data.sheet,'RFx Sourcing All');
  assert.deepEqual(automatic.data.rows,explicit.data.rows);
@@ -174,7 +174,7 @@ test('sourcing uses named export columns and the confirmation keeps the preview 
 });
 test('Excel export is filtered, has all 11 fields and escapes formula injection; PDF is a real multipage document',async t=>{
  const f=await fixture(t);await f.commit(await f.preview(reference));
- const exported=await f.request('/export.xlsx?rfx_type=RFQ&status=Submitted'),w=await new ExcelJS.Workbook().xlsx.load(exported.data),s=w.worksheets[0];assert.equal(exported.status,200);assert.deepEqual(s.getRow(1).values.slice(1),m.labels);assert.equal(s.rowCount-1,m.select(install.read(f.db).records,{rfx_type:'RFQ',status:'Submitted'}).length);s.eachRow((r,i)=>{if(i>1){assert.equal(r.getCell(2).value,'RFQ');assert.equal(r.getCell(11).value,'Submitted');}});
+ const exported=await f.request('/export.xlsx?rfx_type=RFQ&status=Submitted'),w=await new ExcelJS.Workbook().xlsx.load(exported.data),s=w.worksheets[0];assert.equal(exported.status,200);assert.deepEqual(s.getRow(1).values.slice(1),[...m.labels,'Entity']);assert.equal(s.rowCount-1,m.select(install.read(f.db).records,{rfx_type:'RFQ',status:'Submitted'}).length);s.eachRow((r,i)=>{if(i>1){assert.equal(r.getCell(2).value,'RFQ');assert.equal(r.getCell(11).value,'Submitted');}});
  const pdf=await f.request('/export.pdf?year=2026');assert.equal(pdf.status,200);assert.equal(pdf.data.subarray(0,5).toString(),'%PDF-');assert.match(pdf.data.toString('latin1'),/\/Count 2\b/);assert.equal((pdf.data.toString('latin1').match(/\/Type \/Page\b/g)||[]).length,2);
  await f.commit(await f.preview([item({quotation_no:'INJECT',title:'=HYPERLINK("evil")',customer:'+cmd',pic:'@bad'})]));const safe=await f.request('/export.xlsx?search=INJECT'),safeBook=await new ExcelJS.Workbook().xlsx.load(safe.data);assert.equal(safeBook.worksheets[0].getCell('F2').value,'\'=HYPERLINK("evil")');assert.equal(safeBook.worksheets[0].getCell('G2').value,"'+cmd");assert.equal(safeBook.worksheets[0].getCell('J2').value,"'@bad");
 });
@@ -183,7 +183,7 @@ test('sourcing remarks append once, survive Excel updates and become read only w
  const f=await fixture(t),uuid=require('node:crypto').randomUUID;
  const source=async rows=>f.preview(await workbook(rows,s=>{s.name='RFx Sourcing';}));
  const save=(body,user='editor')=>f.request('/remarks',body,'POST',user+'@sq.test');
- const note={quotation_no:'QT-001_R1',note:' Waiting for supplier ',requestId:uuid()};
+ const note={entity:'lsb',quotation_no:'QT-001_R1',note:' Waiting for supplier ',requestId:uuid()};
  await f.commit(await f.preview([item({status:'Not Submitted'})]));
  assert.equal((await save(note)).status,404);
  const open=item({status:'Not Completed'});
@@ -205,7 +205,41 @@ test('sourcing remarks append once, survive Excel updates and become read only w
  assert.equal((await save({...note,requestId:uuid()})).status,409);
  const data=(await f.request('',undefined,'GET','viewer@sq.test')).data;
  assert.equal(data.sourcingRemarks.length,3);assert.deepEqual(data.sourcingRemarks[0],entry);
- assert.ok(data.sourcingRemarks.every(r=>m.key(r)===m.key(open)));assert.ok(data.sourcingRemarks.some(r=>r.updatedBy==='other@sq.test'));
+ assert.ok(data.sourcingRemarks.every(r=>m.key(r)===m.key({...open,entity:'lsb'})));assert.ok(data.sourcingRemarks.some(r=>r.updatedBy==='other@sq.test'));
  assert.equal(data.records[0].status,'Not Submitted');assert.ok(!JSON.stringify(data.records).includes(entry.note));
  assert.ok(!JSON.stringify(install.read(f.db).imports).includes(entry.note));
+});
+
+test('entity is required, stays bound to the preview and isolates legacy rows, reports and notes',async t=>{
+ const f=await fixture(t),uuid=require('node:crypto').randomUUID,quotation_no='QT-001_R1';
+ const legacy={version:0,records:[item({status:'Submitted'})],sourcingRecords:[item({status:'Not Completed'})],sourcingRemarks:[{quotation_no,note:'Existing note'}],imports:[]};
+ f.db.prepare('INSERT INTO kv_store VALUES(?,?,?)').run(install.KEY,JSON.stringify(legacy),'before');
+ const source=status=>workbook([item({status})],s=>{s.name='RFx Sourcing';});
+ const bytes=await source('Not Completed');
+ for(const suffix of ['', '?entity=all','?entity=unassigned','?entity=invalid'])assert.equal((await f.request('/preview'+suffix,bytes)).status,400);
+ assert.equal((await f.request('/reference-preview',{})).status,400);
+ const conflicting=await workbook([item()],s=>{s.getCell('L1').value='Entity';s.getCell('L2').value='LSK';});
+ assert.equal((await f.request('/preview?entity=lsb',conflicting)).data.token,null);
+ const upload=async(entity,book)=>{
+  const p=(await f.request('/preview?entity='+entity,book)).data;
+  assert.ok(p.token);assert.equal(p.entity,entity);assert.equal(p.summary.retained,0);
+  assert.equal((await f.commit(p,{entity:'invalid'})).status,409);
+  assert.equal((await f.commit(p)).status,200);return p;
+ };
+ for(const entity of m.entities){
+  assert.equal((await upload(entity,bytes)).summary.new,1);
+  const result=await f.request('/remarks',{entity,quotation_no,note:entity,requestId:uuid()});assert.equal(result.status,200);assert.deepEqual(result.data.remarks.map(r=>r.note),[entity]);
+  if(entity!=='sp')await upload(entity,await workbook([item({status:entity==='lsb'?'Submitted':'Not Submitted'})]));
+  assert.equal((await upload(entity,await source('Completed'))).summary.updated,1);
+ }
+ const {data}=await f.request();assert.equal(data.sourcingRecords.length,4);assert.equal(data.sourcingRemarks.length,4);
+ assert.deepEqual(m.select(data.sourcingRecords,{entity:'unassigned'}),legacy.sourcingRecords);
+ assert.deepEqual(data.sourcingRemarks[0],legacy.sourcingRemarks[0]);
+ for(const [entity,status] of [['lsb','submitted'],['lsk','not_submitted'],['sp','unmatched']]){
+  const rows=m.comparison(data.sourcingRecords,data.records,{entity}).rows;
+  assert.equal(rows.length,1);assert.equal(rows[0].comparison_status,status);
+  assert.deepEqual(data.sourcingRemarks.filter(r=>m.key(r)===m.key(rows[0])).map(r=>r.note),[entity]);
+ }
+ const x=await f.request('/export.xlsx?entity=lsk&view=sourcing');const sheet=(await new ExcelJS.Workbook().xlsx.load(x.data)).worksheets[0];
+ assert.equal(sheet.rowCount,2);assert.equal(sheet.getCell('M2').value,'LSK');
 });
