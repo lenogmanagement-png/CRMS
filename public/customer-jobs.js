@@ -62,17 +62,18 @@
   return grouped(rows,'pic').map(([name,list])=>`<tr><th>${esc(name)}</th>${[['Total',()=>true],['Completed',j=>j.done],['In progress',open],['Overdue',late],['Completion rate',j=>j.done]].map(([label,p],i)=>`<td>${button(name+' · '+label,j=>j.pic===name&&p(j),i===4?rate(count(list,p),list.length):count(list,p))}</td>`).join('')}</tr>`).join('');
  }
  const history=j=>data.notes.filter(n=>n.id===j.id).reverse();
+ const matchLabels={order:'Customer PO match',rfq:'Verified RFQ match',review:'Job number only · review',conflict:'Conflicting references · review',unmatched:'No matching award'};
  function register(rows){
   const list=drill?rows.filter(drill.pred):rows;
   page=Math.max(0,Math.min(page,Math.ceil(list.length/50)-1));
   return `<section class="cj-panel" id="cj-register"><div class="cj-row"><h3>${esc(drill?.label||'Job register')} · ${list.length}</h3>${drill?'<button class="ten-act-btn" id="cj-all">All filtered jobs</button>':''}</div>
    <div class="cj-scroll"><table><thead><tr>${['Job / Entity','Customer PO','Status','Deadline','PIC','Remarks','Client','PO Date','Awarded','PR','PO','Invoice','DO','Type / Category'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${list.slice(50*page,50*page+50).map(j=>{
     const notes=history(j),n=notes[0];
-    return `<tr><th>${esc(j.job)} · ${j.entity.toUpperCase()}${j.missing?'<br><em>Missing from latest upload</em>':''}${j.mixed?'<br><em>Mixed status</em>':''}</th><td>${esc(j.order)}</td>
+    return `<tr><th>${esc(j.job)} · ${j.entity.toUpperCase()}${j.missing?'<br><em>Missing from latest upload</em>':''}${j.mixed?'<br><em>Mixed status</em>':''}</th><td>${esc(j.order)}<small>RFQ: ${esc(j.rfq||'—')}</small></td>
     <td><span class="cj-pill ${j.done?'done':late(j)?'late':''}">${j.done?'Completed':late(j)?'Overdue':j.days<=7?'Due soon':'In progress'}</span></td>
     <td>${j.due}<small>${j.done?'':j.days<0?`${-j.days} days overdue`:j.days?`${j.days} days left`:'Due today'}</small></td><td>${esc(j.pic)}</td>
     <td>${n?`<div class="cj-preview">${esc(n.text)}</div><small>${esc(n.name)} · ${fmt(n.at)}</small>`:''}${n||!j.done?`<button data-remark="${esc(j.id)}">${n?'View remarks ('+notes.length+')':window.lenogCanEdit(permission)?'Add remark':'View remarks'}</button>`:'—'}</td>
-    <td>${esc(j.client)}</td><td>${j.date}</td><td>${money(j.amount)}<small>${esc(j.quotes.join(', '))}</small></td><td>${j.pr}</td><td>${j.po}</td><td>${j.invoice}</td><td>${j.do}</td><td>${esc(j.type)}<small>${esc(j.category)}</small></td></tr>`;
+    <td>${esc(j.client)}</td><td>${j.date}</td><td>${money(j.amount)}<small>${data.available?matchLabels[j.match]:'Awards unavailable'}<br>${esc(j.quotes.join(', '))}</small></td><td>${j.pr}</td><td>${j.po}</td><td>${j.invoice}</td><td>${j.do}</td><td>${esc(j.type)}<small>${esc(j.category)}</small></td></tr>`;
    }).join('')}</tbody></table></div><div class="cj-row"><small>${list.length?50*page+1:0}–${Math.min(list.length,(page+1)*50)} of ${list.length}</small><div><button class="ten-act-btn" id="cj-prev" ${page?'':'disabled'}>Previous</button> <button class="ten-act-btn" id="cj-next" ${(page+1)*50>=list.length?'disabled':''}>Next</button></div></div></section>`;
  }
  function render(){
@@ -91,7 +92,9 @@
    <section class="cj-panel"><h3>Overdue by customer</h3><div class="cj-list">${links(customers.map(([v])=>[v,j=>late(j)&&j.client===v]))||'<p>No overdue jobs.</p>'}</div></section>
    <section class="cj-panel"><h3>Processing flags</h3><p>Zero counts · review only</p>${links([['Pending PR',j=>!j.pr],['Pending PO',j=>!j.po],['Pending invoice',j=>!j.invoice],['Pending DO',j=>!j.do],cards[3]])}</section></div>
    <section class="cj-panel"><h3>PIC performance</h3><div class="cj-scroll"><table><thead><tr><th>PIC</th><th>Total jobs</th><th>Completed</th><th>In progress</th><th>Overdue</th><th>Completion</th></tr></thead><tbody>${picTable(rows)}</tbody></table></div></section>
-   <section class="cj-panel"><h3>Reconciliation</h3><p>${data.available?`${priced.length} jobs matched to RFQ Awarded · ${priced.length?money(priced.reduce((s,j)=>s+j.amount,0)):'No matched value'}`:'RFQ Awarded data unavailable'}</p>${links([['Unmatched awards · review jobs',j=>j.amount==null],['Missing from latest upload · retained',j=>j.missing],['Mixed statuses · counted as open',j=>j.mixed]])}</section>
+   <section class="cj-panel"><h3>Reconciliation</h3><p>${data.available?`${priced.length} of ${rows.length} jobs matched to RFQ Awarded · ${priced.length?money(priced.reduce((s,j)=>s+j.amount,0)):'No matched value'}`:'RFQ Awarded data unavailable'}</p>
+   ${data.available?links(Object.entries(matchLabels).filter(([key])=>key!=='conflict'||rows.some(j=>j.match===key)).map(([key,label])=>[label,j=>j.match===key])):''}
+   ${links([['Missing from latest upload · retained',j=>j.missing],['Mixed statuses · counted as open',j=>j.mixed]])}</section>
    ${register(rows)}`;
  }
  function showNotes(){

@@ -39,3 +39,19 @@ test('isolated job import, access, missing jobs, notes, stale previews and compl
  for(const org of ['lsk','lsk']){const path='/import?entity='+org,token=(await request(path,book)).data.token;assert.equal((await request(path+'&confirm='+token,book)).status,200);}
  const {data}=await request('',undefined,'viewer');assert.equal(data.jobs.length,4);assert.equal(data.jobs.find(j=>j.id==='lsb:B').missing,true);assert.equal(data.jobs.find(j=>j.id==='lsb:A').pic,'New');assert.equal(data.notes[0].text,'Waiting');assert.equal(data.notes[0].email,'editor@jobs.test');
 });
+
+test('prefer order, allow verified RFQ, exclude unverified and conflicting lines',()=>{
+ const job={id:'lsb:P434',order:'3401141032',rfq:'PCT_0948'};
+ const award={entity:'lsb',jobNo:'p434',no:'QT-3068',status:'Won',customerPo:' pct_0948 ',awardedAmount:69654};
+ const check=(j,...lines)=>jobs.reconcile([j],lines)[0];
+ const result=check(job,award,{...award,no:'QT-3068_R3'},{...award,no:'QT-3068_R2'},{...award,no:'QT-2',entity:'lsk'});
+ assert.equal(result.match,'rfq');assert.equal(result.amount,6965400);assert.deepEqual(result.quotes,['QT-3068_R3']);assert.equal(result.order,job.order);
+ assert.equal(check({...job,order:job.rfq},award).match,'order');
+ assert.equal(check(job,{...award,entity:'lsk'}).match,'unmatched');
+ assert.equal(check(job,{...award,jobNo:'P435'}).match,'unmatched');
+ for(const rfq of ['','TBC','In Progress','TBD']){
+  const r=check({...job,rfq},{...award,customerPo:rfq});assert.equal(r.match,'review');assert.equal(r.amount,null);
+ }
+ const conflict=check(job,award,{...award,no:'QT-3',customerPo:'OTHER'});
+ assert.equal(conflict.match,'conflict');assert.equal(conflict.amount,null);
+});

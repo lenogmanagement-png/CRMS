@@ -3697,7 +3697,9 @@ function mergeTradingRecords(existing,records){
       // RFx refreshes must never erase an award supplied by the RFQ workbook.
       if(rec.rfqSource==null&&old.awardedAmount!=null){
         merged.status='Won';merged.value=old.awardedAmount/1e6;
-        merged.poDate=rec.poDate||old.poDate;merged.customerPo=rec.customerPo||old.customerPo;
+        merged.poDate=rec.poDate||old.poDate;
+        // The submission export can carry an RFQ reference in its PO column.
+        merged.customerPo=TradingPerformance.placeholder(old.customerPo)?rec.customerPo||old.customerPo:old.customerPo;
       }
       delete merged.entityExplicit;next[first.i]=merged;updated++;
     }
@@ -5604,7 +5606,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-performance-ui.js"></script>
 <script src="/customer-po-performance-model.js"></script>
 <script src="/customer-po-performance-ui.js?v=20261216"></script>
-<script src="/customer-jobs.js"></script>
+<script src="/customer-jobs.js?v=20261217-rfq"></script>
 <link rel="stylesheet" href="/sourcing-quotation.css?v=20261216-remarks">
 <script src="/sourcing-quotation-model.js?v=20261119-comparison"></script>
 <script src="/sourcing-quotation-ui.js?v=20261216-remarks"></script>

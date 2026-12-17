@@ -53,9 +53,16 @@ function reconcile(jobs,deals){
   const id=d.entity+':'+norm(d.jobNo);
   if(!matches.has(id))matches.set(id,[]);matches.get(id).push(d);
  }
+ const sameRef=(a,b)=>!trading.placeholder(a)&&!['TBA','TBD','NULL','—'].includes(norm(a))&&norm(a)===norm(b);
  return jobs.map(j=>{
-  const lines=matches.get(j.id)||[],valid=lines.length&&lines.every(d=>norm(d.customerPo)===norm(j.order)&&!trading.placeholder(j.order));
-  return {...j,amount:valid?lines.reduce((s,d)=>s+Math.round(trading.awardValue(d)*1e8),0):null,quotes:valid?lines.map(d=>d.no||d.quoteNo).filter(Boolean):[]};
+  const lines=matches.get(j.id)||[];
+  // A job's total is reliable only if every current quotation is verified.
+  // Never treat a customer RFQ reference as the actual PO number.
+  const types=lines.map(d=>sameRef(d.customerPo,j.order)?'order':sameRef(d.customerPo,j.rfq)?'rfq':'review');
+  const match=!lines.length?'unmatched':types.includes('review')?(lines.length===1?'review':'conflict'):types.includes('rfq')?'rfq':'order';
+  const valid=match==='order'||match==='rfq';
+  return {...j,match,amount:valid?lines.reduce((s,d)=>s+Math.round(trading.awardValue(d)*1e8),0):null,
+   quotes:lines.map(d=>d.no||d.quoteNo).filter(Boolean)};
  });
 }
 function install(app,db,admin){

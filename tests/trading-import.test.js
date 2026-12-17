@@ -222,3 +222,11 @@ test('quote entity narrows the complete dashboard selection before search, colum
   assert.equal(filtered('sp','',new Map(),data.filter(d=>d.entity==='lsb')).length,0);
   assert.deepEqual(json(tradingQuoteFilterOptions(data,'entity',new Map(),'pump','lsk')),['LSK']);
 });
+
+test('RFx submissions cannot replace a confirmed customer PO with an RFQ reference',()=>{
+ const awards=parse('rfq',[quote({'Customer PO':'3401141032','Quotation Amount':70000,'Awarded Amount':69654})]).records;
+ const submissions=parse('rfx',[quote({'Customer PO':'PCT_0948'})]).records;
+ const refreshed=mergeTradingRecords(awards,submissions).next;
+ assert.equal(refreshed[0].customerPo,'3401141032');assert.equal(refreshed[0].awardedAmount,69654);
+ assert.equal(mergeTradingRecords(refreshed,[{...awards[0],customerPo:'CORRECTED'}]).next[0].customerPo,'CORRECTED');
+});
