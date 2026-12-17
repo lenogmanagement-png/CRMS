@@ -294,5 +294,5 @@ app.delete("/api/store/:key", (req, res) => {
 // ready, so health checks pass while startup finishes; it just needs the app.
 app.use(require('./runtime-errors'));
 if (process.env.REPLIT_DEPLOYMENT) db.pragma('query_only = OFF');
-module.exports = { app, db, resetApprovedOpportunities: require("./opportunity-register").resetApprovedOpportunities, resetApprovedDrafts: require("./proposal-register").resetApprovedDrafts };
+module.exports = { app, db, assignReviewedSourcing: require("./sourcing-lsb"), resetApprovedOpportunities: require("./opportunity-register").resetApprovedOpportunities, resetApprovedDrafts: require("./proposal-register").resetApprovedDrafts };
 }

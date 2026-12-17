@@ -3,7 +3,8 @@
 const m=window.SourcingQuotation,$=id=>document.getElementById('sq-'+id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const companies=m.entities.map(e=>`<option value="${e}">${e.toUpperCase()}</option>`).join('');
 const inEntity=r=>!$('entity').value||m.entityOf(r)===$('entity').value;
-const quoteLink=r=>`<button type="button" class="sq-link" data-sq-detail="${esc(m.key(r))}">${esc(r.quotation_no)}</button><small class="sq-company">${m.entityLabel(r)}</small>`;
+const quoteLink=r=>`<button type="button" class="sq-link" data-sq-detail="${esc(m.key(r))}">${esc(r.quotation_no)}</button><small class="sq-company">${m.entityLabel(r)}${m.entityOf(r)==='unassigned'&&conflicts.has(m.key(r))?' · LSB conflict — review':''}</small>`;
+const conflicts=new Set();
 const filterFields=[['year','Year'],['month','Month'],['customer','Customer'],['pic','PIC'],['rfx_type','RFx Type'],['status','Quotation Status'],['categories','Category']];
 const btn=(id,label,primary=false)=>`<button id="sq-${id}" type="button" class="ten-act-btn${primary?' primary':''}">${label}</button>`;
 const box=(title,body)=>`<section class="sq-panel"><h3>${title}</h3>${body}</section>`;
@@ -53,7 +54,7 @@ ${fold('Customer analysis',`<p class="sq-note">Top 10 customers by RFx volume. S
 ${fold('RFQ vs Punchout','<div id="sq-comparison" class="sq-compare"></div>')}
 ${fold('Deadline monitoring',`<p id="sq-deadline-basis" class="sq-note"></p><div id="sq-deadline-summary" class="sq-summary"></div><div class="sq-row"><label class="sq-label">Priority list<select id="sq-deadline-filter"><option value="all">All upcoming and past-due open RFx</option><option value="past">Past due</option><option value="today">Due today</option><option value="three">Due within 3 days</option><option value="seven">Due within 7 days</option></select></label><span id="sq-deadline-note" class="sq-note"></span></div><div id="sq-deadlines" class="sq-table-wrap"></div>`)}
  ${fold('Detailed RFx register',`<div class="sq-row"><span id="sq-register-count" class="sq-note"></span></div><p class="sq-note">Click a column heading with an arrow to sort. Click a quotation number to view its details. Exports include all filtered records across pages.</p><div class="sq-table-wrap"><table class="sq-table sq-register"><thead><tr id="sq-register-head"></tr></thead><tbody id="sq-register"></tbody></table></div><div class="sq-row" style="margin-top:14px"><span id="sq-pages" class="sq-note"></span><div>${btn('prev','Previous')} ${btn('next','Next')}</div></div>`)}
-${box('Upload Excel files',`<p class="sq-note">Upload one entity and report at a time. Earlier records stay Unassigned until reviewed.</p><div class="sq-actions">${btn('upload-sourcing','Sourcing upload',true)}${btn('upload-submission','Submission upload',true)}</div>`)}
+${box('Upload Excel files',`<p class="sq-note">Upload one entity and report at a time. Use the Unassigned filter to review any unresolved records.</p><div class="sq-actions">${btn('upload-sourcing','Sourcing upload',true)}${btn('upload-submission','Submission upload',true)}</div>`)}
 ${fold('Excel import history','<p class="sq-note" id="sq-latest"></p><p class="sq-note">Imports update or add quotations. Records absent from later workbooks are retained. Validation errors are shown before confirmation and prevent saving.</p><div id="sq-history" class="sq-table-wrap"></div>')}
 <dialog id="sq-import-dialog" class="sq-dialog" aria-labelledby="sq-import-title"><h3 id="sq-import-title">Upload / Update Excel</h3><p class="sq-note"><span id="sq-upload-view"></span> .xlsx only · Maximum 10 MB · Resolve invalid rows and duplicate quotation numbers before confirming. Missing quotations are retained.</p><label class="sq-label">Entity<select id="sq-upload-entity" required><option value="">Choose entity</option>${companies}</select></label><label id="sq-drop" class="sq-drop">Drop one Excel workbook here or browse<input id="sq-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p>${btn('reference','Preview supplied reference workbook')}</p><div id="sq-import-message" class="sq-status-message" role="status" aria-live="polite"></div><div id="sq-preview"></div><div class="sq-actions sq-sticky">${btn('cancel','Close')}${btn('confirm','Confirm Import',true)}</div></dialog>
 <dialog id="sq-remark-dialog" class="sq-dialog" aria-labelledby="sq-remark-title" aria-describedby="sq-remark-reference">
@@ -131,6 +132,11 @@ $('remark-form').onsubmit=async event=>{
 function filters(){return {view,...Object.fromEntries(['entity','basis','year','month','from','to','customer','pic','rfx_type','status','categories','search'].map(k=>[k,$(k).value]))};}
 function selected(){return m.select(records,filters());}
 function bindRecords(){
+ conflicts.clear();
+ for(const rows of Object.values(datasets)){
+  const lsb=new Set(rows.filter(r=>r.entity==='lsb').map(m.key));
+  for(const r of rows)if(m.entityOf(r)==='unassigned'&&lsb.has(m.key({...r,entity:'lsb'})))conflicts.add(m.key(r));
+ }
  records=datasets[view].filter(inEntity);
  const other=datasets[view==='sourcing'?'submission':'sourcing'];
  counterparts=new Map(other.map(r=>[m.key(r),r]));

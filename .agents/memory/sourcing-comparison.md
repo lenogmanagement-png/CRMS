@@ -8,9 +8,9 @@ Count sourcing versus quotation submission per quotation, not per sourcing line 
 
 **How to apply:** Match the two uploaded report types by entity and quotation number. Completed sourcing marked explicitly Not Submitted is outstanding; an absent submission record is a missing match, not evidence of non-submission.
 
-Keep existing sourcing and submission records and remarks **Unassigned for review** until ownership is confirmed.
+The user confirmed on 2026-12-17 that “the current uploaded items are for LSB.” This covers the reviewed sourcing and submission imports and associated remarks, not future uploads.
 
-**Why:** The user chose not to assume a company for historical records. A matching quotation number in a new company upload is not proof of ownership.
+**Why:** Ownership was confirmed for that set only. Keep conflicts for review rather than overwriting existing LSB records.
 
 Maintain the previous PIC workload & performance section alongside the comparison.
 

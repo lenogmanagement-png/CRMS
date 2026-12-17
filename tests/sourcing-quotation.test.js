@@ -243,3 +243,17 @@ test('entity is required, stays bound to the preview and isolates legacy rows, r
  const x=await f.request('/export.xlsx?entity=lsk&view=sourcing');const sheet=(await new ExcelJS.Workbook().xlsx.load(x.data)).worksheets[0];
  assert.equal(sheet.rowCount,2);assert.equal(sheet.getCell('M2').value,'LSK');
 });
+
+test('approved LSB assignment preserves older details and isolates conflicts and subsequent imports',()=>{
+ const assign=require('../sourcing-lsb'),db=new Database(':memory:');
+ db.exec('CREATE TABLE kv_store(key TEXT PRIMARY KEY,value TEXT,updatedAt TEXT)');
+ const row=quotation_no=>({quotation_no,importId:'old',status:'Completed',pic:'Alex',completed_date:'2026-11-13'});
+ const old={version:9,records:[row('A'),row('B'),{...row(' b '),entity:'lsb'},{...row('A'),entity:'lsk'}],sourcingRecords:[row('A'),row('B'),{...row('C'),importId:'later'}],sourcingRemarks:[{quotation_no:'A',note:'Keep'},{quotation_no:'B',note:'Review'}],imports:[{id:'old',uploadedAt:'2026-12-14T01:17:12.453Z',changes:[{after:row('A')}]},{id:'later',uploadedAt:'2026-12-18T00:00:00Z'}]};
+ db.prepare('INSERT INTO kv_store VALUES(?,?,?)').run(install.KEY,JSON.stringify(old),'');
+ assert.equal(assign(db),true);const result=install.read(db);
+ assert.deepEqual(result.records,[{...old.records[0],entity:'lsb'},...old.records.slice(1)]);
+ assert.deepEqual(result.sourcingRecords,[{...row('A'),entity:'lsb'},...old.sourcingRecords.slice(1)]);
+ assert.deepEqual(result.sourcingRemarks,[{...old.sourcingRemarks[0],entity:'lsb'},old.sourcingRemarks[1]]);
+ assert.deepEqual(result.imports,[{...old.imports[0],entity:'lsb'},old.imports[1]]);
+ assert.equal(result.version,10);assert.equal(assign(db),false);assert.deepEqual(install.read(db),result);db.close();
+});
