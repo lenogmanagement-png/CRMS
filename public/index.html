@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/trading-excel-reconciliation-ui.css?v=20261120">
 <link rel="stylesheet" href="/supplier-po-performance.css">
 <link rel="stylesheet" href="/customer-po-performance.css?v=20261216">
+<link rel="stylesheet" href="/customer-jobs.css">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <script src="/trading-performance-model.js?v=20261118"></script>
@@ -931,7 +932,17 @@ input,select,button,textarea{font-family:var(--font-sans)}
 
 
       <div id="v-customer-po-performance" class="view">
-        <div class="sales-header"><h1>Customer PO Performance</h1><button id="cpp-refresh" class="ten-act-btn">Refresh data</button></div>
+        <div class="sales-header"><h1>Customer PO Performance</h1><button id="cj-refresh" class="ten-act-btn">Refresh data</button></div>
+        <div id="cj-root">
+          <div class="sales-controls" id="cj-filters"></div>
+          <p id="cj-info" role="status"></p>
+          <div id="cj-content"></div>
+          <dialog id="cj-dialog" aria-labelledby="cj-title"><div class="cj-row"><h3 id="cj-title">Job remarks</h3><button class="ten-act-btn" id="cj-close">Close</button></div>
+          <form id="cj-form"><label>Add remark<textarea id="cj-text" maxlength="4000" required rows="4"></textarea></label><div class="cj-row"><small>Saved remarks cannot be edited.</small><button id="cj-submit" class="ten-act-btn primary">Save</button></div></form>
+          <p id="cj-feedback" role="status"></p><div id="cj-history"></div></dialog>
+        </div>
+        <details class="sales-fold" id="cj-financial"><summary>RFQ Awarded · Financial &amp; supplier breakdown<span class="sales-open">View</span><span class="sales-close">Hide</span></summary>
+        <div class="cj-row"><p>Trading awards grouped by customer PO, independent of job completion.</p><button id="cpp-refresh" class="ten-act-btn">Refresh awards</button></div>
         <div class="sales-controls">
           <div id="cpp-entities" class="sales-entities" role="group" aria-label="Entity"></div>
           <label hidden>Entity<select id="cpp-entity" class="reg-sel"><option value="all">All Entities</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label>
@@ -975,6 +986,7 @@ input,select,button,textarea{font-family:var(--font-sans)}
         <details class="sales-fold"><summary>How POs are counted<span class="sales-open">View</span><span class="sales-close">Hide</span></summary>
           <p class="spp-sub">Trading’s confirmed RFQ awards use the latest quotation revision. Lines sharing one PO are added together per entity. Multiple POs in one cell count once. Awards awaiting a PO number count individually. Date filters exclude undated POs.</p>
           <p class="spp-sub">Late means an open supplier PO is overdue. Delivered late is included in Delivered. Not linked means no active supplier tracking match. Check the record for the reason, including a pending customer PO number.</p>
+        </details>
         </details>
       </div>
       <!-- CUSTOMER SURVEYS -->
@@ -1625,6 +1637,38 @@ input,select,button,textarea{font-family:var(--font-sans)}
     </section>
     <section class="panel" id="trading-po-margin" style="margin-bottom:16px;" aria-label="Trading PO Margin Analysis">
       <div class="ph2"><span class="pt2">Trading PO Margin Analysis</span><span class="pm2" id="po-margin-view-label">Estimated Margin · provisional stored amounts</span></div>
+      <details class="sales-fold" style="margin:0 14px 12px"><summary>Supplier PO Masterlist · Cost upload<span class="sales-open">Show</span><span class="sales-close">Hide</span></summary>
+    <div class="t-upload-wrap" id="t-spo-upload">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload Supplier PO Masterlist</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Store original Supplier PO observations. Review column mappings, validation and possible duplicates before confirming.<br>Amounts, currencies and references are preserved. PO status, tax treatment and allocations remain unverified; no financial adjustments are made.</div></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label for="t-spo-entity">Entity</label>
+          <select class="reg-sel" id="t-spo-entity" style="width:auto;padding:6px 8px;font-size:12px;"><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select>
+          <button class="ten-act-btn" id="t-spo-template"><i class="ti ti-download"></i>Download template</button>
+        </div>
+      </div>
+      <div id="t-spo-drop" style="border:2px dashed var(--brand-muted);border-radius:var(--radius-md);padding:20px;text-align:center;cursor:pointer;background:var(--brand-pale);position:relative;">
+        <input type="file" id="t-spo-file" aria-label="Upload Supplier PO Masterlist Excel file" accept=".xlsx,.xls" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;">
+        <div style="font-size:28px;color:var(--brand-primary);margin-bottom:6px;"><i class="ti ti-upload"></i></div>
+        <div style="font-size:13px;font-weight:500;color:var(--brand-dark);">Choose or drop your Supplier PO Masterlist Excel file</div>
+        <div style="font-size:11px;color:var(--c-text-tertiary);margin-top:4px;"># · Supplier · Customer · RFx No. · Customer PO No. · PO No. · Amount · Approval Date</div>
+      </div>
+      <div class="t-upload-status" id="t-spo-status" role="status" aria-live="polite"></div>
+      <div id="t-spo-mapping-wrap" hidden style="margin-top:14px;">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><label>Worksheet <select class="reg-sel" id="t-spo-sheet"></select></label><label>Header row <input class="reg-inp" id="t-spo-header-row" type="number" min="1" value="1" style="width:80px;"></label></div>
+        <div id="t-spo-mapping" class="cpo-mapping"></div>
+        <p class="cpo-note">Map PO No., Customer and Amount. Blank references or names remain flagged for review. Currency codes are read from Amount; missing currencies are not assumed. Original values and unmapped row cells are retained.</p>
+        <button class="ten-act-btn primary" id="t-spo-preview-btn" style="margin-top:12px;">Validate &amp; preview import</button>
+      </div>
+      <div id="t-spo-preview" hidden style="margin-top:16px;">
+        <div class="ph2"><span class="pt2">Supplier PO import preview</span></div>
+        <p id="t-spo-summary" style="margin:12px 0;" aria-live="polite"></p>
+        <div style="max-height:420px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Excel row</th><th>Supplier PO</th><th>Supplier / Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Action &amp; validation</th></tr></thead><tbody id="t-spo-preview-body"></tbody></table></div>
+        <label style="display:flex;align-items:flex-start;gap:8px;margin:14px 0;"><input type="checkbox" id="t-spo-review-confirm"><span>I have reviewed the import actions. These are source observations; active/cancelled/superseded status, amount scope and tax treatment remain unverified. Original currencies are retained without conversion.</span></label>
+        <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-spo-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-spo-confirm" disabled>Confirm Supplier PO import</button></div>
+      </div>
+    </div>
+      </details>
       <div class="po-margin-filters">
         <div class="sales-entities" role="group" aria-label="Margin view"><button type="button" data-margin-view="provisional" aria-pressed="true" onclick="selectSalesMargin(this)">Estimated</button><button type="button" data-margin-view="verified" aria-pressed="false" onclick="selectSalesMargin(this)">Verified</button></div>
         <label for="po-margin-view" style="display:none">View <select class="reg-sel" id="po-margin-view"><option value="provisional">Estimated</option><option value="verified">Verified</option></select></label>
@@ -1795,35 +1839,12 @@ input,select,button,textarea{font-family:var(--font-sans)}
       <div class="t-upload-status" id="t-rfq-status" role="status"></div>
     </div>
     <section class="panel tex-panel" id="trading-excel-reconciliation" aria-label="Excel awarded reconciliation"></section>
-    <div class="t-upload-wrap" id="t-spo-upload">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--brand-dark);">Upload Supplier PO Masterlist</div><div style="font-size:12px;color:var(--c-text-secondary);line-height:1.5;">Store original Supplier PO observations. Review column mappings, validation and possible duplicates before confirming.<br>Amounts, currencies and references are preserved. PO status, tax treatment and allocations remain unverified; no financial adjustments are made.</div></div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <label for="t-spo-entity">Entity</label>
-          <select class="reg-sel" id="t-spo-entity" style="width:auto;padding:6px 8px;font-size:12px;"><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select>
-          <button class="ten-act-btn" id="t-spo-template"><i class="ti ti-download"></i>Download template</button>
-        </div>
-      </div>
-      <div id="t-spo-drop" style="border:2px dashed var(--brand-muted);border-radius:var(--radius-md);padding:20px;text-align:center;cursor:pointer;background:var(--brand-pale);position:relative;">
-        <input type="file" id="t-spo-file" aria-label="Upload Supplier PO Masterlist Excel file" accept=".xlsx,.xls" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;">
-        <div style="font-size:28px;color:var(--brand-primary);margin-bottom:6px;"><i class="ti ti-upload"></i></div>
-        <div style="font-size:13px;font-weight:500;color:var(--brand-dark);">Choose or drop your Supplier PO Masterlist Excel file</div>
-        <div style="font-size:11px;color:var(--c-text-tertiary);margin-top:4px;"># · Supplier · Customer · RFx No. · Customer PO No. · PO No. · Amount · Approval Date</div>
-      </div>
-      <div class="t-upload-status" id="t-spo-status" role="status" aria-live="polite"></div>
-      <div id="t-spo-mapping-wrap" hidden style="margin-top:14px;">
-        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><label>Worksheet <select class="reg-sel" id="t-spo-sheet"></select></label><label>Header row <input class="reg-inp" id="t-spo-header-row" type="number" min="1" value="1" style="width:80px;"></label></div>
-        <div id="t-spo-mapping" class="cpo-mapping"></div>
-        <p class="cpo-note">Map PO No., Customer and Amount. Blank references or names remain flagged for review. Currency codes are read from Amount; missing currencies are not assumed. Original values and unmapped row cells are retained.</p>
-        <button class="ten-act-btn primary" id="t-spo-preview-btn" style="margin-top:12px;">Validate &amp; preview import</button>
-      </div>
-      <div id="t-spo-preview" hidden style="margin-top:16px;">
-        <div class="ph2"><span class="pt2">Supplier PO import preview</span></div>
-        <p id="t-spo-summary" style="margin:12px 0;" aria-live="polite"></p>
-        <div style="max-height:420px;overflow:auto;"><table class="t-client-table"><thead><tr><th>Excel row</th><th>Supplier PO</th><th>Supplier / Customer</th><th>Customer PO / RFx</th><th>Original amount</th><th>Approval date</th><th>Action &amp; validation</th></tr></thead><tbody id="t-spo-preview-body"></tbody></table></div>
-        <label style="display:flex;align-items:flex-start;gap:8px;margin:14px 0;"><input type="checkbox" id="t-spo-review-confirm"><span>I have reviewed the import actions. These are source observations; active/cancelled/superseded status, amount scope and tax treatment remain unverified. Original currencies are retained without conversion.</span></label>
-        <div style="display:flex;gap:8px;"><button class="ten-act-btn" id="t-spo-cancel">Cancel preview</button><button class="ten-act-btn primary" id="t-spo-confirm" disabled>Confirm Supplier PO import</button></div>
-      </div>
+    <div class="t-upload-wrap" id="cj-upload">
+      <div class="cj-row"><strong>Upload Total PO Receive</strong><label>Entity <select class="reg-sel" id="cj-org" required><option value="">Choose entity</option><option value="lsb">LSB</option><option value="lsk">LSK</option><option value="sp">SP</option></select></label></div>
+      <p>Updates Customer PO Performance by job number. Use a full export for the selected entity.</p>
+      <label class="cj-drop">Choose or drop a Total PO Receive workbook (.xlsx)<input type="file" id="cj-file" accept=".xlsx"></label>
+      <div id="cj-message" class="t-upload-status" role="status"></div>
+      <div id="cj-confirm" hidden><button class="ten-act-btn primary" id="cj-save">Confirm import</button> <button class="ten-act-btn" id="cj-cancel">Cancel</button></div>
     </div>
     </details>
 
@@ -5583,6 +5604,7 @@ window.__LENOG_READY__=true;
 <script src="/supplier-po-performance-ui.js"></script>
 <script src="/customer-po-performance-model.js"></script>
 <script src="/customer-po-performance-ui.js?v=20261216"></script>
+<script src="/customer-jobs.js"></script>
 <link rel="stylesheet" href="/sourcing-quotation.css?v=20261216-remarks">
 <script src="/sourcing-quotation-model.js?v=20261119-comparison"></script>
 <script src="/sourcing-quotation-ui.js?v=20261216-remarks"></script>

@@ -114,6 +114,7 @@ app.get('/api/tender-performance', admin.requirePerm('tender_performance','view'
   res.set('Cache-Control','no-store').json({records:require('./tender-import').readState(db).records});
 });
 require("./customer-po-performance")(app, db, admin);
+require("./customer-jobs")(app, db, admin);
 require("./supplier-po")(app, db, admin);
 require("./supplier-po-performance")(app, db, admin);
 require("./trading-record-remarks")(app, db, admin);

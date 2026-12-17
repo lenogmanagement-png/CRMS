@@ -1,8 +1,12 @@
 ---
 name: Customer PO delivery status
-description: How Customer PO Performance derives delivered, pending and late statuses (user requested 2026-11-25).
+description: Customer job deadlines versus supplier tracking and award amounts.
 ---
-Sales wanted each Customer PO's delivery status (delivered, pending or late) shown under Customer PO Performance.
+On 2026-12-17 the user approved Total PO Receive for operational performance, separate from RFQ Awarded for sales and Supplier PO Masterlist for costs. Treat Order Delivery Date as the deadline, not the actual delivery date.
+
+**Why:** The customer export can have several jobs per customer order, several lines per job, or pending order references. A missing supplier link does not establish whether a customer job is complete. No actual completion date is available to measure historical on-time performance.
+
+**How to apply:** Count by entity and job; mixed statuses stay open. Use the following supplier rules only for the separate supplier breakdown.
 
 **How it works:** Customer PO, then the Supplier PO listing (its Customer PO No. column) or the delivery tracking workbook's own Customer PO No column (located by saved header), then Supplier PO delivery tracking. Supplier POs are matched with any -R revision suffix removed, within the same entity.
 
@@ -10,9 +14,5 @@ Sales wanted each Customer PO's delivery status (delivered, pending or late) sho
 - Late means a supplier PO is currently overdue.
 - Delivered late means the PO is complete, but an actual delivery date came after the due date.
 
-**Why:** No customer-side file has due dates. The supplier tracker is the only source for lateness.
-
-**How to apply:**
 - A "Not linked" Customer PO means the Supplier PO listing is missing that Customer PO number. Fix the source data rather than inventing matches.
 - Never expose supplier amounts through this API.
-- On 2026-11-25 the user also mentioned merging the Customer PO data into the trading database. That was left unresolved, so confirm the scope before changing data sources.

@@ -25,7 +25,7 @@ const MODULES = [
   { id: "trading_performance", label: "Trading Performance", group: "Analytics" },
   { id: "tender_performance", label: "Tender Performance", group: "Analytics", editable: false },
   { id: "supplier_po_performance", label: "Supplier PO Performance", group: "Analytics" },
-  { id: "customer_po_performance", label: "Customer PO Performance", group: "Analytics", editable: false },
+  { id: "customer_po_performance", label: "Customer PO Performance", group: "Analytics" },
   { id: "sourcing_quotation_performance", label: "Sourcing & Quotation Performance", group: "Analytics" },
   { id: "customer_surveys", label: "Customer Surveys", group: "Analytics" },
   { id: "reports", label: "View Reports", group: "Reports" },
@@ -136,7 +136,7 @@ module.exports = function installAdmin(app, db) {
   // lowercased email on the first sign-in only; store `sub`). Kept under a
   // reserved kv_store key: no schema change, durable in the snapshot.
   const SSO_LINKS_KEY = "lenog_crm_sso_links";
-  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, require("./proposal-register").RESET, require("./opportunity-register").RESET, "lenog_sourcing_quotation_v1", "lenog_crm_survey_seen", require("./tutorial").PROGRESS_KEY]);
+  const RESERVED_KEYS = new Set([AUTH_STATE_KEY, SSO_LINKS_KEY, require("./proposal-register").RESET, require("./opportunity-register").RESET, "lenog_sourcing_quotation_v1", require("./customer-jobs").KEY, "lenog_crm_survey_seen", require("./tutorial").PROGRESS_KEY]);
   const readLinks = () => { try { return JSON.parse((authState.get.get(SSO_LINKS_KEY) || {}).value || "{}").links || {}; } catch { return {}; } };
   const linkIdentity = db.transaction((sub, email) => {
     const links = readLinks();
