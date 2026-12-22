@@ -12,7 +12,13 @@ const expanded=new Set(['Shared Resources & Pipeline']);
 const $=id=>document.getElementById('uam-'+id);
 const dirty=()=>!!draft&&JSON.stringify(draft)!==baseline;
 function message(text,error=false){$('status').textContent=text;$('status').className='uam-status'+(error?' error':'');}
-async function api(path,method='GET',body){const response=await fetch(path,{method,headers:{'Content-Type':'application/json','X-User-Email':user.email},body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to save changes.');return data;}
+async function api(path,method='GET',body){
+ const response=await fetch(path,{method,headers:{'Content-Type':'application/json','X-User-Email':user.email},body:body?JSON.stringify(body):undefined});
+ if(response.status===204)return;
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'Unable to save changes.');
+ return data;
+}
 function discard(){return !dirty()||confirm('Discard unsaved access changes? Your changes have not been saved.');}
 function choose(email){if(busy||email===selected)return;if(!discard())return;select(email);message('');}
 function select(email){const u=users.find(u=>u.email===email);selected=u?.email||null;draft=u?{name:u.name,active:u.active,perms:clone(u.perms)}:null;baseline=JSON.stringify(draft);renderList();renderEditor();}
@@ -69,7 +75,23 @@ async function createUser(e){e.preventDefault();if(busy||!canManage())return;bus
  catch(e){$('add-error').textContent=e.message;}
  finally{busy=false;$('create').disabled=false;$('add-cancel').disabled=false;updateControls();}
 }
-async function removeUser(){if(busy||!canManage()||selected===user.email||!discard())return;const u=users.find(u=>u.email===selected);if(!confirm('Remove '+u.name+' from the access list? Their activity history will be kept.'))return;busy=true;updateControls();try{await api('/api/admin/users/'+encodeURIComponent(selected),'DELETE');users=users.filter(u=>u.email!==selected);busy=false;select(users[0]?.email);renderOverview();message('User removed.');}catch(e){busy=false;updateControls();message(e.message,true);}}
+async function removeUser(){
+ if(busy||!canManage()||selected===user.email||!discard())return;
+ const u=users.find(u=>u.email===selected);
+ if(!u||!confirm('Remove '+u.name+' from the access list immediately? Their activity history will be kept.'))return;
+ busy=true;renderList();updateControls();
+ root.querySelectorAll('#uam-editor input, #uam-editor button').forEach(e=>e.disabled=true);
+ try{
+  await api('/api/admin/users/'+encodeURIComponent(u.email),'DELETE');
+ }catch(e){
+  busy=false;renderList();renderEditor();message(e.message,true);return;
+ }
+ users=users.filter(entry=>entry.email!==u.email);
+ busy=false;select(users[0]?.email);renderOverview();
+ const confirmation=u.name+' removed from CRM access. No further save needed.';
+ message(confirmation);
+ window.lenogToast?.('User removed from CRM access');
+}
 async function load(){if(!window.lenogCanView?.('admin'))return;if(loaded){renderOverview();renderList();return;}const version=++loadVersion;message('Loading users…');try{const result=await api('/api/admin/users');if(version!==loadVersion)return;users=result.users;modules=result.modules;loaded=true;renderOverview();select(users[0]?.email);message('');}catch(e){message(e.message,true);}}
 mount();renderOverview();renderList();renderEditor();RENDERERS['admin-access']=load;
 const originalNav=window.nav;window.nav=function(view){if(curModule==='admin-access'&&view!=='admin-access'&&dirty()){if(!discard())return;select(selected);}return originalNav.apply(this,arguments);};
