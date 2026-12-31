@@ -11,7 +11,7 @@ const OUT = path.join(root, 'public/tutorial/fixtures-captured.js');
 const DEMO_DIR = path.join(root, 'public/tutorial/demo');
 const YEAR = new Date().getFullYear();
 // Answers the sandbox builds itself, from the collections in fixtures.js.
-const SKIP = /^\/api\/(auth\/|store|tutorial\/|ready|health|activities$|tender-performance$|trading-analytics|swec-code\/migration)/;
+const SKIP = /^\/api\/(auth\/|store|tutorial\/|ready|health|activities$|tender-performance$|trading-analytics|swec-code\/migration|customer-jobs$)/;
 const VIEWS = ['dashboard', 'tenders', 'equipment-rates', 'bapteec-bom', 'bapteec-inquiry', 'swec-code', 'supplier-po-performance', 'customer-po-performance', 'sourcing-quotation-performance', 'reports'];
 
 async function equipmentWorkbook() {
