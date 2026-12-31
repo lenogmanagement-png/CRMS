@@ -165,6 +165,17 @@
     if (req.query.get('mode') === 'records') return { status: 200, body: { records: T.storeValue('lenog_crm_trading') || [] } };
     return null;
   });
+  // Customer jobs (customer-jobs.js), one for each quotation we won.
+  T.route('GET', /^\/api\/customer-jobs$/, function () {
+    var progress = { 101: [true, -120], 103: [true, -60], 105: [true, -20], 106: [false, -6], 108: [false, 12] };
+    var jobs = TRADING.filter(function (q) { return q.status === 'Won'; }).map(function (q) {
+      var p = progress[q.no.slice(-3)], done = p[0];
+      return { id: q.entity + ':' + q.jobNo, entity: q.entity, job: q.jobNo, type: q.type, category: q.category, brands: q.brand, order: q.customerPo, date: q.poDate, title: q.title,
+        client: q.client, rfq: '', pic: q.pic, due: day(p[1]), pr: 1, po: done ? 1 : 0, invoice: done ? 1 : 0, do: done ? 1 : 0, done: done, lines: 1, mixed: false,
+        match: 'order', amount: Math.round(q.awardedAmount * 100), quotes: [q.no] };
+    });
+    return { status: 200, body: { jobs: jobs, imports: {}, notes: [], available: true, today: day(0) } };
+  });
   // ── Module screens recorded from the real server (fixtures-captured.js) ────
   var C = T.captured;
   if (!C) return;

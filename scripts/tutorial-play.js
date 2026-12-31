@@ -90,8 +90,7 @@ const PLAYS = {
       await p.fill('#oe-nxt', 'Arrange a site survey');
       await p.fill('#oe-nxtdate', inDays(7));
       await p.click('[onclick="saveOppEdit()"]');
-      await refused(p);
-      await p.click('[onclick="openOppEdit()"]');
+      await refused(p); // the form stays open with what was typed
       await p.fill('#oe-value', '2.4');
       await p.click('[onclick="saveOppEdit()"]');
     },
@@ -265,7 +264,8 @@ Object.assign(PLAYS, {
     },
     'close-details': p => p.click('#spp-delivery-cancel'),
     'open-cpp': p => nav(p, 'customer-po-performance'),
-    'not-linked': p => choose(p, '3'),
+    'show-breakdown': p => p.click('#cj-financial > summary'),
+    'not-linked': async p => { await p.waitForSelector('#cpp-delivery-chips', { state: 'visible' }); await choose(p, '3'); },
     'open-sourcing': p => nav(p, 'sourcing-quotation-performance'),
     'sq-pic': p => p.selectOption('#sq-pic', 'Lim Wei Ken'),
     'sq-count': p => choose(p, '2'),

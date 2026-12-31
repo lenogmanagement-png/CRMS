@@ -98,6 +98,14 @@
         check: { kind: 'view' }
       },
       {
+        id: 'show-breakdown',
+        title: t('Open the supplier breakdown', 'Buka pecahan pembekal'),
+        body: t('The page starts with customer jobs and their deadlines. Scroll down and expand **RFQ Awarded · Financial & supplier breakdown** to see the POs behind them.', 'Halaman ini bermula dengan kerja pelanggan dan tarikh akhirnya. Tatal ke bawah dan buka **RFQ Awarded · Financial & supplier breakdown** untuk melihat PO di sebaliknya.'),
+        target: '#cj-financial > summary',
+        page: 'customer-po-performance',
+        check: { kind: 'dom', test: function () { return document.getElementById('cj-financial').open; } }
+      },
+      {
         id: 'not-linked',
         title: t('Which POs have no supplier PO?', 'PO manakah tiada PO pembekal?'),
         body: t('Look at **Customer PO delivery status**. How many customer POs are **not linked yet** to a supplier PO?', 'Lihat **Customer PO delivery status**. Berapa banyak PO pelanggan yang **belum dipautkan** kepada PO pembekal?'),
