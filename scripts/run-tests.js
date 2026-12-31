@@ -8,7 +8,8 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const AUTH_ENV = /^(SSO_|CRM_OIDC_|CRM_PORTAL_|CRM_AUTH_MODE$)/;
+// REPLIT_DEV_DOMAIN and DEV_LOGIN_* would switch on the preview sign-in (dev-login.js).
+const AUTH_ENV = /^(SSO_|CRM_OIDC_|CRM_PORTAL_|CRM_AUTH_MODE$|REPLIT_DEV_DOMAIN$|DEV_LOGIN_)/;
 const env = { ...process.env };
 const removed = Object.keys(env).filter(name => AUTH_ENV.test(name)).sort();
 for (const name of removed) delete env[name];
