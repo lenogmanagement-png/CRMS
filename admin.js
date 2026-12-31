@@ -152,7 +152,10 @@ module.exports = function installAdmin(app, db) {
   const oidc = sso.config.configured && sso.config.oidc
     ? require("./portal-oidc").create(sso.config.oidc, { sessionKey: sso.config.sessionKey })
     : null;
-  const portalLogoutUrl = () => sso.config.logoutUrl || (oidc && oidc.logoutUrl()) || sso.config.portalUrl || null;
+  // Workspace preview only (null in production): see dev-login.js.
+  const devLogin = require("./dev-login").create(sso.config);
+  const signInPath = devLogin ? devLogin.path : "/api/auth/lenog/login";
+  const portalLogoutUrl = () => devLogin ? null : sso.config.logoutUrl || (oidc && oidc.logoutUrl()) || sso.config.portalUrl || null;
   db.exec(`
     CREATE TABLE IF NOT EXISTS app_users (
       email     TEXT PRIMARY KEY,
@@ -249,7 +252,7 @@ module.exports = function installAdmin(app, db) {
     return res.status(401).json({
       error: expired ? "Your session has expired. Sign in again through the LENOG Portal." : "Sign in required",
       code,
-      ...(sso.config.sso && (oidc || sso.config.loginUrl) ? { loginUrl: oidc ? "/api/auth/lenog/login" : sso.config.loginUrl } : {}),
+      ...(sso.config.sso && (oidc || sso.config.loginUrl) ? { loginUrl: oidc ? signInPath : sso.config.loginUrl } : {}),
     });
   };
   const requireUser = (req, res, next) => {
@@ -288,7 +291,7 @@ module.exports = function installAdmin(app, db) {
   // ── Auth ───────────────────────────────────────────────────────────────────
   app.get("/api/auth/status", (req, res) => {
     const info = sso.publicInfo();
-    if (info.portal) { info.portal.oidcLogin = oidc ? "/api/auth/lenog/login" : null; info.portal.launch = !!(sso.config.configured && sso.config.launchEnabled); }
+    if (info.portal) { info.portal.oidcLogin = oidc ? signInPath : null; if (devLogin) info.portal.name = "preview code"; info.portal.launch = !!(sso.config.configured && sso.config.launchEnabled); }
     res.json({ setupRequired: sso.config.mode !== "portal" && setupAllowed && q.countUsers.get().n === 0, modules: MODULES, ...info });
   });
 
@@ -399,6 +402,30 @@ module.exports = function installAdmin(app, db) {
     res.redirect(303, sso.safeReturnPath(result.returnTo));
   });
 
+  // ── Workspace preview sign-in (never mounted in production) ────────────────
+  if (devLogin) {
+    const show = (res, status, view) => res.status(status).set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin" })
+      .send(require("./dev-login").page({ publishedUrl: devLogin.publishedUrl, ...view }));
+    app.get(devLogin.path, (req, res) => show(res, 200, { returnTo: sso.safeReturnPath(req.query.return_to) }));
+    app.post(devLogin.path, launchBody, (req, res) => {
+      const body = req.body || {}, email = normEmail(body.email), returnTo = sso.safeReturnPath(body.return_to);
+      const result = devLogin.check(body.code);
+      if (result !== "ok") {
+        console.error("crm:", JSON.stringify({ event: "dev-login-rejected", code: result }));
+        return result === "locked"
+          ? show(res, 429, { email, returnTo, error: "Too many wrong codes. Wait 15 minutes or restart the CRM workflow." })
+          : show(res, 401, { email, returnTo, error: "That code is not right. Check the Start CRM console or the DEV_LOGIN_CODE secret." });
+      }
+      const user = email ? toUser(q.getUser.get(email)) : activeAdmins()[0];
+      if (!user || !user.active) return show(res, 403, { email, returnTo, error: email ? "That email is not an active account in this preview's CRM." : "This preview has no active administrator. Enter an account email." });
+      const { cookie } = sso.issueSession({ email: user.email, sub: null });
+      log(user, null, "login", `${user.name} signed in with the preview code`);
+      res.setHeader("Set-Cookie", devLogin.frameCookie(cookie));
+      res.setHeader("Cache-Control", "no-store");
+      res.redirect(303, returnTo);
+    });
+  }
+
   // First-run only: the first person to sign in becomes the administrator.
   app.post("/api/auth/setup", (req, res) => {
     if (q.countUsers.get().n > 0) return res.status(409).json({ error: "Setup already completed" });
@@ -433,7 +460,7 @@ module.exports = function installAdmin(app, db) {
 
   app.post("/api/auth/logout", requireUser, (req, res) => {
     log(req.user, null, "logout", `${req.user.name} signed out`);
-    if (req.session) { sso.revoke(req.session); res.setHeader("Set-Cookie", sso.clearCookie()); }
+    if (req.session) { sso.revoke(req.session); res.setHeader("Set-Cookie", devLogin ? [sso.clearCookie(), devLogin.frameCookie(sso.clearCookie())] : sso.clearCookie()); }
     const logoutUrl = sso.config.sso ? portalLogoutUrl() : null;
     res.json({ ok: true, ...(logoutUrl ? { logoutUrl } : {}) });
   });

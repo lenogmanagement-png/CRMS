@@ -760,6 +760,16 @@ plus `SESSION_SECRET`. Setting `SSO_ISSUER` implies Portal-only sign-in. The
 Portal card opens `/api/auth/lenog/login`; `portal-oidc.js` handles code +
 PKCE, state, nonce, `iss`, ES256/JWKS and `sub`-first account linking.
 
+**Replit workspace preview.** The Portal only returns people to the registered
+callback, which is the published CRM, so Portal sign-in cannot finish in the
+preview. There the CRM shows its own sign-in page instead (`dev-login.js`,
+`/api/auth/dev/login`): enter the preview code and, optionally, the email of an
+existing active account (empty means the first administrator). The code is the
+`DEV_LOGIN_CODE` Secret (8 characters or more); without it, a new code is
+printed in the Start CRM console at every start. It is off whenever
+`REPLIT_DEPLOYMENT` or `CRM_PERSIST=1` is set, `NODE_ENV=production`, or
+`REPLIT_DEV_DOMAIN` is missing, so the published CRM has Portal sign-in only.
+
 **LENOG Portal single sign-on.** `portal-sso.js` verifies a short-lived JWT
 launch token signed by the LENOG Portal and links it to the **existing** CRM
 account with the same normalized email. SSO never creates, merges or edits
